@@ -7,16 +7,16 @@ resolver.
 A port of [`@outcome.xyz/hip4`](https://www.npmjs.com/package/@outcome.xyz/hip4), with which
 it shares its parity vectors.
 
-> **Status: in development.** `outcome-hip4-signing` is complete and vector-verified.
-> Nothing is published to crates.io yet.
+> **Status: in development.** `outcome-hip4-signing` and `outcome-hip4-deployer` are
+> complete and vector-verified. Nothing is published to crates.io yet.
 
 ## Crates
 
 | Crate | What it does | Status |
 | --- | --- | --- |
 | `outcome-hip4-signing` | Action encoding and signing digests: msgpack connection ids, the phantom `Agent` EIP-712 wrapper, native multi-sig envelopes. No keys, no network. | **done**, 11 tests |
+| `outcome-hip4-deployer` | Deployer action types and builders: venue activation, registration, settlement, sub-deployer grants | **done**, 19 tests |
 | `outcome-hip4-core` | Types and newtypes, templates and keywords, market classification | planned |
-| `outcome-hip4-deployer` | Action types and builders, deployer status, fees, settlement | planned |
 | `outcome-hip4-resolve` | Exact-rational TWAP, settlement suggestion | planned |
 | `outcome-hip4` | Facade; info reads and transport via [`hypersdk`](https://crates.io/crates/hypersdk) | planned |
 
@@ -42,6 +42,13 @@ python3 crates/outcome-hip4-signing/tests/parity/generate-deployer-vectors.py \
 Covered today: 8 `l1ActionHash`, 3 `multiSigInnerL1Hash` and 8 `multiSigEnvelopeHash`
 vectors, plus the `Agent` EIP-712 wrapper cross-checked against an unrelated third-party
 implementation, since the Python vectors stop at the connection id.
+
+The vectors are asserted twice, deliberately. The signing crate feeds them hand-written
+insertion-ordered JSON, which proves the **encoder**. The deployer crate builds each action
+through its public API, which proves the **modelling**. Both are needed: `hypersdk` 0.2.18
+has a byte-correct encoder and still gets HIP-4 wrong, because its action types omit the
+`venue` field and the `operation` wrapper that the published deployer reference requires —
+a bug no encoder test can see.
 
 ## Three traps this crate closes by construction
 
