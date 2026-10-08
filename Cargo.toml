@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.94.1"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Outcome-xyz/outcome-hip4-rs"
+homepage = "https://github.com/Outcome-xyz/outcome-hip4-rs"
+authors = ["Outcome Labs"]
+keywords = ["hyperliquid", "hip4", "prediction-markets", "sdk"]
+categories = ["api-bindings", "cryptography::cryptocurrencies"]
+
+[workspace.dependencies]
+alloy-primitives = { version = "1", default-features = false, features = ["std"] }
+alloy-sol-types = { version = "1", default-features = false, features = ["std"] }
+rmp-serde = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
