@@ -7,8 +7,8 @@ resolver.
 A port of [`@outcome.xyz/hip4`](https://www.npmjs.com/package/@outcome.xyz/hip4), with which
 it shares its parity vectors.
 
-> **Status: in development.** `outcome-hip4-signing` and `outcome-hip4-deployer` are
-> complete and vector-verified. Nothing is published to crates.io yet.
+> **Status: in development.** Signing, deployer actions and core types are complete;
+> 79 tests pass. Nothing is published to crates.io yet.
 
 ## Crates
 
@@ -16,7 +16,8 @@ it shares its parity vectors.
 | --- | --- | --- |
 | `outcome-hip4-signing` | Action encoding and signing digests: msgpack connection ids, the phantom `Agent` EIP-712 wrapper, native multi-sig envelopes. No keys, no network. | **done**, 11 tests |
 | `outcome-hip4-deployer` | Deployer action types and builders: venue activation, registration, settlement, sub-deployer grants | **done**, 19 tests |
-| `outcome-hip4-core` | Types and newtypes, templates and keywords, market classification | planned |
+| `outcome-hip4-core` | The template registry, keyword validation and rendering, `outcomeMeta` read types, decoding deployed markets | **done**, 49 tests |
+| `outcome-hip4-markets` | Four-type market classification, discovery, pricing | planned |
 | `outcome-hip4-resolve` | Exact-rational TWAP, settlement suggestion | planned |
 | `outcome-hip4` | Facade; info reads and transport via [`hypersdk`](https://crates.io/crates/hypersdk) | planned |
 
