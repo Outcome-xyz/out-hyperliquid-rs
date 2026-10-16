@@ -78,6 +78,17 @@ pub enum Error {
         outcomes: Vec<u64>,
     },
 
+    /// A template instance's keyword pairs are not sorted.
+    ///
+    /// Only reachable on an action read back from storage: the builders sort on
+    /// construction. Sorting it here would change the bytes that were reviewed, so it is
+    /// reported instead.
+    #[error("keyword pairs of template {id:?} are not sorted")]
+    KeywordsUnsorted {
+        /// The template instance at fault.
+        id: String,
+    },
+
     /// A sub-deployer action carried no entries.
     #[error("at least one sub-deployer entry is required")]
     NoSubDeployerEntries,

@@ -15,6 +15,12 @@ readme = "../../README.md"
 [lints]
 workspace = true
 
+[features]
+default = ["recovery"]
+# Recovering the signer from a signature. Pulls k256, which pulls getrandom; a
+# wasm32 build either turns this off or enables getrandom's `js` backend.
+recovery = ["alloy-primitives/k256"]
+
 [dependencies]
 alloy-primitives.workspace = true
 alloy-sol-types.workspace = true
@@ -24,6 +30,8 @@ thiserror.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+# Signing, so recovery can be tested as a round trip rather than only by its error paths.
+k256 = { version = "0.13", features = ["ecdsa"] }
 # Independent cross-check of our Agent EIP-712 digest against a third-party
 # implementation. Dev-only: the published crate has no network dependencies.
 hypersdk = "0.2"

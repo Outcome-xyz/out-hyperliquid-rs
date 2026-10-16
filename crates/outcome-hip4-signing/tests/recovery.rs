@@ -1,0 +1,207 @@
+//! Recovery, as a round trip against a real signing key.
+//!
+//! The unit tests in `recover.rs` cover parsing and the error paths. This covers the part
+//! that actually matters: a signature produced over one of our digests recovers to the key
+//! that made it, and does not recover to any other key.
+
+use alloy_primitives::{Address, B256};
+use k256::ecdsa::{SigningKey, VerifyingKey};
+use outcome_hip4_signing::{
+    Chain, Context, MultiSigAction, Signature, agent_digest, connection_id, l1_action_digest,
+};
+use serde_json::json;
+
+/// A fixed, throwaway key. Any 32 bytes below the group order will do.
+fn signing_key() -> SigningKey {
+    SigningKey::from_bytes(
+        &k256::FieldBytes::clone_from_slice(
+            &const_hex_decode("e908f86dbb4d55ac876378565aafeabc187f6690f046459397b17d9b9a19688e"),
+        ),
+    )
+    .unwrap()
+}
+
+fn const_hex_decode(hex: &str) -> Vec<u8> {
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+fn address_of(key: &SigningKey) -> Address {
+    Address::from_public_key(&VerifyingKey::from(key))
+}
+
+/// Signs a prehash the way a remote signer would, returning the wire form.
+fn sign(key: &SigningKey, digest: B256) -> Signature {
+    let (sig, recovery) = key.sign_prehash_recoverable(digest.as_slice()).unwrap();
+    Signature::from_parts(
+        &sig.r().to_bytes(),
+        &sig.s().to_bytes(),
+        recovery.to_byte() + 27,
+    )
+    .unwrap()
+}
+
+fn an_action() -> serde_json::Value {
+    json!({
+        "type": "outcomeDeploy",
+        "venue": "zzz",
+        "operation": { "settleOutcome": {
+            "outcome": 13065,
+            "settleFraction": "1",
+            "details": "",
+            "nameAndDescription": ["template:binaryPrice4", "perp:BTC"],
+            "sideNames": ["template:Yes", "template:No"],
+        }},
+    })
+}
+
+#[test]
+fn a_signature_over_our_digest_recovers_to_its_signer() {
+    let key = signing_key();
+    let expected = address_of(&key);
+
+    for chain in [Chain::Mainnet, Chain::Testnet] {
+        let digest =
+            l1_action_digest(&an_action(), Context::new(1_755_530_000_000), chain).unwrap();
+        let sig = sign(&key, digest);
+
+        assert_eq!(sig.recover(digest).unwrap(), expected);
+        assert!(sig.verify(digest, expected).is_ok());
+        // k256 always produces low `s`, so the strict path accepts it too.
+        assert!(sig.is_canonical().unwrap());
+        assert_eq!(sig.recover_canonical(digest).unwrap(), expected);
+    }
+}
+
+/// The case this exists to catch: a remote signer configured against the wrong key in the
+/// same vault. The exchange would reject it naming the recovered address, which points at
+/// the wrong thing.
+#[test]
+fn a_signature_from_the_wrong_key_is_caught() {
+    let digest = l1_action_digest(&an_action(), Context::new(1), Chain::Testnet).unwrap();
+    let wrong = SigningKey::from_bytes(&k256::FieldBytes::clone_from_slice(&[7u8; 32])).unwrap();
+    let sig = sign(&wrong, digest);
+
+    let expected = address_of(&signing_key());
+    assert_eq!(sig.recover(digest).unwrap(), address_of(&wrong));
+    match sig.verify(digest, expected) {
+        Err(outcome_hip4_signing::Error::UnexpectedSigner { recovered, .. }) => {
+            assert_eq!(recovered, address_of(&wrong));
+        }
+        other => panic!("expected UnexpectedSigner, got {other:?}"),
+    }
+}
+
+/// A signature is bound to the exact digest. Changing the action, the nonce, the chain, or
+/// the vault must all break recovery against the original.
+#[test]
+fn a_signature_does_not_transfer_to_another_digest() {
+    let key = signing_key();
+    let expected = address_of(&key);
+    let context = Context::new(1_755_530_000_000);
+    let digest = l1_action_digest(&an_action(), context, Chain::Testnet).unwrap();
+    let sig = sign(&key, digest);
+
+    let elsewhere = [
+        l1_action_digest(&an_action(), context, Chain::Mainnet).unwrap(),
+        l1_action_digest(&an_action(), Context::new(1_755_530_000_001), Chain::Testnet).unwrap(),
+        l1_action_digest(&json!({"type": "other"}), context, Chain::Testnet).unwrap(),
+        l1_action_digest(
+            &an_action(),
+            context.vault(Address::repeat_byte(0xab)),
+            Chain::Testnet,
+        )
+        .unwrap(),
+    ];
+    for other in elsewhere {
+        assert_ne!(other, digest);
+        assert_ne!(
+            sig.recover(other).ok(),
+            Some(expected),
+            "a signature must not validate against a different digest"
+        );
+    }
+}
+
+/// An inner multi-sig signer commits to `[multiSigUser, outerSigner, action]`, and the
+/// signature that comes back has to be checkable against that same commitment.
+#[test]
+fn an_inner_multisig_signature_recovers() {
+    let key = signing_key();
+    let multi_sig_user = Address::repeat_byte(0x11);
+    let outer_signer = address_of(&key);
+    let context = Context::new(1_755_530_000_000);
+
+    let inner = outcome_hip4_signing::multisig_inner_connection_id(
+        multi_sig_user,
+        outer_signer,
+        &an_action(),
+        context,
+    )
+    .unwrap();
+    let digest = agent_digest(Chain::Testnet, inner);
+    let sig = sign(&key, digest);
+    assert!(sig.verify(digest, outer_signer).is_ok());
+
+    // The leader signs the envelope carrying that signature, over a different digest.
+    let envelope = MultiSigAction::new(
+        Chain::Testnet,
+        multi_sig_user,
+        outer_signer,
+        std::slice::from_ref(&sig),
+        an_action(),
+    );
+    let leader_digest =
+        agent_digest(Chain::Testnet, envelope.connection_id(context).unwrap());
+    assert_ne!(leader_digest, digest);
+    assert!(sign(&key, leader_digest).verify(leader_digest, outer_signer).is_ok());
+}
+
+/// Minimisation strips leading zero nibbles for the envelope hash. A minimised signature
+/// still has to recover, or the envelope could not be checked after being built.
+#[test]
+fn a_minimised_signature_still_recovers() {
+    let key = signing_key();
+    let expected = address_of(&key);
+
+    // Walk nonces until a signature has a leading zero nibble to strip, so this exercises
+    // minimisation rather than trivially passing.
+    let action = an_action();
+    for nonce in 0..400u64 {
+        let digest = l1_action_digest(&action, Context::new(nonce), Chain::Testnet).unwrap();
+        let sig = sign(&key, digest);
+        let minimal = sig.minimal();
+        if minimal.r == sig.r && minimal.s == sig.s {
+            continue;
+        }
+        assert_eq!(
+            minimal.recover(digest).unwrap(),
+            expected,
+            "a minimised signature must still recover"
+        );
+        assert_eq!(sig.scalars().unwrap(), minimal.scalars().unwrap());
+        return;
+    }
+    panic!("no signature in 400 nonces had a leading zero nibble; minimisation untested");
+}
+
+/// A digest built by this crate must verify under an unrelated implementation's view of the
+/// same `Agent` struct, so the round trip is not self-consistent only.
+#[test]
+fn the_digest_agrees_with_an_independent_implementation() {
+    use hypersdk::hypercore::{Chain as TheirChain, signing::agent_signing_hash};
+
+    let cid = connection_id(&an_action(), Context::new(1_755_530_000_000)).unwrap();
+    for (ours, theirs) in [
+        (Chain::Mainnet, TheirChain::Mainnet),
+        (Chain::Testnet, TheirChain::Testnet),
+    ] {
+        let digest = agent_digest(ours, cid);
+        assert_eq!(digest, agent_signing_hash(theirs, cid));
+
+        let key = signing_key();
+        assert!(sign(&key, digest).verify(digest, address_of(&key)).is_ok());
+    }
+}

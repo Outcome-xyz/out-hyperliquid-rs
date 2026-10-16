@@ -65,7 +65,8 @@ mod settlement;
 mod venue;
 
 pub use action::{
-    DeployerActivation, FEE_SCALE_MAX, FEE_SCALE_MIN, MAX_QUESTION_OUTCOMES, Operation,
+    ActivateDeployerTag, DeployerActivation, EmptyDetails, FEE_SCALE_MAX, FEE_SCALE_MIN,
+    MAX_QUESTION_OUTCOMES, Operation, OutcomeDeployTag,
     OutcomeDeploy, OutcomeSettlement, OutcomeVenue, RegisterAndAssociateNamedOutcome,
     RegisterQuestion, SettleQuestion, SettleableOutcome, SubDeployerEntry, SubDeployerVariant,
     TemplateInstance, fee_scale, settle_fraction,

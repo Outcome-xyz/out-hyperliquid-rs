@@ -1,6 +1,6 @@
 //! Venue names.
 
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::Error;
 
@@ -63,6 +63,15 @@ impl core::fmt::Display for Venue {
 impl Serialize for Venue {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Venue {
+    /// Validates in full. A venue's rules depend on nothing outside the string, so there is
+    /// no reason to admit an invalid one and re-check it later.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        Self::new(&raw).map_err(serde::de::Error::custom)
     }
 }
 

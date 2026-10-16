@@ -8,14 +8,14 @@ A port of [`@outcome.xyz/hip4`](https://www.npmjs.com/package/@outcome.xyz/hip4)
 it shares its parity vectors.
 
 > **Status: in development.** Signing, deployer actions and core types are complete;
-> 79 tests pass. Nothing is published to crates.io yet.
+> 107 tests pass. Nothing is published to crates.io yet.
 
 ## Crates
 
 | Crate | What it does | Status |
 | --- | --- | --- |
-| `outcome-hip4-signing` | Action encoding and signing digests: msgpack connection ids, the phantom `Agent` EIP-712 wrapper, native multi-sig envelopes. No keys, no network. | **done**, 11 tests |
-| `outcome-hip4-deployer` | Deployer action types and builders: venue activation, registration, settlement, sub-deployer grants | **done**, 19 tests |
+| `outcome-hip4-signing` | Action encoding and signing digests: msgpack connection ids, the phantom `Agent` EIP-712 wrapper, native multi-sig envelopes, signer recovery. No keys, no network. | **done**, 26 tests |
+| `outcome-hip4-deployer` | Deployer action types and builders: venue activation, registration, settlement, sub-deployer grants. Actions round-trip through storage unchanged. | **done**, 32 tests |
 | `outcome-hip4-core` | The template registry, keyword validation and rendering, `outcomeMeta` read types, decoding deployed markets | **done**, 49 tests |
 | `outcome-hip4-markets` | Four-type market classification, discovery, pricing | planned |
 | `outcome-hip4-resolve` | Exact-rational TWAP, settlement suggestion | planned |
@@ -62,6 +62,24 @@ a bug no encoder test can see.
   stripped. A padded component yields a different hash — intermittently, about one
   submission in four with two inner signers, presenting as a flaky exchange.
   `Signature::minimal` is applied by `MultiSigAction::new` rather than left to the caller.
+
+## Storage round trips
+
+A propose-review-sign flow stores an action, shows it to a human, and signs it later, so the
+bytes signed have to be the bytes reviewed. Actions implement `Deserialize` and an action
+read back hashes to exactly what it hashed to before.
+
+Reading is deliberately strict — a stored record is the only evidence of what was approved,
+so a garbled one fails loudly rather than loading as something slightly different. A wrong
+`type` tag, a non-empty `details`, a non-canonical decimal (`"1.50"`, which would be written
+back as `"1.5"` and change the hash), an invalid venue and an unknown operation are all
+refused.
+
+Three things reading cannot judge in isolation, because they depend on which field a value
+sits in or on several at once: decimal *ranges* (a bare `Decimal` carries none), keyword
+sortedness, and question outcome counts. `OutcomeDeploy::revalidate()` covers those; call it
+after loading and before signing. Unsorted keywords are reported rather than fixed, since
+silently reordering them would change the bytes that were reviewed.
 
 ## MSRV
 

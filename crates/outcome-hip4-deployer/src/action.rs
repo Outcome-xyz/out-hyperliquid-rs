@@ -7,7 +7,7 @@
 
 use alloy_primitives::Address;
 use outcome_hip4_signing::LowerAddress;
-use serde::{Serialize, Serializer, ser::SerializeMap};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser::SerializeMap};
 
 use crate::{Decimal, Error, Venue};
 
@@ -36,8 +36,80 @@ pub fn settle_fraction(value: &str) -> Result<Decimal, Error> {
     Decimal::bounded(value, 0.0, 1.0, "settle fraction")
 }
 
+/// The literal `"outcomeDeploy"` action tag.
+///
+/// A marker rather than a `&'static str` field so the tag round-trips: reading back an
+/// action whose tag says something else fails, instead of being silently relabelled as this
+/// one. In a propose-review-sign flow the stored record is the only evidence of what was
+/// approved, so it has to be read strictly.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OutcomeDeployTag;
+
+/// The literal `"activateOutcomeDeployer"` action tag. See [`OutcomeDeployTag`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ActivateDeployerTag;
+
+macro_rules! wire_tag {
+    ($tag:ty, $literal:literal) => {
+        impl $tag {
+            /// The tag as it appears on the wire.
+            pub const LITERAL: &'static str = $literal;
+        }
+
+        impl Serialize for $tag {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_str($literal)
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $tag {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let raw = String::deserialize(deserializer)?;
+                if raw == $literal {
+                    Ok(Self)
+                } else {
+                    Err(de::Error::invalid_value(
+                        de::Unexpected::Str(&raw),
+                        &$literal,
+                    ))
+                }
+            }
+        }
+    };
+}
+
+wire_tag!(OutcomeDeployTag, "outcomeDeploy");
+wire_tag!(ActivateDeployerTag, "activateOutcomeDeployer");
+
+/// A settlement's `details`, which the exchange requires to be empty.
+///
+/// Carries no value: it exists so the field cannot be set, and so a stored settlement with a
+/// non-empty `details` is refused on the way back in rather than signed and rejected.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EmptyDetails;
+
+impl Serialize for EmptyDetails {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str("")
+    }
+}
+
+impl<'de> Deserialize<'de> for EmptyDetails {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        if raw.is_empty() {
+            Ok(Self)
+        } else {
+            Err(de::Error::invalid_value(
+                de::Unexpected::Str(&raw),
+                &"an empty string",
+            ))
+        }
+    }
+}
+
 /// An instantiation of a template: its id plus one value per declared keyword.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TemplateInstance {
     /// Registry template id, for example `binaryPrice4`.
@@ -115,7 +187,7 @@ pub struct SettleableOutcome {
 /// `settle_fraction` is the share paid to the first side: `1` pays side 0 in full, `0` pays
 /// side 1, and a value between splits the pool. Only a standalone outcome may split;
 /// question outcomes settle to exactly `0` or `1`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OutcomeSettlement {
     /// The outcome index being settled.
@@ -123,7 +195,7 @@ pub struct OutcomeSettlement {
     /// The share paid to the first side.
     pub settle_fraction: Decimal,
     /// Always empty: the exchange refuses anything else. Not settable, by design.
-    details: &'static str,
+    details: EmptyDetails,
     /// The outcome's name and description, echoed verbatim.
     pub name_and_description: [String; 2],
     /// The outcome's side names, echoed verbatim.
@@ -149,7 +221,7 @@ impl OutcomeSettlement {
         Ok(Self {
             outcome: outcome.outcome,
             settle_fraction,
-            details: "",
+            details: EmptyDetails,
             name_and_description: [outcome.name.clone(), outcome.description.clone()],
             side_names: [side_a, side_b],
         })
@@ -157,7 +229,7 @@ impl OutcomeSettlement {
 }
 
 /// A question and the named outcomes to create alongside it.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RegisterQuestion {
     /// The container template instance, which carries the fee scale.
@@ -167,7 +239,7 @@ pub struct RegisterQuestion {
 }
 
 /// One named outcome to attach to a live question.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RegisterAndAssociateNamedOutcome {
     /// A live question of this venue, deployed from a template.
@@ -177,7 +249,7 @@ pub struct RegisterAndAssociateNamedOutcome {
 }
 
 /// Every unsettled named outcome of a question, settled at once.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettleQuestion {
     /// The question index.
@@ -191,7 +263,7 @@ pub struct SettleQuestion {
 /// An operation a sub-deployer may be granted.
 ///
 /// `SettleQuestion` authorises the `settleQuestion2` action.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SubDeployerVariant {
     /// Register standalone outcomes.
@@ -207,7 +279,7 @@ pub enum SubDeployerVariant {
 }
 
 /// One sub-deployer grant or revocation.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubDeployerEntry {
     /// The operation being granted or revoked.
@@ -244,7 +316,7 @@ impl SubDeployerEntry {
 ///
 /// Serialises as a single-entry map keyed by the variant name, which is what sits under
 /// `operation`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Operation {
     /// Deploy a single two-sided market from a standalone template.
@@ -266,11 +338,11 @@ pub enum Operation {
 ///
 /// Wire order is `type, venue, operation`. Confirmed against the published HIP-4 deployer
 /// actions reference; note that [`DeployerActivation`] carries neither wrapper.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OutcomeDeploy {
     #[serde(rename = "type")]
-    kind: &'static str,
+    kind: OutcomeDeployTag,
     /// The deployer's venue. A sub-deployer passes the venue it acts for.
     pub venue: Venue,
     /// The operation.
@@ -282,7 +354,7 @@ impl OutcomeDeploy {
     #[must_use]
     pub fn new(venue: Venue, operation: Operation) -> Self {
         Self {
-            kind: "outcomeDeploy",
+            kind: OutcomeDeployTag,
             venue,
             operation,
         }
@@ -386,8 +458,83 @@ impl OutcomeDeploy {
     }
 }
 
+impl OutcomeDeploy {
+    /// Re-checks the constraints that reading an action back cannot verify on its own.
+    ///
+    /// Deserialization validates every value it can judge in isolation: the venue, and that
+    /// each decimal is canonical so it re-serialises to the bytes it was stored as. Three
+    /// things are outside its reach, because they depend on which field a value sits in or
+    /// on more than one field at once.
+    ///
+    /// - A fee scale is a decimal in `[0, 10]` and a settlement fraction one in `[0, 1]`;
+    ///   a bare [`Decimal`] carries no range.
+    /// - Keyword pairs must be sorted. Reading does not re-sort them, deliberately: the
+    ///   point of reading an action back is to reproduce the exact bytes that were
+    ///   reviewed, and quietly reordering them would defeat that.
+    /// - A question carries 1 to [`MAX_QUESTION_OUTCOMES`] named outcomes.
+    ///
+    /// Call this after loading an action and before signing it. A freshly built action
+    /// always passes; it is loaded ones that are worth checking.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first problem found, as the matching [`Error`] variant.
+    pub fn revalidate(&self) -> Result<(), Error> {
+        match &self.operation {
+            Operation::RegisterStandaloneOutcomeFromTemplate(instance) => {
+                check_instance(instance)
+            }
+            Operation::RegisterQuestionFromTemplate(question) => {
+                check_instance(&question.question_template_instance)?;
+                let found = question.named_outcome_template_instances.len();
+                if found == 0 || found > MAX_QUESTION_OUTCOMES {
+                    return Err(Error::QuestionOutcomeCount { found });
+                }
+                question
+                    .named_outcome_template_instances
+                    .iter()
+                    .try_for_each(check_instance)
+            }
+            Operation::RegisterAndAssociateNamedOutcomeFromTemplate(associate) => {
+                check_instance(&associate.named_outcome_template_instance)
+            }
+            Operation::SettleOutcome(settlement) => check_settlement(settlement),
+            Operation::SettleQuestion2(settle) => {
+                settle.outcome_settlements.iter().try_for_each(check_settlement)
+            }
+            Operation::SetSubDeployers(entries) => {
+                if entries.is_empty() {
+                    return Err(Error::NoSubDeployerEntries);
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+/// Keywords sorted, and the fee scale in range if one is carried.
+fn check_instance(instance: &TemplateInstance) -> Result<(), Error> {
+    if instance.id.is_empty() {
+        return Err(Error::TemplateId);
+    }
+    if !instance.keyword_to_value.windows(2).all(|pair| pair[0].0 <= pair[1].0) {
+        return Err(Error::KeywordsUnsorted {
+            id: instance.id.clone(),
+        });
+    }
+    match &instance.deployer_fee_scale {
+        Some(scale) => fee_scale(scale.as_str()).map(|_| ()),
+        None => Ok(()),
+    }
+}
+
+/// The fraction in `[0, 1]`.
+fn check_settlement(settlement: &OutcomeSettlement) -> Result<(), Error> {
+    settle_fraction(settlement.settle_fraction.as_str()).map(|_| ())
+}
+
 /// The venue name an activation claims.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OutcomeVenue {
     /// The venue being claimed.
@@ -429,5 +576,37 @@ impl Serialize for DeployerActivation {
             Self::Deactivate => map.serialize_entry("deactivate", &())?,
         }
         map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for DeployerActivation {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        /// The wire form, read as an ordinary record so the tag is checked like any field.
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Wire {
+            #[serde(rename = "type")]
+            _kind: ActivateDeployerTag,
+            activate: Option<OutcomeVenue>,
+            // Deactivation is a *present* field holding null. A plain `Option` cannot tell
+            // that from an absent field, and the two mean different actions, so the custom
+            // reader maps "present and null" to `Some(())`.
+            #[serde(default, deserialize_with = "present_null")]
+            deactivate: Option<()>,
+        }
+
+        fn present_null<'de, D: Deserializer<'de>>(d: D) -> Result<Option<()>, D::Error> {
+            Option::<()>::deserialize(d).map(|_| Some(()))
+        }
+
+        let wire = Wire::deserialize(deserializer)?;
+        match (wire.activate, wire.deactivate) {
+            (Some(venue), None) => Ok(Self::Activate(venue.venue_name)),
+            (None, Some(())) => Ok(Self::Deactivate),
+            (Some(_), Some(())) => Err(de::Error::custom(
+                "an activation carries either `activate` or `deactivate`, not both",
+            )),
+            (None, None) => Err(de::Error::missing_field("activate")),
+        }
     }
 }

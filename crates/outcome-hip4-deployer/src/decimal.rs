@@ -1,6 +1,6 @@
 //! Decimal strings in the form the exchange accepts.
 
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::Error;
 
@@ -71,6 +71,29 @@ impl core::fmt::Display for Decimal {
 impl Serialize for Decimal {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Decimal {
+    /// Accepts only the canonical form, so a value read back re-serialises to the same
+    /// bytes it was stored as.
+    ///
+    /// This is stricter than [`Decimal::bounded`] in one way and weaker in another. It
+    /// refuses anything that would be rewritten on the way out — `"1.50"` canonicalises to
+    /// `"1.5"`, and silently accepting it would change the hash of a signed action. But a
+    /// bare `Decimal` carries no range, so it cannot check one: a settlement fraction of
+    /// `"5"` parses here and is caught by [`OutcomeDeploy::revalidate`](crate::OutcomeDeploy::revalidate).
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        match canonicalise(&raw) {
+            Some(canonical) if canonical == raw => Ok(Self(canonical)),
+            Some(canonical) => Err(serde::de::Error::custom(format!(
+                "decimal {raw:?} is not canonical; it would be written as {canonical:?}"
+            ))),
+            None => Err(serde::de::Error::custom(format!(
+                "{raw:?} is not a plain unsigned decimal"
+            ))),
+        }
     }
 }
 
