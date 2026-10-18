@@ -298,27 +298,70 @@ fn multisig_envelope_hashes_match_the_python_sdk() {
     );
 }
 
-/// The vectors stop at the connection id, so the `Agent` EIP-712 wrapper on top of it has
-/// no Python reference. Cross-check it against an unrelated third-party implementation
-/// (`hypersdk`, which builds the struct through `alloy`'s `SolStruct`) so the domain
-/// separator, type hash and `source` discriminant are all confirmed by someone else's code.
+/// The `Agent` EIP-712 wrapper, one step past the connection id, against the same Python
+/// reference as everything else.
+///
+/// This previously compared against `hypersdk` instead, which was a weaker check than it
+/// looked: both it and this crate call `alloy`'s `SolStruct::eip712_signing_hash`, so a bug
+/// in alloy would have produced the same wrong answer on both sides and gone unnoticed. The
+/// Python SDK runs on `eth_account`, so it exercises an genuinely separate EIP-712 encoder.
+///
+/// Both networks are covered because they differ only in the `source` discriminant
+/// (`"a"` / `"b"`), and nothing else here would catch those being swapped.
 #[test]
-fn agent_digest_matches_an_independent_implementation() {
-    use hypersdk::hypercore::{Chain as TheirChain, signing::agent_signing_hash};
+fn agent_digests_match_the_python_sdk() {
+    let by_chain = [
+        ("mainnet", Chain::Mainnet),
+        ("testnet", Chain::Testnet),
+    ];
+    let actions: [(&str, Value); 8] = [
+        ("registerStandaloneOutcome", register_standalone()),
+        ("registerQuestion", register_question()),
+        ("registerAndAssociateNamedOutcome", register_associate()),
+        ("setSubDeployers", set_sub_deployers()),
+        ("settleOutcome", settle_outcome()),
+        ("settleQuestion", settle_question()),
+        ("activate", activate()),
+        ("deactivate", deactivate()),
+    ];
 
-    for (ours, theirs) in [
-        (Chain::Mainnet, TheirChain::Mainnet),
-        (Chain::Testnet, TheirChain::Testnet),
-    ] {
-        for action in [register_standalone(), settle_question(), deactivate()] {
-            let cid = connection_id(&action, context()).unwrap();
-            assert_eq!(
-                agent_digest(ours, cid),
-                agent_signing_hash(theirs, cid),
-                "Agent digest diverged from hypersdk on {ours:?}"
-            );
+    let all = vectors();
+    let mut failures = Vec::new();
+    for (chain_name, chain) in by_chain {
+        let expected = &all["agentDigest"][chain_name];
+        for (label, action) in &actions {
+            let cid = connection_id(action, context()).unwrap();
+            let got = format!("0x{:x}", agent_digest(chain, cid));
+            let want = expected[label]
+                .as_str()
+                .unwrap_or_else(|| panic!("no agentDigest vector for {chain_name}/{label}"));
+            if got == want {
+                println!("ok   agentDigest/{chain_name}/{label}");
+            } else {
+                failures.push(format!(
+                    "  agentDigest/{chain_name}/{label}\n    want {want}\n    got  {got}"
+                ));
+            }
         }
     }
+    assert!(
+        failures.is_empty(),
+        "{} of 16 agentDigest vectors mismatched:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+/// The two networks must not produce the same digest for the same action: the only thing
+/// separating them is the `source` discriminant, so a hardcoded one would be invisible
+/// above but caught here.
+#[test]
+fn the_two_networks_produce_different_digests() {
+    let cid = connection_id(&register_standalone(), context()).unwrap();
+    assert_ne!(
+        agent_digest(Chain::Mainnet, cid),
+        agent_digest(Chain::Testnet, cid)
+    );
 }
 
 /// A vault or an expiry changes the preimage, so it must change the hash. Guards against a

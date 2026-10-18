@@ -16,10 +16,15 @@ Run with the Python SDK installed:
 
 import json
 
+from eth_account.messages import encode_typed_data
+from eth_utils import keccak
+
 from hyperliquid.utils.signing import (
     action_hash,
     add_multi_sig_fields,
     add_multi_sig_types,
+    construct_phantom_agent,
+    l1_payload,
     user_signed_payload,
 )
 
@@ -44,6 +49,20 @@ COMPACT = (",", ":")
 
 def h(action):
     return "0x" + action_hash(action, None, NONCE, None).hex()
+
+
+def agent_digest(action, is_mainnet):
+    """The EIP-712 digest a signer actually signs, one step past `action_hash`.
+
+    `l1_payload` is the SDK's own phantom-`Agent` typed data; `encode_typed_data`
+    is eth_account's EIP-712 encoder. The final hash is assembled explicitly from
+    the signable parts rather than through eth_account's private
+    `_hash_eip191_message`, so this does not depend on its internals. Version
+    byte 0x01 is EIP-712.
+    """
+    phantom = construct_phantom_agent(action_hash(action, None, NONCE, None), is_mainnet)
+    signable = encode_typed_data(full_message=l1_payload(phantom))
+    return "0x" + keccak(b"\x19" + signable.version + signable.header + signable.body).hex()
 
 
 def inner_envelope(action):
@@ -253,6 +272,24 @@ print(
                 "settleQuestion": h(SETTLE_QUESTION),
                 "activate": h(ACTIVATE),
                 "deactivate": h(DEACTIVATE),
+            },
+            # One step past l1ActionHash: the phantom-Agent EIP-712 wrapper, which is
+            # what a signer signs. Both networks, because they differ only in the
+            # `source` discriminant ("a" / "b") and nothing else would catch a swap.
+            # The multi-sig paths reuse this same wrapper over a different connection
+            # id, and those ids are pinned by the two sections below.
+            "agentDigest": {
+                chain: {
+                    "registerStandaloneOutcome": agent_digest(REGISTER_STANDALONE, mainnet),
+                    "registerQuestion": agent_digest(REGISTER_QUESTION, mainnet),
+                    "registerAndAssociateNamedOutcome": agent_digest(REGISTER_ASSOCIATE, mainnet),
+                    "setSubDeployers": agent_digest(SET_SUB_DEPLOYERS, mainnet),
+                    "settleOutcome": agent_digest(SETTLE_OUTCOME, mainnet),
+                    "settleQuestion": agent_digest(SETTLE_QUESTION, mainnet),
+                    "activate": agent_digest(ACTIVATE, mainnet),
+                    "deactivate": agent_digest(DEACTIVATE, mainnet),
+                }
+                for chain, mainnet in (("mainnet", True), ("testnet", False))
             },
             "multiSigInnerL1Hash": {
                 "registerStandaloneOutcome": inner_envelope(REGISTER_STANDALONE),

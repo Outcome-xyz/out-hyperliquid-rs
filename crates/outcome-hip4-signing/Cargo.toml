@@ -32,6 +32,3 @@ thiserror.workspace = true
 serde_json.workspace = true
 # Signing, so recovery can be tested as a round trip rather than only by its error paths.
 k256 = { version = "0.13", features = ["ecdsa"] }
-# Independent cross-check of our Agent EIP-712 digest against a third-party
-# implementation. Dev-only: the published crate has no network dependencies.
-hypersdk = "0.2"

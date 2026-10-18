@@ -30,6 +30,28 @@
     "activate": "0xb6527b4ba1d06d7884f85a2f0c165fde59becd3bc7f8725bc0f481e3a2c7f1cd",
     "deactivate": "0xe91d6e3ccf382a7ae37e78d8e6dadf2f168cbedee74c0f2b984b2b8561bc008f"
   },
+  "agentDigest": {
+    "mainnet": {
+      "registerStandaloneOutcome": "0xed04c5fdc34b5872fab2d8f3f2628307ba94bf9f687b6f78e9f25aff8ef374c5",
+      "registerQuestion": "0x091a16c697507536052798ec506f3c430094cfc09ae14b3cca9548b4ea0ed4c7",
+      "registerAndAssociateNamedOutcome": "0x4b26a403708d4c1e73ab02b4638e7cac84018d7e892e260dc3ee4c9471e997d1",
+      "setSubDeployers": "0xdd6a3f8993c5484518dd4f978a540cba47fb8703b6cf7fe0d53f37b430f43b75",
+      "settleOutcome": "0xc054e0e971b49b2a6d5d4cde67459d47cc85feb9f3dcdc1af597de493a297403",
+      "settleQuestion": "0x47ff8eb4f22a7810092ff53da5a5616dbd595d09bf4489b709ef4b6eae0b3f58",
+      "activate": "0x0828483841597a3a022c79b3a521957948976e178f69ae1d277f6a9f9c83a147",
+      "deactivate": "0x512a47a5b639005e1b1a91e14ce168bd1b27ba6a400c599f8293bacf1bc4da56"
+    },
+    "testnet": {
+      "registerStandaloneOutcome": "0x590b9e4f1246e5f56de42838a229f7bbf4e505590e538f43b17d5be57e0761ac",
+      "registerQuestion": "0x6511776d0072fa87d8e31f9973f077946c5855969c0398388f1df50bbf7cf1f0",
+      "registerAndAssociateNamedOutcome": "0xc0da51da36b47ecbdda8929de34219d4be98807b7b7d322b319656867758e1c5",
+      "setSubDeployers": "0x5abf49b1a3941b7b63c00d9511a831ffeb2e99550729efe51015357b31efdb23",
+      "settleOutcome": "0x176d842dd56140a52cfe05d1045077dcbe470ed8a8fc8309a014316027de8dbb",
+      "settleQuestion": "0x9336927817144a98edb721fa4d4a2726cf946773e9919fb9bcdf9247e6ffec8c",
+      "activate": "0xe19f456e104e3574b6bfa6d41b973bf2ca0d41a5145238fc92a91aa540b1db2f",
+      "deactivate": "0x138bb4beb7eb946f5b592b376b4fb526843d416c712dd7190dee585327bd3915"
+    }
+  },
   "multiSigInnerL1Hash": {
     "registerStandaloneOutcome": "0xaae5cb534172068ed0db7195034da985961d06bb5af93c984a98341b80bf3f31",
     "settleQuestion": "0x396ad68ec562d8908fe49611b660449263c64ff7a0b79d01a8e07221220e65e9",

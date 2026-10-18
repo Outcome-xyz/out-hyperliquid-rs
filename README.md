@@ -8,18 +8,18 @@ A port of [`@outcome.xyz/hip4`](https://www.npmjs.com/package/@outcome.xyz/hip4)
 it shares its parity vectors.
 
 > **Status: in development.** Signing, deployer actions and core types are complete;
-> 107 tests pass. Nothing is published to crates.io yet.
+> 108 tests pass. Nothing is published to crates.io yet.
 
 ## Crates
 
 | Crate | What it does | Status |
 | --- | --- | --- |
-| `outcome-hip4-signing` | Action encoding and signing digests: msgpack connection ids, the phantom `Agent` EIP-712 wrapper, native multi-sig envelopes, signer recovery. No keys, no network. | **done**, 26 tests |
+| `outcome-hip4-signing` | Action encoding and signing digests: msgpack connection ids, the phantom `Agent` EIP-712 wrapper, native multi-sig envelopes, signer recovery. No keys, no network. | **done**, 27 tests |
 | `outcome-hip4-deployer` | Deployer action types and builders: venue activation, registration, settlement, sub-deployer grants. Actions round-trip through storage unchanged. | **done**, 32 tests |
 | `outcome-hip4-core` | The template registry, keyword validation and rendering, `outcomeMeta` read types, decoding deployed markets | **done**, 49 tests |
 | `outcome-hip4-markets` | Four-type market classification, discovery, pricing | planned |
 | `outcome-hip4-resolve` | Exact-rational TWAP, settlement suggestion | planned |
-| `outcome-hip4` | Facade; info reads and transport via [`hypersdk`](https://crates.io/crates/hypersdk) | planned |
+| `outcome-hip4` | Facade | planned |
 
 Signing has no network dependencies by design: it is the audit surface, and it should be
 reviewable and fuzzable without a transport stack attached.
@@ -40,9 +40,15 @@ python3 crates/outcome-hip4-signing/tests/parity/generate-deployer-vectors.py \
   > crates/outcome-hip4-signing/tests/parity/deployer-vectors.json
 ```
 
-Covered today: 8 `l1ActionHash`, 3 `multiSigInnerL1Hash` and 8 `multiSigEnvelopeHash`
-vectors, plus the `Agent` EIP-712 wrapper cross-checked against an unrelated third-party
-implementation, since the Python vectors stop at the connection id.
+Covered today: 8 `l1ActionHash`, 16 `agentDigest` (both networks), 3
+`multiSigInnerL1Hash` and 8 `multiSigEnvelopeHash` vectors — the whole signing chain, from
+the msgpack encoding through to the digest a signer signs.
+
+There are no third-party crates in the dev graph for this. An earlier version cross-checked
+the `Agent` wrapper against another Rust SDK, which read as an independent implementation
+but was not one: both sides called `alloy`'s `SolStruct::eip712_signing_hash`, so a bug in
+alloy would have agreed with itself. The Python reference runs on `eth_account` and is
+genuinely separate.
 
 The vectors are asserted twice, deliberately. The signing crate feeds them hand-written
 insertion-ordered JSON, which proves the **encoder**. The deployer crate builds each action

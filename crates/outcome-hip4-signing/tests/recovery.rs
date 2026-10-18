@@ -187,21 +187,28 @@ fn a_minimised_signature_still_recovers() {
     panic!("no signature in 400 nonces had a leading zero nibble; minimisation untested");
 }
 
-/// A digest built by this crate must verify under an unrelated implementation's view of the
-/// same `Agent` struct, so the round trip is not self-consistent only.
+/// Recovery is wired to the digest the Python reference pins, not merely to one this crate
+/// computed for itself. Without this, every test here could pass against a digest that is
+/// internally consistent and wrong.
 #[test]
-fn the_digest_agrees_with_an_independent_implementation() {
-    use hypersdk::hypercore::{Chain as TheirChain, signing::agent_signing_hash};
+fn recovery_runs_against_the_reference_digest() {
+    let vectors: serde_json::Value =
+        serde_json::from_str(include_str!("parity/deployer-vectors.json")).unwrap();
+    let action = json!({ "type": "activateOutcomeDeployer", "deactivate": null });
+    let key = signing_key();
 
-    let cid = connection_id(&an_action(), Context::new(1_755_530_000_000)).unwrap();
-    for (ours, theirs) in [
-        (Chain::Mainnet, TheirChain::Mainnet),
-        (Chain::Testnet, TheirChain::Testnet),
-    ] {
-        let digest = agent_digest(ours, cid);
-        assert_eq!(digest, agent_signing_hash(theirs, cid));
-
-        let key = signing_key();
+    for (chain_name, chain) in [("mainnet", Chain::Mainnet), ("testnet", Chain::Testnet)] {
+        let digest = agent_digest(
+            chain,
+            connection_id(&action, Context::new(1_755_530_000_000)).unwrap(),
+        );
+        assert_eq!(
+            format!("0x{digest:x}"),
+            vectors["agentDigest"][chain_name]["deactivate"]
+                .as_str()
+                .unwrap(),
+            "the digest being signed must be the one the reference pins"
+        );
         assert!(sign(&key, digest).verify(digest, address_of(&key)).is_ok());
     }
 }
