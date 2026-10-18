@@ -1,7 +1,7 @@
 [package]
-name = "outcome-hip4-deployer"
+name = "outcome-hip4-core"
 version = "0.1.0"
-description = "Hyperliquid HIP-4 deployer actions: venue activation, outcome and question registration, settlement, and sub-deployer grants"
+description = "Hyperliquid HIP-4 core types: the outcomeTemplates registry, keyword validation and rendering, and decoding deployed outcomes back into what they are about"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -10,14 +10,13 @@ homepage.workspace = true
 authors.workspace = true
 keywords.workspace = true
 categories.workspace = true
-readme = "../../README.md"
+readme = "../README.md"
 
 [lints]
 workspace = true
 
 [dependencies]
-outcome-hip4-signing = { version = "0.1.0", path = "../signing" }
-alloy-primitives.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 serde.workspace = true
 thiserror.workspace = true
 
