@@ -4,8 +4,12 @@ Rust SDK for Hyperliquid HIP-4 outcome markets: deployer registration, settlemen
 multi-sig, templates and keywords, market classification, and an exact-rational TWAP
 resolver.
 
-A port of [`@outcome.xyz/hip4`](https://www.npmjs.com/package/@outcome.xyz/hip4), with which
-it shares its parity vectors.
+A port of [`@outcome.xyz/hip4`](https://www.npmjs.com/package/@outcome.xyz/hip4)
+([Outcome-xyz/hip4](https://github.com/Outcome-xyz/hip4)), with which it shares its parity
+vectors.
+
+The crates are prefixed `outcome-` because crates.io has no namespaces and `hip4` is taken;
+the repository does not need the prefix, since the organisation supplies it.
 
 > **Status: in development.** Signing, deployer actions and core types are complete;
 > 108 tests pass. Nothing is published to crates.io yet.
