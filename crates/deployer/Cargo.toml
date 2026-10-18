@@ -16,7 +16,7 @@ readme = "../../README.md"
 workspace = true
 
 [dependencies]
-outcome-hip4-signing = { version = "0.1.0", path = "../outcome-hip4-signing" }
+outcome-hip4-signing = { version = "0.1.0", path = "../signing" }
 alloy-primitives.workspace = true
 serde.workspace = true
 thiserror.workspace = true
