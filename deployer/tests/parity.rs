@@ -156,7 +156,9 @@ fn check_all(group: &str, cases: &[(&str, String)]) {
         if got == want {
             println!("ok   {group}/{label}");
         } else {
-            failures.push(format!("  {group}/{label}\n    want {want}\n    got  {got}"));
+            failures.push(format!(
+                "  {group}/{label}\n    want {want}\n    got  {got}"
+            ));
         }
     }
     assert!(
@@ -175,14 +177,14 @@ fn every_typed_action_hashes_to_its_reference_vector() {
         &[
             ("registerStandaloneOutcome", hash(&register_standalone())),
             ("registerQuestion", hash(&register_question())),
-            ("registerAndAssociateNamedOutcome", hash(&register_associate())),
+            (
+                "registerAndAssociateNamedOutcome",
+                hash(&register_associate()),
+            ),
             ("setSubDeployers", hash(&set_sub_deployers())),
             ("settleOutcome", hash(&settle_outcome())),
             ("settleQuestion", hash(&settle_a_question())),
-            (
-                "activate",
-                hash(&DeployerActivation::Activate(venue())),
-            ),
+            ("activate", hash(&DeployerActivation::Activate(venue()))),
             ("deactivate", hash(&DeployerActivation::Deactivate)),
         ],
     );
@@ -235,7 +237,10 @@ fn activation_carries_neither_wrapper() {
 fn named_outcomes_omit_the_fee_scale_field() {
     let named = TemplateInstance::named("sportsContestDraw", []).unwrap();
     let json = serde_json::to_value(&named).unwrap();
-    assert_eq!(json, json!({ "id": "sportsContestDraw", "keywordToValue": [] }));
+    assert_eq!(
+        json,
+        json!({ "id": "sportsContestDraw", "keywordToValue": [] })
+    );
     assert!(json.get("deployerFeeScale").is_none());
 
     let with_fee = TemplateInstance::new("sportsContestDraw", [], Decimal::zero()).unwrap();
@@ -273,10 +278,8 @@ fn the_bare_variant_shape_is_not_what_we_sign() {
 /// the caller is never given the chance to supply an unsorted list.
 #[test]
 fn keywords_are_sorted_regardless_of_input_order() {
-    let forward =
-        TemplateInstance::named("t", kw(&[("a", "1"), ("b", "2"), ("c", "3")])).unwrap();
-    let shuffled =
-        TemplateInstance::named("t", kw(&[("c", "3"), ("a", "1"), ("b", "2")])).unwrap();
+    let forward = TemplateInstance::named("t", kw(&[("a", "1"), ("b", "2"), ("c", "3")])).unwrap();
+    let shuffled = TemplateInstance::named("t", kw(&[("c", "3"), ("a", "1"), ("b", "2")])).unwrap();
     assert_eq!(hash(&forward), hash(&shuffled));
     assert_eq!(
         forward

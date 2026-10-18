@@ -183,7 +183,8 @@ mod tests {
 
     #[test]
     fn a_null_venue_reads_as_absent() {
-        let json = r#"{"outcome": 1, "name": "n", "description": "", "sideSpecs": [], "venue": null}"#;
+        let json =
+            r#"{"outcome": 1, "name": "n", "description": "", "sideSpecs": [], "venue": null}"#;
         let outcome: Outcome = serde_json::from_str(json).unwrap();
         assert_eq!(outcome.venue, None);
     }
@@ -215,6 +216,9 @@ mod tests {
             meta.venue_of("0xA8D106881ABE9A0B6FFD367788D6AF91439D37F6"),
             Some("zzz")
         );
-        assert_eq!(meta.venue_of("0x0000000000000000000000000000000000000000"), None);
+        assert_eq!(
+            meta.venue_of("0x0000000000000000000000000000000000000000"),
+            None
+        );
     }
 }

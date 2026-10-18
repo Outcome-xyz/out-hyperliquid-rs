@@ -60,10 +60,11 @@ fn hex_scalar(hex: &str, what: &'static str) -> Result<U256> {
     let padded = format!("{raw:0>64}");
     let mut bytes = [0u8; 32];
     for (i, byte) in bytes.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&padded[i * 2..i * 2 + 2], 16).map_err(|_| Error::Signature {
-            what,
-            problem: "not valid hex",
-        })?;
+        *byte =
+            u8::from_str_radix(&padded[i * 2..i * 2 + 2], 16).map_err(|_| Error::Signature {
+                what,
+                problem: "not valid hex",
+            })?;
     }
     Ok(U256::from_be_bytes(bytes))
 }
@@ -247,8 +248,7 @@ mod tests {
         }
     }
 
-    const DIGEST: B256 =
-        b256!("0000000000000000000000000000000000000000000000000000000000000001");
+    const DIGEST: B256 = b256!("0000000000000000000000000000000000000000000000000000000000000001");
 
     #[test]
     fn minimal_hex_still_recovers() {
@@ -288,12 +288,42 @@ mod tests {
     fn malformed_signatures_are_named_not_merely_refused() {
         let zero = format!("0x{:064x}", 0);
         for (sig, what) in [
-            (Signature { r: zero.clone(), ..trivial() }, "r"),
-            (Signature { s: zero, ..trivial() }, "s"),
+            (
+                Signature {
+                    r: zero.clone(),
+                    ..trivial()
+                },
+                "r",
+            ),
+            (
+                Signature {
+                    s: zero,
+                    ..trivial()
+                },
+                "s",
+            ),
             (Signature { v: 2, ..trivial() }, "v"),
-            (Signature { r: "0xzz".to_owned(), ..trivial() }, "r"),
-            (Signature { r: String::new(), ..trivial() }, "r"),
-            (Signature { r: "0x".to_owned() + &"f".repeat(65), ..trivial() }, "r"),
+            (
+                Signature {
+                    r: "0xzz".to_owned(),
+                    ..trivial()
+                },
+                "r",
+            ),
+            (
+                Signature {
+                    r: String::new(),
+                    ..trivial()
+                },
+                "r",
+            ),
+            (
+                Signature {
+                    r: "0x".to_owned() + &"f".repeat(65),
+                    ..trivial()
+                },
+                "r",
+            ),
         ] {
             match sig.scalars() {
                 Err(Error::Signature { what: got, .. }) => assert_eq!(got, what),
@@ -317,7 +347,10 @@ mod tests {
             v: 27,
         };
         assert!(!sig.is_canonical().unwrap());
-        assert!(sig.recover_canonical(DIGEST).is_err(), "strict policy refuses it");
+        assert!(
+            sig.recover_canonical(DIGEST).is_err(),
+            "strict policy refuses it"
+        );
 
         let low = sig.normalized().unwrap();
         assert!(low.is_canonical().unwrap());
@@ -338,7 +371,8 @@ mod tests {
         let at = EcdsaSignature::new(U256::from(1), SECP256K1_HALF_N, false);
         assert!(at.normalize_s().is_none(), "n/2 itself must count as low");
 
-        let just_above = EcdsaSignature::new(U256::from(1), SECP256K1_HALF_N + U256::from(1), false);
+        let just_above =
+            EcdsaSignature::new(U256::from(1), SECP256K1_HALF_N + U256::from(1), false);
         assert!(
             just_above.normalize_s().is_some(),
             "one above n/2 must count as high"

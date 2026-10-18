@@ -20,7 +20,10 @@ use serde_json::json;
 const NONCE: u64 = 1_755_530_000_000;
 
 fn hash<T: Serialize>(action: &T) -> String {
-    format!("0x{:x}", connection_id(action, Context::new(NONCE)).unwrap())
+    format!(
+        "0x{:x}",
+        connection_id(action, Context::new(NONCE)).unwrap()
+    )
 }
 
 fn venue() -> Venue {
@@ -83,8 +86,7 @@ fn every_action() -> Vec<OutcomeDeploy> {
             TemplateInstance::named("sportsContestParticipant", kw(&[("participant", "Spain")]))
                 .unwrap(),
         ),
-        OutcomeDeploy::settle_outcome(venue(), &settleable, settle_fraction("1").unwrap())
-            .unwrap(),
+        OutcomeDeploy::settle_outcome(venue(), &settleable, settle_fraction("1").unwrap()).unwrap(),
         OutcomeDeploy::set_sub_deployers(
             venue(),
             vec![SubDeployerEntry::grant(
@@ -100,9 +102,15 @@ fn every_action() -> Vec<OutcomeDeploy> {
 fn every_action_survives_storage_unchanged() {
     for action in every_action() {
         let loaded = survives_storage(&action);
-        assert!(loaded.revalidate().is_ok(), "a freshly built action always passes");
+        assert!(
+            loaded.revalidate().is_ok(),
+            "a freshly built action always passes"
+        );
     }
-    for activation in [DeployerActivation::Activate(venue()), DeployerActivation::Deactivate] {
+    for activation in [
+        DeployerActivation::Activate(venue()),
+        DeployerActivation::Deactivate,
+    ] {
         survives_storage(&activation);
     }
 }
@@ -111,9 +119,10 @@ fn every_action_survives_storage_unchanged() {
 /// `deactivate: null` is a present field holding null, not an absent one.
 #[test]
 fn activation_and_deactivation_read_back_distinctly() {
-    let activate: DeployerActivation =
-        serde_json::from_value(json!({"type": "activateOutcomeDeployer", "activate": {"venueName": "zzz"}}))
-            .unwrap();
+    let activate: DeployerActivation = serde_json::from_value(
+        json!({"type": "activateOutcomeDeployer", "activate": {"venueName": "zzz"}}),
+    )
+    .unwrap();
     assert!(matches!(activate, DeployerActivation::Activate(v) if v.as_str() == "zzz"));
 
     let deactivate: DeployerActivation =
@@ -137,8 +146,7 @@ fn activation_and_deactivation_read_back_distinctly() {
 /// mean signing something other than what was stored.
 #[test]
 fn a_wrong_action_tag_is_refused() {
-    let mut stored: serde_json::Value =
-        serde_json::to_value(&every_action()[0]).unwrap();
+    let mut stored: serde_json::Value = serde_json::to_value(&every_action()[0]).unwrap();
     stored["type"] = json!("spotDeploy");
     assert!(serde_json::from_value::<OutcomeDeploy>(stored).is_err());
 }
@@ -158,8 +166,8 @@ fn a_non_empty_details_is_refused() {
 #[test]
 fn a_non_canonical_decimal_is_refused() {
     let mut stored: serde_json::Value = serde_json::to_value(&every_action()[0]).unwrap();
-    let scale = &mut stored["operation"]["registerStandaloneOutcomeFromTemplate"]
-        ["deployerFeeScale"];
+    let scale =
+        &mut stored["operation"]["registerStandaloneOutcomeFromTemplate"]["deployerFeeScale"];
     assert_eq!(*scale, json!("1.5"));
     *scale = json!("1.50");
     let error = serde_json::from_value::<OutcomeDeploy>(stored).unwrap_err();
@@ -206,10 +214,12 @@ fn an_out_of_range_fraction_parses_but_fails_revalidation() {
 #[test]
 fn an_out_of_range_fee_scale_fails_revalidation() {
     let mut stored: serde_json::Value = serde_json::to_value(&every_action()[0]).unwrap();
-    stored["operation"]["registerStandaloneOutcomeFromTemplate"]["deployerFeeScale"] =
-        json!("11");
+    stored["operation"]["registerStandaloneOutcomeFromTemplate"]["deployerFeeScale"] = json!("11");
     let loaded: OutcomeDeploy = serde_json::from_value(stored).unwrap();
-    assert!(matches!(loaded.revalidate(), Err(Error::DecimalRange { .. })));
+    assert!(matches!(
+        loaded.revalidate(),
+        Err(Error::DecimalRange { .. })
+    ));
 }
 
 /// Reading does not re-sort keywords: the point of reading an action back is to reproduce

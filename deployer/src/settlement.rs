@@ -1,8 +1,8 @@
 //! Settling a whole question.
 
 use crate::{
-    Decimal, Error, Operation, OutcomeDeploy, OutcomeSettlement, SettleQuestion,
-    SettleableOutcome, Venue,
+    Decimal, Error, Operation, OutcomeDeploy, OutcomeSettlement, SettleQuestion, SettleableOutcome,
+    Venue,
 };
 
 /// A live question, as settlement needs to see it.

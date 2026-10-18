@@ -87,7 +87,9 @@ mod tests {
 
     #[test]
     fn bad_names_are_refused() {
-        for bad in ["", "a", "abcde", "ab1", "a-b", "spot", "SPOT", "ab cd", "åb"] {
+        for bad in [
+            "", "a", "abcde", "ab1", "a-b", "spot", "SPOT", "ab cd", "åb",
+        ] {
             assert!(Venue::new(bad).is_err(), "{bad:?} should be refused");
         }
     }

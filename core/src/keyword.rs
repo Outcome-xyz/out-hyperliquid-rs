@@ -210,18 +210,16 @@ pub fn read_deployed_outcome(
     question: Option<&Question>,
     declared: Option<&BTreeSet<String>>,
 ) -> DeployedOutcome {
-    let keywords = canonical_keywords(&parse_instance_description(
-        &outcome.description,
-        declared,
-    ));
+    let keywords = canonical_keywords(&parse_instance_description(&outcome.description, declared));
     let parent = question.map(|question| {
         canonical_keywords(&parse_instance_description(&question.description, declared))
     });
 
-    let inherit_stamp = |own: Option<DateTime<Utc>>,
-                         from: fn(&BTreeMap<String, String>) -> Option<DateTime<Utc>>| {
-        own.or_else(|| parent.as_ref().and_then(from))
-    };
+    let inherit_stamp =
+        |own: Option<DateTime<Utc>>,
+         from: fn(&BTreeMap<String, String>) -> Option<DateTime<Utc>>| {
+            own.or_else(|| parent.as_ref().and_then(from))
+        };
     let inherit_value = |own: Option<&str>, from: fn(&BTreeMap<String, String>) -> Option<&str>| {
         own.map(str::to_owned)
             .or_else(|| parent.as_ref().and_then(|p| from(p).map(str::to_owned)))
@@ -248,9 +246,8 @@ pub fn read_deployed_outcome(
         venue: outcome.venue.clone(),
         side_names,
         question_id: question.map(|question| question.question),
-        is_fallback: question.is_some_and(|question| {
-            question.fallback_outcome == Some(outcome.outcome)
-        }),
+        is_fallback: question
+            .is_some_and(|question| question.fallback_outcome == Some(outcome.outcome)),
         keywords,
     }
 }
@@ -316,7 +313,10 @@ mod tests {
             ("expiry", "20260901-1200"),
         ]));
         assert_eq!(canonical.get("perp").map(String::as_str), Some("BTC"));
-        assert_eq!(canonical.get("threshold").map(String::as_str), Some("50000"));
+        assert_eq!(
+            canonical.get("threshold").map(String::as_str),
+            Some("50000")
+        );
         assert_eq!(
             canonical.get("time").map(String::as_str),
             Some("20260901-1200")
@@ -365,8 +365,7 @@ mod tests {
         let question = Question {
             question: 182,
             name: "template:sportsContestResult".to_owned(),
-            description: "resolutionDeadline:20260902-1200|scheduledStart:20260901-1200"
-                .to_owned(),
+            description: "resolutionDeadline:20260902-1200|scheduledStart:20260901-1200".to_owned(),
             fallback_outcome: Some(7099),
             named_outcomes: vec![7003],
             settled_named_outcomes: vec![],

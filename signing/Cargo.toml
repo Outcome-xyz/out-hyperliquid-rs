@@ -32,3 +32,9 @@ thiserror.workspace = true
 serde_json.workspace = true
 # Signing, so recovery can be tested as a round trip rather than only by its error paths.
 k256 = { version = "0.13", features = ["ecdsa"] }
+
+# Needs `recovery`; without it there is nothing for this target to test, and a
+# crate-level #![cfg] would leave an empty file that trips the missing_docs lint.
+[[test]]
+name = "recovery"
+required-features = ["recovery"]

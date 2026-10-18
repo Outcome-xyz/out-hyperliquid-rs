@@ -13,11 +13,9 @@ use serde_json::json;
 
 /// A fixed, throwaway key. Any 32 bytes below the group order will do.
 fn signing_key() -> SigningKey {
-    SigningKey::from_bytes(
-        &k256::FieldBytes::clone_from_slice(
-            &const_hex_decode("e908f86dbb4d55ac876378565aafeabc187f6690f046459397b17d9b9a19688e"),
-        ),
-    )
+    SigningKey::from_bytes(&k256::FieldBytes::clone_from_slice(&const_hex_decode(
+        "e908f86dbb4d55ac876378565aafeabc187f6690f046459397b17d9b9a19688e",
+    )))
     .unwrap()
 }
 
@@ -106,7 +104,12 @@ fn a_signature_does_not_transfer_to_another_digest() {
 
     let elsewhere = [
         l1_action_digest(&an_action(), context, Chain::Mainnet).unwrap(),
-        l1_action_digest(&an_action(), Context::new(1_755_530_000_001), Chain::Testnet).unwrap(),
+        l1_action_digest(
+            &an_action(),
+            Context::new(1_755_530_000_001),
+            Chain::Testnet,
+        )
+        .unwrap(),
         l1_action_digest(&json!({"type": "other"}), context, Chain::Testnet).unwrap(),
         l1_action_digest(
             &an_action(),
@@ -153,10 +156,13 @@ fn an_inner_multisig_signature_recovers() {
         std::slice::from_ref(&sig),
         an_action(),
     );
-    let leader_digest =
-        agent_digest(Chain::Testnet, envelope.connection_id(context).unwrap());
+    let leader_digest = agent_digest(Chain::Testnet, envelope.connection_id(context).unwrap());
     assert_ne!(leader_digest, digest);
-    assert!(sign(&key, leader_digest).verify(leader_digest, outer_signer).is_ok());
+    assert!(
+        sign(&key, leader_digest)
+            .verify(leader_digest, outer_signer)
+            .is_ok()
+    );
 }
 
 /// Minimisation strips leading zero nibbles for the envelope hash. A minimised signature

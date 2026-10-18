@@ -411,8 +411,9 @@ pub fn validate_keyword_value(
             }
             None
         }
-        KeywordHint::UInt => (!is_uint(value))
-            .then(|| "Whole number, no sign or leading zeros".to_owned()),
+        KeywordHint::UInt => {
+            (!is_uint(value)).then(|| "Whole number, no sign or leading zeros".to_owned())
+        }
         KeywordHint::UDecimal => (!is_udecimal(value))
             .then(|| "Decimal, no sign, exponent, or trailing zeros".to_owned()),
         KeywordHint::ShortString => (value.chars().count() > MAX_SHORT_STRING_LENGTH)
@@ -560,10 +561,7 @@ fn next_placeholder(after: &str) -> Option<&str> {
 
 /// `\w+`, matching the placeholder grammar the registry uses.
 fn is_placeholder_name(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .chars()
-            .all(|c| c.is_alphanumeric() || c == '_')
+    !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_')
 }
 
 /// Every `{placeholder}` in a piece of template text, in order, with duplicates kept.

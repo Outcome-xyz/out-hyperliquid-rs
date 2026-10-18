@@ -167,7 +167,11 @@ impl Context {
     /// A context with just a nonce: no vault, no expiry. The common case.
     #[must_use]
     pub const fn new(nonce: u64) -> Self {
-        Self { nonce, vault: None, expires_after: None }
+        Self {
+            nonce,
+            vault: None,
+            expires_after: None,
+        }
     }
 
     /// Binds the hash to a vault or sub-account.
@@ -216,7 +220,9 @@ impl<'de> Deserialize<'de> for LowerAddress {
         // Accepts a checksummed address and renders it lowercase again, so a round trip
         // through storage normalises rather than preserving whatever casing it was given.
         let raw = String::deserialize(deserializer)?;
-        raw.parse::<Address>().map(Self).map_err(serde::de::Error::custom)
+        raw.parse::<Address>()
+            .map(Self)
+            .map_err(serde::de::Error::custom)
     }
 }
 
@@ -272,11 +278,7 @@ pub fn agent_digest(chain: Chain, connection_id: B256) -> B256 {
 /// # Errors
 ///
 /// Fails only if the action cannot be `MessagePack` encoded.
-pub fn l1_action_digest<T: Serialize>(
-    action: &T,
-    context: Context,
-    chain: Chain,
-) -> Result<B256> {
+pub fn l1_action_digest<T: Serialize>(action: &T, context: Context, chain: Chain) -> Result<B256> {
     Ok(agent_digest(chain, connection_id(action, context)?))
 }
 
@@ -448,7 +450,10 @@ mod tests {
             .parse()
             .unwrap();
         // alloy's own Display is EIP-55 checksummed: the trap this newtype exists to close.
-        assert_eq!(address.to_string(), "0xAb04C8D8372d83Ec939570fD2d956d0BB31aACe3");
+        assert_eq!(
+            address.to_string(),
+            "0xAb04C8D8372d83Ec939570fD2d956d0BB31aACe3"
+        );
         assert_eq!(
             LowerAddress(address).to_string(),
             "0xab04c8d8372d83ec939570fd2d956d0bb31aace3"

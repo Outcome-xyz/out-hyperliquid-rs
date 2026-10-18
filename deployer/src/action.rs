@@ -481,9 +481,7 @@ impl OutcomeDeploy {
     /// Returns the first problem found, as the matching [`Error`] variant.
     pub fn revalidate(&self) -> Result<(), Error> {
         match &self.operation {
-            Operation::RegisterStandaloneOutcomeFromTemplate(instance) => {
-                check_instance(instance)
-            }
+            Operation::RegisterStandaloneOutcomeFromTemplate(instance) => check_instance(instance),
             Operation::RegisterQuestionFromTemplate(question) => {
                 check_instance(&question.question_template_instance)?;
                 let found = question.named_outcome_template_instances.len();
@@ -499,9 +497,10 @@ impl OutcomeDeploy {
                 check_instance(&associate.named_outcome_template_instance)
             }
             Operation::SettleOutcome(settlement) => check_settlement(settlement),
-            Operation::SettleQuestion2(settle) => {
-                settle.outcome_settlements.iter().try_for_each(check_settlement)
-            }
+            Operation::SettleQuestion2(settle) => settle
+                .outcome_settlements
+                .iter()
+                .try_for_each(check_settlement),
             Operation::SetSubDeployers(entries) => {
                 if entries.is_empty() {
                     return Err(Error::NoSubDeployerEntries);
@@ -517,7 +516,11 @@ fn check_instance(instance: &TemplateInstance) -> Result<(), Error> {
     if instance.id.is_empty() {
         return Err(Error::TemplateId);
     }
-    if !instance.keyword_to_value.windows(2).all(|pair| pair[0].0 <= pair[1].0) {
+    if !instance
+        .keyword_to_value
+        .windows(2)
+        .all(|pair| pair[0].0 <= pair[1].0)
+    {
         return Err(Error::KeywordsUnsorted {
             id: instance.id.clone(),
         });

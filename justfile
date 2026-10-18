@@ -1,0 +1,128 @@
+set shell := ["zsh", "-cu"]
+
+# List the top-level recipes when no recipe is provided.
+default:
+    @just --list
+
+# Run all non-test quality gates without modifying source files.
+check:
+    cargo fmt --all -- --check
+    cargo clippy --workspace --all-targets -- -D warnings
+    cargo check --workspace --all-targets
+    cargo doc --workspace --no-deps
+
+# Run the test suite, including the parity vectors and the doctests.
+test:
+    cargo test --workspace --all-targets
+    cargo test --workspace --doc
+
+# Build with every feature combination that is published.
+features:
+    # `recovery` is on by default and pulls k256, which pulls getrandom. A wasm32
+    # consumer turns it off rather than wiring up getrandom's js backend, so the
+    # crate has to keep compiling without it.
+    cargo check -p outcome-hip4-signing --no-default-features
+    cargo check -p outcome-hip4-signing --all-features
+    cargo test -p outcome-hip4-signing --no-default-features
+
+# Check the crates still build on the declared MSRV.
+msrv:
+    #!/usr/bin/env zsh
+    set -euo pipefail
+    version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+    if ! rustup toolchain list | grep -q "^${version}"; then
+      print -u2 "missing  Rust ${version}; install with: rustup toolchain install ${version}"
+      exit 1
+    fi
+    print "checking against Rust ${version}"
+    cargo "+${version}" check --workspace --all-targets
+
+# All quality gates and tests, as CI runs them.
+ci: check test features msrv
+
+# Format the workspace in place.
+fmt:
+    cargo fmt --all
+
+# Check the parity vectors still match the Hyperliquid Python SDK.
+vectors:
+    #!/usr/bin/env zsh
+    # The vectors are the only thing tying this SDK to the protocol rather than to
+    # its own opinion of the protocol, so a silent drift from the reference is the
+    # one failure worth catching automatically. Nothing else needs Python: the
+    # vectors are committed, and `just test` reads them from the repository.
+    set -euo pipefail
+    venv=$(mktemp -d)/venv
+    trap 'rm -rf "$(dirname "$venv")"' EXIT
+    print "installing the reference SDK"
+    python3 -m venv "$venv"
+    "$venv/bin/pip" install --quiet hyperliquid-python-sdk
+    drifted=0
+    for crate in signing deployer; do
+      out=$(mktemp)
+      "$venv/bin/python" "$crate/tests/parity/generate-deployer-vectors.py" > "$out"
+      if diff -q "$crate/tests/parity/deployer-vectors.json" "$out" >/dev/null; then
+        print "ok       $crate vectors match the reference"
+      else
+        print -u2 "drifted  $crate vectors differ from the reference:"
+        diff "$crate/tests/parity/deployer-vectors.json" "$out" >&2 || true
+        drifted=1
+      fi
+      rm -f "$out"
+    done
+    exit "$drifted"
+
+# Rewrite the parity vectors from the reference.
+vectors-update:
+    #!/usr/bin/env zsh
+    # Review the diff before committing: a change here changes what every
+    # signature in the suite is checked against.
+    set -euo pipefail
+    venv=$(mktemp -d)/venv
+    trap 'rm -rf "$(dirname "$venv")"' EXIT
+    python3 -m venv "$venv"
+    "$venv/bin/pip" install --quiet hyperliquid-python-sdk
+    "$venv/bin/python" signing/tests/parity/generate-deployer-vectors.py \
+      > signing/tests/parity/deployer-vectors.json
+    cp signing/tests/parity/deployer-vectors.json deployer/tests/parity/deployer-vectors.json
+    print "updated  both crates; review with: git diff"
+
+# Dry-run publishing, in dependency order. Does not upload anything.
+publish-check:
+    cargo publish --dry-run -p outcome-hip4-core
+    cargo publish --dry-run -p outcome-hip4-signing
+    cargo publish --dry-run -p outcome-hip4-deployer
+
+# Verify the local toolchain has what the recipes above need.
+doctor:
+    #!/usr/bin/env zsh
+    set -euo pipefail
+    failed=0
+    for tool in cargo rustup python3; do
+      if command -v "$tool" >/dev/null 2>&1; then
+        print "ok       $tool"
+      else
+        print "missing  $tool"
+        failed=1
+      fi
+    done
+    for pair in "fmt:rustfmt" "clippy:clippy"; do
+      subcommand="${pair%%:*}"
+      component="${pair##*:}"
+      if cargo "$subcommand" --version >/dev/null 2>&1; then
+        print "ok       $component"
+      else
+        print "missing  $component (rustup component add $component)"
+        failed=1
+      fi
+    done
+    version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+    if rustup toolchain list | grep -q "^${version}"; then
+      print "ok       Rust ${version} (MSRV)"
+    else
+      print "missing  Rust ${version} (rustup toolchain install ${version})"
+      failed=1
+    fi
+    # Only `just vectors` needs this, and it builds its own throwaway venv.
+    print "note     the reference SDK is installed on demand by: just vectors"
+    exit "$failed"

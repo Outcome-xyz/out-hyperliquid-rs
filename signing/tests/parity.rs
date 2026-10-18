@@ -184,7 +184,9 @@ fn check_all(group: &str, cases: &[(&str, String)]) {
         if got == want {
             println!("ok   {group}/{label}");
         } else {
-            failures.push(format!("  {group}/{label}\n    want {want}\n    got  {got}"));
+            failures.push(format!(
+                "  {group}/{label}\n    want {want}\n    got  {got}"
+            ));
         }
     }
     assert!(
@@ -203,7 +205,10 @@ fn l1_action_hashes_match_the_python_sdk() {
         &[
             ("registerStandaloneOutcome", hash(&register_standalone())),
             ("registerQuestion", hash(&register_question())),
-            ("registerAndAssociateNamedOutcome", hash(&register_associate())),
+            (
+                "registerAndAssociateNamedOutcome",
+                hash(&register_associate()),
+            ),
             ("setSubDeployers", hash(&set_sub_deployers())),
             ("settleOutcome", hash(&settle_outcome())),
             ("settleQuestion", hash(&settle_question())),
@@ -284,7 +289,10 @@ fn multisig_envelope_hashes_match_the_python_sdk() {
             ),
             (
                 "cDeposit",
-                envelope(user_signed("cDeposit", &[("wei", json!(12_000_050_000u64))])),
+                envelope(user_signed(
+                    "cDeposit",
+                    &[("wei", json!(12_000_050_000u64))],
+                )),
             ),
             (
                 "cWithdraw",
@@ -310,10 +318,7 @@ fn multisig_envelope_hashes_match_the_python_sdk() {
 /// (`"a"` / `"b"`), and nothing else here would catch those being swapped.
 #[test]
 fn agent_digests_match_the_python_sdk() {
-    let by_chain = [
-        ("mainnet", Chain::Mainnet),
-        ("testnet", Chain::Testnet),
-    ];
+    let by_chain = [("mainnet", Chain::Mainnet), ("testnet", Chain::Testnet)];
     let actions: [(&str, Value); 8] = [
         ("registerStandaloneOutcome", register_standalone()),
         ("registerQuestion", register_question()),

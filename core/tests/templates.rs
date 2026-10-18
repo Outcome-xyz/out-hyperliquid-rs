@@ -185,7 +185,11 @@ fn a_questions_children_are_found_by_parent() {
 fn the_numeric_grammars_are_exact() {
     let uint = KeywordHint::UInt;
     for good in ["0", "1", "250", "99999"] {
-        assert_eq!(validate_keyword_value(&uint, good, &deploying()), None, "{good}");
+        assert_eq!(
+            validate_keyword_value(&uint, good, &deploying()),
+            None,
+            "{good}"
+        );
     }
     for bad in ["-1", "+1", "01", "00", "1.0", "1e3", " 1", "abc", ""] {
         assert!(
@@ -270,7 +274,11 @@ fn length_limits_apply_per_hint() {
     let eleven = "x".repeat(11);
     assert!(validate_keyword_value(&KeywordHint::ShortString, &eleven, &deploying()).is_some());
     assert_eq!(
-        validate_keyword_value(&KeywordHint::ShortString, "x".repeat(10).as_str(), &deploying()),
+        validate_keyword_value(
+            &KeywordHint::ShortString,
+            "x".repeat(10).as_str(),
+            &deploying()
+        ),
         None
     );
 }
@@ -314,20 +322,29 @@ fn validation_reports_every_problem_together() {
     let found: BTreeSet<&str> = problems.iter().map(|p| p.keyword.as_str()).collect();
     assert_eq!(
         found,
-        ["perp", "threshold", "time", "notAKeyword"].into_iter().collect()
+        ["perp", "threshold", "time", "notAKeyword"]
+            .into_iter()
+            .collect()
     );
 
     let error = assert_instance(binary, &values(&[("perp", "BTC")]), &deploying()).unwrap_err();
     assert!(matches!(error, Error::Instance { .. }));
     let message = error.to_string();
-    assert!(message.contains("threshold") && message.contains("time"), "{message}");
+    assert!(
+        message.contains("threshold") && message.contains("time"),
+        "{message}"
+    );
 }
 
 #[test]
 fn a_complete_instance_validates_clean() {
     let registry = registry();
     let binary = find(&registry, "binaryPrice4").unwrap();
-    let good = values(&[("perp", "BTC"), ("threshold", "50000"), ("time", "20261001-1200")]);
+    let good = values(&[
+        ("perp", "BTC"),
+        ("threshold", "50000"),
+        ("time", "20261001-1200"),
+    ]);
     assert!(validate_instance(binary, &good, &deploying()).is_empty());
     assert!(assert_instance(binary, &good, &deploying()).is_ok());
 }
@@ -380,7 +397,11 @@ fn placeholders_a_template_never_declares_are_reported() {
     }));
     assert_eq!(
         broken.unfillable_placeholders(),
-        ["sideA".to_owned(), "threshold".to_owned(), "undeclared".to_owned()]
+        [
+            "sideA".to_owned(),
+            "threshold".to_owned(),
+            "undeclared".to_owned()
+        ]
     );
 
     let sound = template(json!({
@@ -397,7 +418,11 @@ fn placeholders_a_template_never_declares_are_reported() {
 
 #[test]
 fn descriptions_round_trip_sorted_and_pipe_joined() {
-    let v = values(&[("time", "20260901-1200"), ("perp", "BTC"), ("threshold", "50000")]);
+    let v = values(&[
+        ("time", "20260901-1200"),
+        ("perp", "BTC"),
+        ("threshold", "50000"),
+    ]);
     let description = instance_description(&v);
     assert_eq!(description, "perp:BTC|threshold:50000|time:20260901-1200");
     assert_eq!(parse_instance_description(&description, None), v);
@@ -507,8 +532,16 @@ fn the_highest_index_in_a_series_wins() {
         superseded_by("binaryPrice2", ids).as_deref(),
         Some("binaryPrice4")
     );
-    assert_eq!(superseded_by("priceTouch", ids), None, "no series to compare");
-    assert_eq!(superseded_by("binaryPrice4", ids), None, "it is the current one");
+    assert_eq!(
+        superseded_by("priceTouch", ids),
+        None,
+        "no series to compare"
+    );
+    assert_eq!(
+        superseded_by("binaryPrice4", ids),
+        None,
+        "it is the current one"
+    );
 }
 
 #[test]
