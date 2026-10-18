@@ -87,11 +87,17 @@ vectors-update:
     cp signing/tests/parity/deployer-vectors.json deployer/tests/parity/deployer-vectors.json
     print "updated  both crates; review with: git diff"
 
-# Dry-run publishing, in dependency order. Does not upload anything.
+# Dry-run publishing the crates that can be checked. Uploads nothing.
 publish-check:
+    #!/usr/bin/env zsh
+    # Only crates whose dependencies are already on crates.io can be dry-run:
+    # cargo resolves path dependencies against the registry when packaging, so
+    # outcome-hip4-deployer cannot be verified until outcome-hip4-signing is
+    # actually published. Publish in this order for the same reason.
+    set -euo pipefail
     cargo publish --dry-run -p outcome-hip4-core
     cargo publish --dry-run -p outcome-hip4-signing
-    cargo publish --dry-run -p outcome-hip4-deployer
+    print "skipped  outcome-hip4-deployer: depends on outcome-hip4-signing, not yet on crates.io"
 
 # Verify the local toolchain has what the recipes above need.
 doctor:

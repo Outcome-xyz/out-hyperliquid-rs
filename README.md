@@ -36,13 +36,15 @@ the TypeScript SDK are pinned to that third-party reference rather than to each 
 neither has to trust the other's encoder.
 
 ```bash
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-
-# Regenerate the vectors from the reference implementation
-python3 crates/outcome-hip4-signing/tests/parity/generate-deployer-vectors.py \
-  > crates/outcome-hip4-signing/tests/parity/deployer-vectors.json
+just            # list the recipes
+just ci         # check, test, feature matrix, MSRV
+just vectors    # rebuild the vectors from the reference and fail on any drift
 ```
+
+`just vectors` is the one that matters: it installs the Hyperliquid Python SDK in a
+throwaway venv, regenerates the vectors, and diffs them against what is committed. Nothing
+else here needs Python — the vectors are committed and `just test` reads them from the
+repository.
 
 Covered today: 8 `l1ActionHash`, 16 `agentDigest` (both networks), 3
 `multiSigInnerL1Hash` and 8 `multiSigEnvelopeHash` vectors — the whole signing chain, from
