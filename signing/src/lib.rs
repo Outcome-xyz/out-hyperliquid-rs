@@ -487,6 +487,7 @@ impl<A: Serialize> MultiSigAction<A> {
 ///
 /// Only the four types Hyperliquid's user-signed actions use are modelled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TypedValue<'a> {
     /// `string`, hashed as `keccak256` of its UTF-8 bytes.
     String(&'a str),
@@ -535,6 +536,8 @@ pub struct TypedField<'a> {
 ///
 /// The primary type keeps its `HyperliquidTransaction:` prefix; the colon is part of what
 /// the exchange hashes even though it could never be a Solidity identifier.
+///
+/// Field names and the primary type go into the type string unchecked; callers pass literals.
 #[must_use]
 pub fn user_signed_type(primary_type: &str, fields: &[TypedField<'_>]) -> String {
     let mut out = String::with_capacity(primary_type.len() + 2 + fields.len() * 24);
