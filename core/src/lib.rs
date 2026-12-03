@@ -2,8 +2,8 @@
 //! rendering, the `outcomeMeta` read types, and decoding a deployed market back into what it
 //! is about.
 //!
-//! Pure and offline — no network, no keys. Fetch `outcomeTemplates` and `outcomeMeta`
-//! however you like and pass them in.
+//! The default build is pure and offline — no network, no keys. The optional `http`
+//! feature adds synchronous, read-only public clients under the `read` module.
 //!
 //! # The two halves
 //!
@@ -51,6 +51,10 @@ mod keyword;
 mod meta;
 mod stamp;
 mod template;
+
+/// Optional public read-only HTTP clients and wire responses.
+#[cfg(feature = "http")]
+pub mod read;
 
 pub use error::Error;
 pub use keyword::{

@@ -7,17 +7,18 @@ default:
 # Run all non-test quality gates without modifying source files.
 check:
     cargo fmt --all -- --check
-    cargo clippy --workspace --all-targets -- -D warnings
-    cargo check --workspace --all-targets
-    cargo doc --workspace --no-deps
+    cargo clippy --workspace --all-targets --all-features -- -D warnings
+    cargo check --workspace --all-targets --all-features
+    cargo doc --workspace --no-deps --all-features
 
 # Run the test suite, including the parity vectors and the doctests.
 test:
-    cargo test --workspace --all-targets
-    cargo test --workspace --doc
+    cargo test --workspace --all-targets --all-features
+    cargo test --workspace --doc --all-features
 
 # Build with every feature combination that is published.
 features:
+    cargo check -p outcome-hip4-core --no-default-features
     # `recovery` is on by default and pulls k256, which pulls getrandom. A wasm32
     # consumer turns it off rather than wiring up getrandom's js backend, so the
     # crate has to keep compiling without it.
@@ -35,7 +36,7 @@ msrv:
       exit 1
     fi
     print "checking against Rust ${version}"
-    cargo "+${version}" check --workspace --all-targets
+    cargo "+${version}" check --workspace --all-targets --all-features
 
 # All quality gates and tests, as CI runs them.
 ci: check test features msrv

@@ -46,15 +46,44 @@ curl -fsS https://api.hyperliquid.xyz/info \
   -H 'Content-Type: application/json' -d '{"type":"outcomeMeta"}' | cargo run --quiet
 ```
 
+## HTTP and live market data
+
+Use `outcome-hip4-client` for blocking HTTP reads and signed deployer requests. Its
+`read::InfoClient` fetches templates, outcome and token metadata, settlements, books,
+and recent trades. `read::RewardsClient` reads public reward totals and finalized periods.
+In async applications, run the blocking HTTP clients on a blocking thread.
+
+```rust
+use outcome_hip4_client::read::InfoClient;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let info = InfoClient::new("https://api.hyperliquid.xyz/info")?;
+    let snapshot = info.outcome_meta()?;
+    println!("{} live outcomes", snapshot.outcomes.len());
+    Ok(())
+}
+```
+
+Enable the client's `ws` feature to subscribe to books and trades with Tokio. From a checkout:
+
+```sh
+cargo run -p outcome-hip4-client --features ws --example stream -- BTC
+```
+
+Pass a side coin such as `'#70'` for outcome 7, side 0. A new `Connected` event marks
+each session. Continue polling after `Disconnected` to reconnect and restore your feeds.
+Use a fresh book snapshot after reconnect. Trades may have gaps during an interruption.
+
 ## Choose a crate
 
 | If you want to… | Use |
 | --- | --- |
+| Fetch snapshots, submit signed deployer actions, or stream public market data | [`outcome-hip4-client`](client/src/lib.rs) |
 | Decode outcomes and their parent questions, inspect venue permissions, or validate and render market templates | [`outcome-hip4-core`](core/src/lib.rs) |
 | Build actions to activate a venue, register or settle markets, or grant sub-deployer permissions | [`outcome-hip4-deployer`](deployer/src/lib.rs) |
 | Compute signing digests for a single signer or multisig, or recover the address that signed a digest | [`outcome-hip4-signing`](signing/src/lib.rs) |
 
-All three crates work offline. Your application handles HTTP requests, wallet keys, and transaction submission. TypeScript users can use the [companion SDK](https://github.com/Outcome-xyz/hip4).
+Core, deployer, and signing work offline by default. Applications supply their own signer. TypeScript users can use the [companion SDK](https://github.com/Outcome-xyz/hip4).
 
 ## Signing deployer actions
 
@@ -63,6 +92,24 @@ For wire formats and worked examples, see Hyperliquid’s [deployer action refer
 Build the action with `outcome-hip4-deployer`, then pass it to `l1_action_digest` with the network and nonce. The result is the digest your wallet signs. For multisig, each inner signer signs an `agent_digest` derived from `multisig_inner_connection_id`. Once their signatures are assembled, the leader signs `MultiSigAction::leader_digest`. Use the same nonce, vault, and expiry throughout. [Deployer example](deployer/src/lib.rs) · [Signing examples](signing/tests/parity.rs)
 
 If you load an action from storage, call `OutcomeDeploy::revalidate()` before signing. For whole-question settlement, also compare the batch with current question metadata to confirm it covers every remaining outcome. [Settlement builder](deployer/src/settlement.rs)
+
+### Register and settle on testnet
+
+The [testnet example](client/examples/deployer.rs) uses an authorized deployer or agent
+address and a caller-controlled raw-digest signer. It fetches the registry, validates a
+standalone template, prints the action for review, and asks for a signature as JSON
+(`r`, `s`, `v`). Choose a current template and supply its keyword values as a JSON object.
+
+```sh
+cargo run -p outcome-hip4-client --example deployer -- register "$SIGNER" "$VENUE" "$TEMPLATE" "$KEYWORDS_JSON"
+cargo run -p outcome-hip4-client --example deployer -- settle "$SIGNER" "$VENUE" "$OUTCOME_ID" "$FIRST_SIDE_FRACTION"
+```
+
+Registration consumes venue capacity. Verify the reported ID and contract before the
+separate settlement command, which pays out the specified fraction to the first side.
+The client posts once. If it returns `ExchangeError::Unconfirmed`, check the live
+or settled outcome before considering another submission. Concurrent callers must
+coordinate nonces per signer.
 
 ## Development
 
