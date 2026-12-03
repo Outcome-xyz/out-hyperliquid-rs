@@ -264,3 +264,109 @@ fn account_reads_keep_only_outcome_sides_and_exact_wire_values() {
         json!({"type":"userFills","user":account,"aggregateByTime":false})
     );
 }
+
+#[derive(Default)]
+struct Recorder(std::sync::Mutex<Vec<(String, outcome_hip4_core::read::CallResult)>>);
+
+impl outcome_hip4_core::read::Observer for Recorder {
+    fn on_call(&self, call: &outcome_hip4_core::read::Call<'_>) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((call.kind.to_owned(), call.result));
+    }
+}
+
+#[test]
+fn deployer_reads_send_their_exact_variants_and_report_each_call() {
+    use outcome_hip4_core::read::CallResult;
+    use std::sync::Arc;
+
+    let recorder = Arc::new(Recorder::default());
+    let (url, task) = response(
+        r#"{"nDailyOutcomesRemaining":791,"nActiveOutcomesRemaining":5}"#,
+        200,
+    );
+    let limits = InfoClient::new(url)
+        .unwrap()
+        .with_observer(recorder.clone())
+        .deployer_limits("out")
+        .unwrap();
+    assert_eq!(limits.n_daily_outcomes_remaining, 791);
+    assert_eq!(
+        body(&task.join().unwrap()),
+        json!({"type":"outcomeDeployerLimits","venue":"out"})
+    );
+
+    let (url, task) = response(r#"{"specialStatuses":null,"time":1796297712965}"#, 200);
+    let status = InfoClient::new(url)
+        .unwrap()
+        .with_observer(recorder.clone())
+        .exchange_status()
+        .unwrap();
+    assert_eq!(status.time, 1_796_297_712_965);
+    task.join().unwrap();
+
+    let (url, task) = response("oops", 503);
+    assert!(
+        InfoClient::new(url)
+            .unwrap()
+            .with_observer(recorder.clone())
+            .all_mids()
+            .is_err()
+    );
+    task.join().unwrap();
+
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![
+            ("outcomeDeployerLimits".to_owned(), CallResult::Success),
+            ("exchangeStatus".to_owned(), CallResult::Success),
+            ("allMids".to_owned(), CallResult::Failed),
+        ]
+    );
+}
+
+#[cfg(feature = "async")]
+#[tokio::test]
+async fn async_client_shares_the_blocking_wire_contract() {
+    use outcome_hip4_core::read::AsyncInfoClient;
+
+    let (url, task) = response(r#"{"outcomes":[],"questions":[],"feeScale":"1.0"}"#, 200);
+    let meta = AsyncInfoClient::new(format!("{url}/info"))
+        .unwrap()
+        .outcome_meta()
+        .await
+        .unwrap();
+    assert_eq!(meta.fee_scale.as_deref(), Some("1.0"));
+    let request = task.join().unwrap();
+    assert!(request.starts_with("POST /info "));
+    assert_eq!(body(&request), json!({"type":"outcomeMeta"}));
+
+    let (url, task) = response(
+        r#"{"cumVlm":"0.0","nRequestsUsed":91,"nRequestsCap":10000,"nRequestsSurplus":0}"#,
+        200,
+    );
+    let budget = AsyncInfoClient::new(url)
+        .unwrap()
+        .user_rate_limit(alloy_primitives::Address::repeat_byte(0xab))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(budget.n_requests_cap, 10_000);
+    assert_eq!(
+        body(&task.join().unwrap()),
+        json!({"type":"userRateLimit","user":format!("0x{}", "ab".repeat(20))})
+    );
+
+    let (url, task) = response(r#"{"BTC":"97000.123456789012345678901234567890"}"#, 200);
+    assert!(
+        AsyncInfoClient::new(url)
+            .unwrap()
+            .with_response_limit(16)
+            .all_mids()
+            .await
+            .is_err()
+    );
+    task.join().unwrap();
+}

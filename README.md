@@ -30,8 +30,10 @@ cargo add outcome-hip4-client --git https://github.com/Outcome-xyz/out-hyperliqu
 ```
 
 `read::InfoClient` fetches templates, live outcomes, settlements, books, and recent trades.
-HTTP calls are blocking. In a Tokio application, run them on a blocking thread. The optional
-`ws::MarketStream` is async. After a disconnect, continue polling to restore subscriptions.
+HTTP calls are blocking. In a Tokio application, enable the `async` feature and use
+`read::AsyncInfoClient` and `AsyncExchangeClient`, which share every request type and
+response check with the blocking clients. Attach a `read::Observer` with `with_observer` to
+record metrics or traces for each call. The optional `ws::MarketStream` is async. After a disconnect, continue polling to restore subscriptions.
 Each `Connected` event starts a new session. Refresh the book and account for possible gaps in trades.
 
 Read outcome balances, open orders, and recent fills with a public trading account address.

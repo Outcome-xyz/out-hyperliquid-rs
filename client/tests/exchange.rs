@@ -250,3 +250,104 @@ fn resting_and_filled_receipts_use_the_exchange_order_id() {
     );
     assert_eq!(task.join().unwrap().len(), 2);
 }
+
+#[test]
+fn presigned_submission_verifies_before_sending() {
+    let (url, task) = server(vec![
+        json!({"status":"ok","response":{"type":"outcomeDeploy","data":{"outcome":16638}}}),
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let ctx = Context::new(9);
+    let digest = outcome_hip4_signing::l1_action_digest(&register(), ctx, Chain::Testnet).unwrap();
+    let presigned = sign(&key, digest);
+
+    assert!(matches!(
+        client.submit_signed(&register(), Context::new(10), signer, presigned.clone()),
+        Err(ExchangeError::Signing(_))
+    ));
+    let response = client
+        .submit_signed(&register(), ctx, signer, presigned)
+        .unwrap();
+    assert_eq!(
+        outcome_hip4_client::deploy_acceptance(&response),
+        outcome_hip4_client::DeployAcceptance::Typed(16638)
+    );
+    let requests = task.join().unwrap();
+    assert_eq!(
+        requests.len(),
+        1,
+        "a mismatched signature never reaches the wire"
+    );
+    assert_eq!(requests[0]["nonce"], 9);
+}
+
+#[cfg(feature = "async")]
+#[derive(Default)]
+struct Recorder(std::sync::Mutex<Vec<(String, outcome_hip4_client::read::CallResult)>>);
+
+#[cfg(feature = "async")]
+impl outcome_hip4_client::read::Observer for Recorder {
+    fn on_call(&self, call: &outcome_hip4_client::read::Call<'_>) {
+        assert_eq!(call.endpoint, outcome_hip4_client::read::Endpoint::Exchange);
+        self.0
+            .lock()
+            .unwrap()
+            .push((call.kind.to_owned(), call.result));
+    }
+}
+
+#[cfg(feature = "async")]
+#[tokio::test]
+async fn async_submission_matches_blocking_classification_and_reports_calls() {
+    use outcome_hip4_client::{AsyncExchangeClient, read::CallResult};
+    use std::sync::Arc;
+
+    let (url, task) = server(vec![
+        json!({"status":"ok","response":{"type":"default"}}),
+        json!({"status":"err","response":"venue rejected"}),
+        json!({"status":"unexpected"}),
+    ]);
+    let recorder = Arc::new(Recorder::default());
+    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, url)
+        .unwrap()
+        .with_observer(recorder.clone());
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let ctx = Context::new(3);
+    let presigned = sign(
+        &key,
+        outcome_hip4_signing::l1_action_digest(&register(), ctx, Chain::Testnet).unwrap(),
+    );
+
+    let accepted = client
+        .submit_signed(&register(), ctx, signer, presigned.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        outcome_hip4_client::deploy_acceptance(&accepted),
+        outcome_hip4_client::DeployAcceptance::Untyped
+    );
+    assert!(matches!(
+        client.submit(&register(), ctx, signer, |d| Ok(sign(&key, d))).await,
+        Err(ExchangeError::Rejected(reason)) if reason == "venue rejected"
+    ));
+    assert!(matches!(
+        client
+            .submit_signed(&register(), ctx, signer, presigned)
+            .await,
+        Err(ExchangeError::Unconfirmed { nonce: 3, .. })
+    ));
+    assert_eq!(task.join().unwrap().len(), 3);
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![
+            ("outcomeDeploy".to_owned(), CallResult::Success),
+            ("outcomeDeploy".to_owned(), CallResult::Rejected),
+            ("outcomeDeploy".to_owned(), CallResult::Failed),
+        ]
+    );
+}

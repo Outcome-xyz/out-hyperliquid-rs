@@ -115,6 +115,30 @@ fn every_action_survives_storage_unchanged() {
     }
 }
 
+/// `Operation::name` is the wire key, and each grant's published name is its serde name.
+#[test]
+fn operation_names_and_grants_match_the_wire() {
+    for action in every_action() {
+        let wire = serde_json::to_value(&action).unwrap();
+        let key = wire["operation"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .next()
+            .unwrap()
+            .clone();
+        assert_eq!(action.operation.name(), key);
+        if let Some(grant) = action.operation.required_grant() {
+            assert_eq!(
+                serde_json::to_value(grant).unwrap(),
+                json!(grant.published_name())
+            );
+        } else {
+            assert_eq!(key, "setSubDeployers");
+        }
+    }
+}
+
 /// The two activation forms are different actions and must not be confused on the way in.
 /// `deactivate: null` is a present field holding null, not an absent one.
 #[test]

@@ -48,6 +48,7 @@
 
 mod error;
 mod keyword;
+mod markets;
 mod meta;
 mod stamp;
 mod template;
@@ -63,6 +64,7 @@ pub use keyword::{
     question_by_outcome, read_deployed_outcome, read_deployed_outcomes, resolution_deadline_from,
     scalar_band_from, threshold_from,
 };
+pub use markets::{Classified, QuestionGroup, RoleCounts, classify};
 pub use meta::{DeployerEntry, Outcome, OutcomeMeta, Question, SideSpec};
 pub use stamp::{format_day_stamp, format_stamp, parse_stamp, stamp_has_time};
 pub use template::{
