@@ -74,15 +74,22 @@ pub enum DeployAcceptance {
     Unassigned,
 }
 
-/// Whether `user` holds the grant `operation` needs from this deployer entry. Always false
-/// for `setSubDeployers`, which only the deployer itself may send.
+/// Whether `user` may send `action` under this deployer entry: the action must be for the
+/// entry's venue, and `user` must be the deployer itself or hold the grant the operation
+/// needs. Only the deployer may send `setSubDeployers`.
 #[must_use]
-pub fn may_send(entry: &DeployerEntry, user: Address, operation: &Operation) -> bool {
-    operation.required_grant().is_some_and(|grant| {
-        entry
-            .permissions_of(&format!("{user:#x}"))
-            .contains(grant.published_name())
-    })
+pub fn may_send(entry: &DeployerEntry, user: Address, action: &OutcomeDeploy) -> bool {
+    if action.venue.as_str() != entry.venue {
+        return false;
+    }
+    let user = format!("{user:#x}");
+    if entry.deployer.eq_ignore_ascii_case(&user) {
+        return true;
+    }
+    action
+        .operation
+        .required_grant()
+        .is_some_and(|grant| entry.permissions_of(&user).contains(grant.published_name()))
 }
 
 /// Reads the identity an accepted deploy response carries, given the action and the payload
@@ -188,12 +195,14 @@ pub(crate) fn classify(
                 .pointer("/data/statuses")
                 .and_then(Value::as_array)
                 .and_then(|entries| {
-                    entries
-                        .iter()
-                        .find_map(|s| s.get("error").and_then(Value::as_str))
+                    entries.iter().find_map(|s| s.get("error")).map(|error| {
+                        error
+                            .as_str()
+                            .map_or_else(|| error.to_string(), str::to_owned)
+                    })
                 })
             {
-                return Err(ExchangeError::Rejected(message.to_owned()));
+                return Err(ExchangeError::Rejected(message));
             }
             Ok(value)
         }
@@ -210,10 +219,10 @@ pub(crate) fn classify(
     }
 }
 
-/// A failed send: [`ExchangeError::NotSent`] when the connection never opened, otherwise
-/// unconfirmed, since the request may have been written.
+/// A failed send: [`ExchangeError::NotSent`] when the request could not be built or the
+/// connection never opened, otherwise unconfirmed, since the request may have been written.
 pub(crate) fn send_failure(nonce: u64, error: &reqwest::Error) -> ExchangeError {
-    if error.is_connect() && !error.is_timeout() {
+    if (error.is_connect() || error.is_builder()) && !error.is_timeout() {
         ExchangeError::NotSent {
             nonce,
             reason: error.to_string(),
@@ -470,6 +479,14 @@ mod tests {
                 Err(ExchangeError::Unconfirmed { nonce: 6, .. })
             ));
         }
+        assert!(matches!(
+            classify(
+                StatusCode::OK,
+                br#"{"status":"ok","response":{"type":"order","data":{"statuses":[{"error":{"code":7}}]}}}"#,
+                8
+            ),
+            Err(ExchangeError::Rejected(m)) if m == r#"{"code":7}"#
+        ));
         let err = br#"{"status":"err","response":"x"}"#;
         for status in [StatusCode::from_u16(499).unwrap(), StatusCode::FOUND] {
             assert!(matches!(

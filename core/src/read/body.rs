@@ -68,6 +68,25 @@ pub fn read_capped(
     }
 }
 
+/// Reads an async body to the end. `Ok(None)` when it exceeds `max` bytes; the client's
+/// own timeout bounds the whole read.
+/// # Errors
+/// Returns the transport error that stopped the read.
+#[cfg(feature = "async")]
+pub async fn read_capped_async(
+    response: &mut reqwest::Response,
+    max: u64,
+) -> Result<Option<Vec<u8>>, reqwest::Error> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        bytes.extend_from_slice(&chunk);
+        if bytes.len() as u64 > max {
+            return Ok(None);
+        }
+    }
+    Ok(Some(bytes))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

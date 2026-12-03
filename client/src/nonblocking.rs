@@ -6,7 +6,10 @@ use std::{
 };
 
 use alloy_primitives::{Address, B256};
-use outcome_hip4_core::read::{Endpoint, Observer, internal::Hook};
+use outcome_hip4_core::read::{
+    Endpoint, Observer,
+    internal::{Hook, read_capped_async},
+};
 use outcome_hip4_deployer::{DeployerActivation, OutcomeDeploy};
 use outcome_hip4_signing::{Chain, Context, Signature, l1_action_digest};
 use reqwest::Client;
@@ -151,27 +154,13 @@ impl AsyncExchangeClient {
             }
             Ok(mut response) => {
                 let status = response.status();
-                let mut bytes = Vec::new();
-                let mut failed = None;
-                loop {
-                    match response.chunk().await {
-                        Ok(Some(chunk)) => {
-                            bytes.extend_from_slice(&chunk);
-                            if bytes.len() as u64 > LIMIT {
-                                break;
-                            }
-                        }
-                        Ok(None) => break,
-                        Err(error) => {
-                            timed_out = error.is_timeout();
-                            failed = Some(error);
-                            break;
-                        }
+                match read_capped_async(&mut response, LIMIT).await {
+                    Ok(Some(bytes)) => classify(status, &bytes, context.nonce),
+                    Ok(None) => Err(unconfirmed(context.nonce, "response exceeds 1 MiB".into())),
+                    Err(error) => {
+                        timed_out = error.is_timeout();
+                        Err(unconfirmed(context.nonce, error.to_string()))
                     }
-                }
-                match failed {
-                    Some(error) => Err(unconfirmed(context.nonce, error.to_string())),
-                    None => classify(status, &bytes, context.nonce),
                 }
             }
         };

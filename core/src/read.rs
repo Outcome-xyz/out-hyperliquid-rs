@@ -16,6 +16,8 @@ pub(crate) use observe::Hook;
 /// Plumbing shared with `outcome-hip4-client`. Not part of the public API.
 #[doc(hidden)]
 pub mod internal {
+    #[cfg(feature = "async")]
+    pub use super::body::read_capped_async;
     pub use super::body::{BodyFailure, io_timed_out, read_capped};
     pub use super::observe::Hook;
 }

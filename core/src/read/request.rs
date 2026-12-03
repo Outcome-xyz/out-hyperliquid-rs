@@ -1,5 +1,8 @@
 //! Typed `/info` requests, shared by the blocking and async clients.
 //!
+//! Response types are `#[non_exhaustive]` and have no public constructors: build test
+//! fixtures with `serde_json::from_value`.
+//!
 //! Each request owns its payload and its response decoding, so both transports read the
 //! same wire contract and a new request never needs transport changes.
 
@@ -333,7 +336,7 @@ impl Request for UserRateLimitRequest {
 }
 
 /// An account's abstraction mode.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum AbstractionMode {
     /// `"default"`.
@@ -346,8 +349,26 @@ pub enum AbstractionMode {
 }
 
 /// A published abstraction mode this SDK does not know yet.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UnknownMode(String);
+
+impl std::fmt::Display for AbstractionMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for AbstractionMode {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for AbstractionMode {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        String::deserialize(deserializer).map(Self::parse)
+    }
+}
 
 impl From<&str> for AbstractionMode {
     /// Known modes always map to their variant, so `Other` never holds one.
@@ -403,8 +424,7 @@ impl Request for UserAbstractionRequest {
         json!({"type": "userAbstraction", "user": format!("{:#x}", self.user)})
     }
     fn decode(&self, body: Value) -> Result<Option<AbstractionMode>, Error> {
-        let mode: Option<String> = serde_json::from_value(body)?;
-        Ok(mode.map(AbstractionMode::parse))
+        Ok(serde_json::from_value(body)?)
     }
 }
 
@@ -564,8 +584,8 @@ impl Request for AllPerpMetasRequest {
 
 /// Listed, tradeable perp names across every dex.
 ///
-/// `dexs` and `metas` must come from the same moment: a length mismatch means the registry
-/// changed between the two reads.
+/// Names come from `metas`; `dexs` is used only to check the two reads agree on the dex
+/// count, since a mismatch means the registry changed between them.
 ///
 /// # Errors
 /// Returns [`Error::Protocol`] on a length mismatch or an empty result.
@@ -642,6 +662,16 @@ mod tests {
             AbstractionMode::from("unifiedAccount"),
             AbstractionMode::Other(_)
         ));
+        let mode = AbstractionMode::from("unifiedAccount");
+        assert_eq!(
+            serde_json::to_value(&mode).unwrap(),
+            json!("unifiedAccount")
+        );
+        assert_eq!(
+            serde_json::from_value::<AbstractionMode>(json!("default")).unwrap(),
+            AbstractionMode::Default
+        );
+        assert_eq!(mode.to_string(), "unifiedAccount");
     }
 
     #[test]

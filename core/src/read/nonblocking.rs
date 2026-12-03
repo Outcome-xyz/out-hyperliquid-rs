@@ -101,14 +101,10 @@ impl AsyncInfoClient {
         {
             return Err(Error::Protocol("response exceeds byte limit".into()));
         }
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await? {
-            bytes.extend_from_slice(&chunk);
-            if bytes.len() as u64 > self.max_response_bytes {
-                return Err(Error::Protocol("response exceeds byte limit".into()));
-            }
+        match super::body::read_capped_async(&mut response, self.max_response_bytes).await? {
+            Some(bytes) => parse_limited(&bytes, self.max_response_bytes),
+            None => Err(Error::Protocol("response exceeds byte limit".into())),
         }
-        parse_limited(&bytes, self.max_response_bytes)
     }
 }
 

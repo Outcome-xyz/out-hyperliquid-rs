@@ -532,7 +532,7 @@ fn a_trickling_blocking_reply_stops_near_the_timeout() {
         Err(ExchangeError::Unconfirmed { nonce: 8, .. })
     ));
     assert!(
-        started.elapsed() < Duration::from_millis(2500),
+        started.elapsed() < Duration::from_millis(1200),
         "{:?}",
         started.elapsed()
     );
@@ -998,15 +998,11 @@ fn may_send_joins_published_grants_to_operations() {
             vec![format!("{agent:#x}").to_uppercase().replace("0X", "0x")],
         )]),
     };
-    assert!(outcome_hip4_client::may_send(
-        &entry,
-        agent,
-        &register().operation
-    ));
+    assert!(outcome_hip4_client::may_send(&entry, agent, &register()));
     assert!(!outcome_hip4_client::may_send(
         &entry,
         Address::ZERO,
-        &register().operation
+        &register()
     ));
     let grants = OutcomeDeploy::set_sub_deployers(
         Venue::new("abc").unwrap(),
@@ -1016,11 +1012,24 @@ fn may_send_joins_published_grants_to_operations() {
         )],
     )
     .unwrap();
-    assert!(!outcome_hip4_client::may_send(
-        &entry,
-        agent,
-        &grants.operation
-    ));
+    assert!(!outcome_hip4_client::may_send(&entry, agent, &grants));
+    let deployer = Address::repeat_byte(0xde);
+    let owned = DeployerEntry {
+        deployer: format!("{deployer:#x}"),
+        ..entry.clone()
+    };
+    assert!(
+        outcome_hip4_client::may_send(&owned, deployer, &grants),
+        "the deployer may send anything, setSubDeployers included"
+    );
+    let elsewhere = DeployerEntry {
+        venue: "xyz".into(),
+        ..owned
+    };
+    assert!(
+        !outcome_hip4_client::may_send(&elsewhere, deployer, &register()),
+        "an entry for another venue grants nothing"
+    );
 }
 
 #[cfg(feature = "async")]
@@ -1124,4 +1133,137 @@ async fn an_async_reply_cut_off_mid_body_is_failed_and_panics_are_contained() {
             .is_ok()
     );
     task.join().unwrap();
+}
+
+#[test]
+fn an_unbuildable_request_is_not_sent() {
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, "not a url").unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    assert!(matches!(
+        client.submit(&register(), Context::new(40), signer_of(&key), |d| Ok(
+            sign(&key, d)
+        )),
+        Err(ExchangeError::NotSent { nonce: 40, .. })
+    ));
+}
+
+/// Answers the first request on a kept-alive connection, then reads the second and closes
+/// without replying: the second request was written, so it must not be `NotSent`.
+#[test]
+fn a_request_lost_on_a_reused_connection_is_unconfirmed() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let task = thread::spawn(move || {
+        let (socket, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(socket.try_clone().unwrap());
+        let mut writer = socket;
+        for round in 0..2 {
+            let mut line = String::new();
+            let mut len = 0;
+            loop {
+                line.clear();
+                reader.read_line(&mut line).unwrap();
+                if line == "\r\n" {
+                    break;
+                }
+                if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+                    len = value.trim().parse().unwrap();
+                }
+            }
+            reader.read_exact(&mut vec![0; len]).unwrap();
+            if round == 0 {
+                let body = r#"{"status":"ok","response":{"type":"default"}}"#;
+                write!(
+                    writer,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        }
+    });
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer = signer_of(&key);
+    client
+        .submit(&register(), Context::new(41), signer, |d| Ok(sign(&key, d)))
+        .unwrap();
+    assert!(matches!(
+        client.submit(&register(), Context::new(42), signer, |d| Ok(sign(&key, d))),
+        Err(ExchangeError::Unconfirmed { nonce: 42, .. })
+    ));
+    task.join().unwrap();
+}
+
+#[test]
+fn deploy_acceptance_ignores_grants_and_question_settlement() {
+    let grants = OutcomeDeploy::set_sub_deployers(
+        Venue::new("abc").unwrap(),
+        vec![outcome_hip4_deployer::SubDeployerEntry::grant(
+            outcome_hip4_deployer::SubDeployerVariant::SettleOutcome,
+            Address::ZERO,
+        )],
+    )
+    .unwrap();
+    let settle_question = outcome_hip4_deployer::settle_question(
+        Venue::new("abc").unwrap(),
+        &outcome_hip4_deployer::QuestionToSettle {
+            question: 1,
+            name: "q".into(),
+            description: String::new(),
+            named_outcomes: vec![2],
+            settled_named_outcomes: vec![],
+        },
+        &[SettleableOutcome {
+            outcome: 2,
+            name: "o".into(),
+            description: String::new(),
+            side_names: vec!["Yes".into(), "No".into()],
+        }],
+        2,
+    )
+    .unwrap();
+    let typed = json!({"type":"outcomeDeploy","data":{"outcome":9}});
+    assert_eq!(
+        outcome_hip4_client::deploy_acceptance(&grants, &typed),
+        None
+    );
+    assert_eq!(
+        outcome_hip4_client::deploy_acceptance(&settle_question, &typed),
+        None
+    );
+}
+
+#[cfg(feature = "async")]
+#[tokio::test]
+async fn an_async_refused_connection_is_not_sent() {
+    use outcome_hip4_client::{AsyncExchangeClient, read::CallResult};
+    use std::sync::Arc;
+
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let recorder = Arc::new(Recorder::default());
+    let client =
+        AsyncExchangeClient::with_endpoint(Chain::Testnet, format!("http://127.0.0.1:{port}"))
+            .unwrap()
+            .with_observer(recorder.clone());
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    assert!(matches!(
+        client
+            .submit(
+                &register(),
+                Context::new(43),
+                signer_of(&key),
+                async |d| Ok(sign(&key, d))
+            )
+            .await,
+        Err(ExchangeError::NotSent { nonce: 43, .. })
+    ));
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![(KIND.to_owned(), CallResult::Failed)]
+    );
 }

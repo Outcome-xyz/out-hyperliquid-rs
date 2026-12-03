@@ -502,7 +502,7 @@ fn a_trickling_blocking_read_stops_near_the_timeout() {
         .all_mids();
     assert!(matches!(result, Err(Error::Timeout)), "{result:?}");
     assert!(
-        started.elapsed() < Duration::from_millis(2500),
+        started.elapsed() < Duration::from_millis(1200),
         "{:?}",
         started.elapsed()
     );
@@ -609,5 +609,25 @@ fn a_blocking_reply_cut_off_mid_body_keeps_its_transport_error() {
         *recorder.0.lock().unwrap(),
         vec![("allMids".to_owned(), CallResult::Failed)]
     );
+    task.join().unwrap();
+}
+
+struct Panicking;
+
+impl outcome_hip4_core::read::Observer for Panicking {
+    fn on_call(&self, _: &outcome_hip4_core::read::Call<'_>) {
+        panic!("metrics bug");
+    }
+}
+
+#[test]
+fn a_panicking_observer_cannot_lose_a_read() {
+    let (url, task) = response(r#"{"specialStatuses":null,"time":7}"#, 200);
+    let status = InfoClient::new(url)
+        .unwrap()
+        .with_observer(std::sync::Arc::new(Panicking))
+        .exchange_status()
+        .unwrap();
+    assert_eq!(status.time, 7);
     task.join().unwrap();
 }
