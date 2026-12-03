@@ -8,7 +8,7 @@ use outcome_hip4_core::read::{
     CallResult, Endpoint, Observer,
     internal::{BodyFailure, Hook, read_capped},
 };
-use outcome_hip4_deployer::{DeployerActivation, OutcomeDeploy};
+use outcome_hip4_deployer::{DeployerActivation, Operation, OutcomeDeploy};
 use outcome_hip4_signing::{Chain, Context, LowerAddress, Signature, l1_action_digest};
 use reqwest::{StatusCode, blocking::Client};
 use serde::{Deserialize, Serialize};
@@ -63,11 +63,22 @@ pub enum DeployAcceptance {
     Unassigned,
 }
 
-/// Reads the identity an accepted deploy response carries, given the payload returned by
-/// [`ExchangeClient::submit`]. Anything without a valid outcome index is
-/// [`DeployAcceptance::Unassigned`]: the action was accepted, so reconcile read-only.
+/// Reads the identity an accepted deploy response carries, given the action and the payload
+/// [`ExchangeClient::submit`] returned for it. `None` for operations that create no
+/// outcome (settlement, sub-deployer grants). For a registration, anything without a valid
+/// outcome index is [`DeployAcceptance::Unassigned`]: it was accepted, so reconcile
+/// read-only. Index 0 is treated as no index.
 #[must_use]
-pub fn deploy_acceptance(response: &Value) -> DeployAcceptance {
+pub fn deploy_acceptance(action: &OutcomeDeploy, response: &Value) -> Option<DeployAcceptance> {
+    match action.operation {
+        Operation::RegisterStandaloneOutcomeFromTemplate(_)
+        | Operation::RegisterQuestionFromTemplate(_)
+        | Operation::RegisterAndAssociateNamedOutcomeFromTemplate(_) => Some(assignment(response)),
+        _ => None,
+    }
+}
+
+fn assignment(response: &Value) -> DeployAcceptance {
     if response.get("type").and_then(Value::as_str) == Some("outcomeDeploy")
         && let Some(outcome) = response
             .pointer("/data/outcome")
@@ -135,8 +146,9 @@ pub(crate) fn finish<'a, A: Serialize>(
 }
 
 /// Interprets an exchange reply. Only an explicit `err` or a per-order error on a 2xx or a
-/// plain 4xx is a rejection. An `err` body on a 5xx or 429 may come from a proxy in front of
-/// an exchange that did apply the action, so it is unconfirmed, as is anything unreadable.
+/// plain 4xx is a rejection. An `err` body on a 5xx, or on 408, 429 or 499, may come from a
+/// proxy in front of an exchange that did apply the action, so it is unconfirmed, as is
+/// anything unreadable.
 pub(crate) fn classify(
     status: StatusCode,
     bytes: &[u8],
@@ -164,7 +176,7 @@ pub(crate) fn classify(
         }
         Ok(Reply::Err(message))
             if status.is_success()
-                || (status.is_client_error() && status != StatusCode::TOO_MANY_REQUESTS) =>
+                || (status.is_client_error() && !matches!(status.as_u16(), 408 | 429 | 499)) =>
         {
             Err(ExchangeError::Rejected(message))
         }
@@ -207,7 +219,8 @@ fn http(timeout: Duration) -> Result<Client, ExchangeError> {
 }
 
 /// Synchronous exchange client. Signed requests are never automatically retried.
-#[derive(Debug)]
+/// Cloning is cheap and shares the connection pool.
+#[derive(Debug, Clone)]
 pub struct ExchangeClient {
     http: Client,
     endpoint: String,
@@ -353,27 +366,27 @@ mod tests {
     #[test]
     fn deploy_acceptance_reads_typed_identity_only_when_valid() {
         assert_eq!(
-            deploy_acceptance(&json!({"type":"outcomeDeploy","data":{"outcome":16638}})),
+            assignment(&json!({"type":"outcomeDeploy","data":{"outcome":16638}})),
             DeployAcceptance::Assigned(16638)
         );
         assert_eq!(
-            deploy_acceptance(&json!({"type":"default"})),
+            assignment(&json!({"type":"default"})),
             DeployAcceptance::Unassigned
         );
         assert_eq!(
-            deploy_acceptance(&json!({"type":"outcomeDeploy","data":{"outcome":"1"}})),
+            assignment(&json!({"type":"outcomeDeploy","data":{"outcome":"1"}})),
             DeployAcceptance::Unassigned
         );
         assert_eq!(
-            deploy_acceptance(&json!({"type":"outcomeDeploy","data":{"outcome":0}})),
+            assignment(&json!({"type":"outcomeDeploy","data":{"outcome":0}})),
             DeployAcceptance::Unassigned
         );
         assert_eq!(
-            deploy_acceptance(&json!({"type":"outcomeDeploy"})),
+            assignment(&json!({"type":"outcomeDeploy"})),
             DeployAcceptance::Unassigned
         );
         assert_eq!(
-            deploy_acceptance(&json!({"type":"outcomeDeploy","data":{"outcome":16638.0}})),
+            assignment(&json!({"type":"outcomeDeploy","data":{"outcome":16638.0}})),
             DeployAcceptance::Unassigned
         );
     }
@@ -405,7 +418,11 @@ mod tests {
             classify(StatusCode::BAD_REQUEST, err, 3),
             Err(ExchangeError::Rejected(_))
         ));
-        for status in [StatusCode::BAD_GATEWAY, StatusCode::TOO_MANY_REQUESTS] {
+        for status in [
+            StatusCode::BAD_GATEWAY,
+            StatusCode::TOO_MANY_REQUESTS,
+            StatusCode::REQUEST_TIMEOUT,
+        ] {
             assert!(matches!(
                 classify(status, err, 4),
                 Err(ExchangeError::Unconfirmed { nonce: 4, .. })

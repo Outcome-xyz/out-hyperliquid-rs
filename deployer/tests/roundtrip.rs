@@ -139,6 +139,49 @@ fn operation_names_and_grants_match_the_wire() {
     }
 }
 
+/// Each operation needs exactly the grant the published deployer reference names for it.
+#[test]
+fn every_operation_requires_its_documented_grant() {
+    let expected = [
+        Some(SubDeployerVariant::RegisterStandaloneOutcomeFromTemplate),
+        Some(SubDeployerVariant::RegisterQuestionFromTemplate),
+        Some(SubDeployerVariant::RegisterAndAssociateNamedOutcomeFromTemplate),
+        Some(SubDeployerVariant::SettleOutcome),
+        None,
+    ];
+    let actual: Vec<_> = every_action()
+        .iter()
+        .map(|action| action.operation.required_grant())
+        .collect();
+    assert_eq!(actual, expected);
+    let settle_question = outcome_hip4_deployer::settle_question(
+        venue(),
+        &outcome_hip4_deployer::QuestionToSettle {
+            question: 182,
+            name: "q".into(),
+            description: String::new(),
+            named_outcomes: vec![1, 2],
+            settled_named_outcomes: vec![],
+        },
+        &[1, 2].map(|outcome| SettleableOutcome {
+            outcome,
+            name: "o".into(),
+            description: String::new(),
+            side_names: vec!["Yes".into(), "No".into()],
+        }),
+        1,
+    )
+    .unwrap();
+    assert_eq!(
+        settle_question.operation.required_grant(),
+        Some(SubDeployerVariant::SettleQuestion)
+    );
+    assert_eq!(
+        SubDeployerVariant::SettleQuestion.published_name(),
+        "settleQuestion"
+    );
+}
+
 /// The two activation forms are different actions and must not be confused on the way in.
 /// `deactivate: null` is a present field holding null, not an absent one.
 #[test]

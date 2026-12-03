@@ -74,7 +74,11 @@ impl<'a> Call<'a> {
 }
 
 /// Receives every completed call. Implementations must be cheap. A panic inside
-/// `on_call` is caught and discarded so it cannot lose the call's result.
+/// `on_call` is caught and discarded so it cannot lose the call's result, unless the
+/// application is built with `panic = "abort"`.
+///
+/// An async call whose future is dropped mid-flight reports nothing, even if its request
+/// was already sent.
 pub trait Observer: Send + Sync {
     /// Called once per HTTP call, after the response is decoded or the call fails.
     fn on_call(&self, call: &Call<'_>);

@@ -451,15 +451,16 @@ async fn an_async_stall_before_headers_reports_timeout() {
 
     let recorder = Arc::new(Recorder::default());
     let (url, task) = stalling("");
+    let result = AsyncInfoClient::new(url)
+        .unwrap()
+        .with_timeout(Duration::from_millis(300))
+        .unwrap()
+        .with_observer(recorder.clone())
+        .exchange_status()
+        .await;
     assert!(
-        AsyncInfoClient::new(url)
-            .unwrap()
-            .with_timeout(Duration::from_millis(300))
-            .unwrap()
-            .with_observer(recorder.clone())
-            .exchange_status()
-            .await
-            .is_err()
+        matches!(result, Err(outcome_hip4_core::read::Error::Timeout)),
+        "{result:?}"
     );
     assert_eq!(
         *recorder.0.lock().unwrap(),
@@ -548,5 +549,65 @@ async fn an_async_body_without_length_still_respects_the_limit() {
         .all_mids()
         .await;
     assert!(matches!(result, Err(Error::Protocol(_))), "{result:?}");
+    task.join().unwrap();
+}
+
+#[cfg(feature = "async")]
+#[tokio::test]
+async fn an_async_stall_mid_body_is_a_timeout() {
+    use outcome_hip4_core::read::{AsyncInfoClient, Error};
+
+    let (url, task) = stalling(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{\"BTC\":",
+    );
+    let result = AsyncInfoClient::new(url)
+        .unwrap()
+        .with_timeout(Duration::from_millis(300))
+        .unwrap()
+        .all_mids()
+        .await;
+    assert!(matches!(result, Err(Error::Timeout)), "{result:?}");
+    task.join().unwrap();
+}
+
+#[test]
+fn a_blocking_reply_cut_off_mid_body_keeps_its_transport_error() {
+    use outcome_hip4_core::read::{CallResult, Error};
+    use std::sync::Arc;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let task = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut raw = Vec::new();
+        let mut byte = [0];
+        while !raw.ends_with(b"\r\n\r\n") {
+            stream.read_exact(&mut byte).unwrap();
+            raw.push(byte[0]);
+        }
+        let length = String::from_utf8(raw)
+            .unwrap()
+            .lines()
+            .find_map(|line| {
+                line.to_ascii_lowercase()
+                    .strip_prefix("content-length: ")
+                    .map(|value| value.parse::<usize>().unwrap())
+            })
+            .unwrap_or(0);
+        stream.read_exact(&mut vec![0; length]).unwrap();
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"BTC\":")
+            .unwrap();
+    });
+    let recorder = Arc::new(Recorder::default());
+    let result = InfoClient::new(url)
+        .unwrap()
+        .with_observer(recorder.clone())
+        .all_mids();
+    assert!(matches!(result, Err(Error::Http(_))), "{result:?}");
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![("allMids".to_owned(), CallResult::Failed)]
+    );
     task.join().unwrap();
 }

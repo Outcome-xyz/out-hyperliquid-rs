@@ -48,8 +48,9 @@ pub fn read_capped(
                 if bytes.len() as u64 > max {
                     return Err(BodyFailure::TooLarge);
                 }
-                // Checked after data, so a body that completes right at the deadline is
-                // still read to its end rather than reported as a timeout.
+                // Checked after data rather than before each read, so an empty or already
+                // complete body is never reported as a timeout. A body still arriving at the
+                // deadline is, which fails safe as unconfirmed.
                 if Instant::now() >= deadline {
                     return Err(BodyFailure::Timeout);
                 }

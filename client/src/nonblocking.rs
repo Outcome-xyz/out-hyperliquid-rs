@@ -40,7 +40,9 @@ fn http(timeout: Duration) -> Result<Client, ExchangeError> {
 /// after the request has been written leaves its outcome unknown, and no
 /// [`ExchangeError::Unconfirmed`] is returned. Treat a dropped submission exactly like an
 /// unconfirmed one: reconcile read-only before signing anything new for the same intent.
-#[derive(Debug)]
+///
+/// Cloning is cheap and shares the connection pool.
+#[derive(Debug, Clone)]
 pub struct AsyncExchangeClient {
     http: Client,
     endpoint: String,

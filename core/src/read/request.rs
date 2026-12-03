@@ -40,7 +40,6 @@ pub trait Request: sealed::Sealed {
 
 /// All live outcomes and questions, across venues.
 #[derive(Debug, Clone, Copy, Default)]
-#[non_exhaustive]
 pub struct OutcomeMetaRequest;
 
 impl sealed::Sealed for OutcomeMetaRequest {}
@@ -67,7 +66,6 @@ impl Request for OutcomeMetaRequest {
 
 /// The current template registry.
 #[derive(Debug, Clone, Copy, Default)]
-#[non_exhaustive]
 pub struct TemplatesRequest;
 
 impl sealed::Sealed for TemplatesRequest {}
@@ -87,7 +85,6 @@ impl Request for TemplatesRequest {
 
 /// Native token metadata.
 #[derive(Debug, Clone, Copy, Default)]
-#[non_exhaustive]
 pub struct SpotMetaRequest;
 
 impl sealed::Sealed for SpotMetaRequest {}
@@ -270,7 +267,6 @@ pub struct ExchangeStatus {
 
 /// The exchange's status and server clock.
 #[derive(Debug, Clone, Copy, Default)]
-#[non_exhaustive]
 pub struct ExchangeStatusRequest;
 
 impl sealed::Sealed for ExchangeStatusRequest {}
@@ -342,8 +338,16 @@ pub enum AbstractionMode {
     Default,
     /// `"disabled"`.
     Disabled,
-    /// Any other published mode, kept verbatim.
+    /// Any other published mode, kept verbatim. Never holds a known mode when built by
+    /// decoding or by `From<&str>`.
     Other(String),
+}
+
+impl From<&str> for AbstractionMode {
+    /// Known modes always map to their variant, so `Other` never holds one.
+    fn from(mode: &str) -> Self {
+        Self::parse(mode.to_owned())
+    }
 }
 
 impl AbstractionMode {
@@ -424,7 +428,6 @@ pub struct OutcomeContext {
 /// Contexts for every outcome side coin, keyed by coin, from `spotMetaAndAssetCtxs`.
 /// Empty when no outcome is live; a protocol error only when the contexts array is missing.
 #[derive(Debug, Clone, Copy, Default)]
-#[non_exhaustive]
 pub struct OutcomeContextsRequest;
 
 impl sealed::Sealed for OutcomeContextsRequest {}
@@ -454,6 +457,12 @@ impl Request for OutcomeContextsRequest {
                 .is_some_and(|coin| coin.starts_with('#'))
             {
                 let context: OutcomeContext = serde_json::from_value(context)?;
+                if out.contains_key(&context.coin) {
+                    return Err(Error::Protocol(format!(
+                        "spotMetaAndAssetCtxs repeats {}",
+                        context.coin
+                    )));
+                }
                 out.insert(context.coin.clone(), context);
             }
         }
@@ -463,7 +472,6 @@ impl Request for OutcomeContextsRequest {
 
 /// Mid prices keyed by coin, as the exact decimal text published.
 #[derive(Debug, Clone, Copy, Default)]
-#[non_exhaustive]
 pub struct AllMidsRequest;
 
 impl sealed::Sealed for AllMidsRequest {}
@@ -492,7 +500,6 @@ pub struct PerpDex {
 
 /// Perp dexes in registry order, `None` for the main dex.
 #[derive(Debug, Clone, Copy, Default)]
-#[non_exhaustive]
 pub struct PerpDexsRequest;
 
 impl sealed::Sealed for PerpDexsRequest {}
@@ -532,7 +539,6 @@ pub struct PerpMeta {
 
 /// Perp universes for every dex, in the same order as `perpDexs`.
 #[derive(Debug, Clone, Copy, Default)]
-#[non_exhaustive]
 pub struct AllPerpMetasRequest;
 
 impl sealed::Sealed for AllPerpMetasRequest {}
@@ -621,6 +627,11 @@ mod tests {
             mode.decode(json!("unifiedAccount")).unwrap(),
             Some(AbstractionMode::Other("unifiedAccount".into()))
         );
+        assert_eq!(AbstractionMode::from("default"), AbstractionMode::Default);
+        assert_eq!(
+            AbstractionMode::from("unifiedAccount").as_str(),
+            "unifiedAccount"
+        );
     }
 
     #[test]
@@ -636,6 +647,12 @@ mod tests {
         assert_eq!(context.circulating_supply, "4021.0");
         assert_eq!(context.mid_px, None);
         assert!(OutcomeContextsRequest.decode(json!([{}])).is_err());
+        let twice = json!({"coin": "#10", "dayNtlVlm": "0", "dayBaseVlm": "0", "circulatingSupply": "0", "markPx": "0.5"});
+        assert!(
+            OutcomeContextsRequest
+                .decode(json!([{}, [twice.clone(), twice]]))
+                .is_err()
+        );
     }
 
     #[test]

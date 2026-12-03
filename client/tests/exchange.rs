@@ -272,8 +272,8 @@ fn presigned_submission_verifies_before_sending() {
         .submit_signed(&register(), ctx, signer, presigned)
         .unwrap();
     assert_eq!(
-        outcome_hip4_client::deploy_acceptance(&response),
-        outcome_hip4_client::DeployAcceptance::Assigned(16638)
+        outcome_hip4_client::deploy_acceptance(&register(), &response),
+        Some(outcome_hip4_client::DeployAcceptance::Assigned(16638))
     );
     let requests = task.join().unwrap();
     assert_eq!(
@@ -326,8 +326,8 @@ async fn async_submission_matches_blocking_classification_and_reports_calls() {
         .await
         .unwrap();
     assert_eq!(
-        outcome_hip4_client::deploy_acceptance(&accepted),
-        outcome_hip4_client::DeployAcceptance::Unassigned
+        outcome_hip4_client::deploy_acceptance(&register(), &accepted),
+        Some(outcome_hip4_client::DeployAcceptance::Unassigned)
     );
     assert!(matches!(
         client.submit(&register(), ctx, signer, async |d| Ok(sign(&key, d))).await,
@@ -692,8 +692,8 @@ fn a_panicking_observer_cannot_lose_a_signed_result() {
         })
         .unwrap();
     assert_eq!(
-        outcome_hip4_client::deploy_acceptance(&response),
-        outcome_hip4_client::DeployAcceptance::Assigned(77)
+        outcome_hip4_client::deploy_acceptance(&register(), &response),
+        Some(outcome_hip4_client::DeployAcceptance::Assigned(77))
     );
     task.join().unwrap();
 }
@@ -787,4 +787,146 @@ fn settle_and_activation_carry_their_own_labels() {
         ]
     );
     task.join().unwrap();
+}
+
+/// Accepts one request, reads it fully, and answers with `status_line` and `body`.
+fn answering(status_line: &'static str, body: Value) -> (String, thread::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let task = thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(&socket);
+        let mut line = String::new();
+        let mut len = 0;
+        loop {
+            line.clear();
+            reader.read_line(&mut line).unwrap();
+            if line == "\r\n" {
+                break;
+            }
+            if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+                len = value.trim().parse().unwrap();
+            }
+        }
+        reader.read_exact(&mut vec![0; len]).unwrap();
+        let body = body.to_string();
+        write!(
+            socket,
+            "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+    });
+    (url, task)
+}
+
+#[test]
+fn an_err_body_on_a_gateway_error_is_unconfirmed_end_to_end() {
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    for (status, nonce) in [("502 Bad Gateway", 20), ("429 Too Many Requests", 21)] {
+        let (url, task) = answering(status, json!({"status":"err","response":"upstream"}));
+        let client = ExchangeClient::with_endpoint(Chain::Testnet, url).unwrap();
+        assert!(matches!(
+            client.submit(&register(), Context::new(nonce), signer_of(&key), |d| Ok(sign(&key, d))),
+            Err(ExchangeError::Unconfirmed { nonce: n, .. }) if n == nonce
+        ));
+        task.join().unwrap();
+    }
+    let (url, task) = answering(
+        "400 Bad Request",
+        json!({"status":"err","response":"bad venue"}),
+    );
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, url).unwrap();
+    assert!(matches!(
+        client.submit(&register(), Context::new(22), signer_of(&key), |d| Ok(sign(&key, d))),
+        Err(ExchangeError::Rejected(reason)) if reason == "bad venue"
+    ));
+    task.join().unwrap();
+}
+
+#[test]
+fn deploy_acceptance_is_only_for_registrations() {
+    let settle = OutcomeDeploy::settle_outcome(
+        Venue::new("abc").unwrap(),
+        &SettleableOutcome {
+            outcome: 41,
+            name: "n".into(),
+            description: String::new(),
+            side_names: vec!["Yes".into(), "No".into()],
+        },
+        settle_fraction("1").unwrap(),
+    )
+    .unwrap();
+    let typed = json!({"type":"outcomeDeploy","data":{"outcome":41}});
+    assert_eq!(
+        outcome_hip4_client::deploy_acceptance(&settle, &typed),
+        None
+    );
+    assert_eq!(
+        outcome_hip4_client::deploy_acceptance(&register(), &typed),
+        Some(outcome_hip4_client::DeployAcceptance::Assigned(41))
+    );
+}
+
+#[test]
+fn exchange_clients_clone_cheaply() {
+    let client = ExchangeClient::new(Chain::Testnet).unwrap();
+    let _copy = client.clone();
+}
+
+#[cfg(feature = "async")]
+#[tokio::test]
+async fn an_async_err_body_on_a_gateway_error_is_unconfirmed_end_to_end() {
+    use outcome_hip4_client::AsyncExchangeClient;
+
+    let (url, task) = answering(
+        "503 Service Unavailable",
+        json!({"status":"err","response":"x"}),
+    );
+    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    assert!(matches!(
+        client
+            .submit(
+                &register(),
+                Context::new(23),
+                signer_of(&key),
+                async |d| Ok(sign(&key, d))
+            )
+            .await,
+        Err(ExchangeError::Unconfirmed { nonce: 23, .. })
+    ));
+    task.join().unwrap();
+}
+
+#[cfg(feature = "async")]
+#[tokio::test]
+async fn an_async_mismatched_presignature_sends_and_reports_nothing() {
+    use outcome_hip4_client::AsyncExchangeClient;
+    use std::sync::Arc;
+
+    let recorder = Arc::new(Recorder::default());
+    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, "http://127.0.0.1:9/exchange")
+        .unwrap()
+        .with_observer(recorder.clone());
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer = signer_of(&key);
+    let other_nonce = sign(
+        &key,
+        outcome_hip4_signing::l1_action_digest(&register(), Context::new(2), Chain::Testnet)
+            .unwrap(),
+    );
+    assert!(matches!(
+        client
+            .submit_signed(&register(), Context::new(1), signer, other_nonce.clone())
+            .await,
+        Err(ExchangeError::Signing(_))
+    ));
+    assert!(matches!(
+        client
+            .submit_signed(&register(), Context::new(2), Address::ZERO, other_nonce)
+            .await,
+        Err(ExchangeError::Signing(_))
+    ));
+    assert!(recorder.0.lock().unwrap().is_empty());
 }
