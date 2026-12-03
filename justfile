@@ -74,34 +74,47 @@ pins:
     fi
     # That the phone library links none of the generator's tooling is `just phone-tree-check`.
 
-# Check no phone target links the binding generator's tooling: the `-p outcome-hip4-uniffi`
-# view on every phone target, and a bare root build (the default members, which leave
-# `uniffi-bindgen` out). A `--workspace` phone build is not covered: phone builds use `-p`.
+# Check no phone target links the binding generator's tooling or an HTTP stack: the
+# `-p outcome-hip4-uniffi` view on every phone target, and a bare root build (the default
+# members, which leave `uniffi-bindgen` out). A `--workspace` phone build is not covered:
+# phone builds use `-p`.
 phone-tree-check:
     #!/usr/bin/env zsh
     set -euo pipefail
     tooling_re='^(cargo_metadata|clap|uniffi_bindgen|uniffi_build|uniffi_udl|askama|basic-toml|target-lexicon) '
+    # The phone library works offline: the HTTP client crate and everything under it (the
+    # runtime, the HTTP stack, TLS) stay out of it. The bare root build is not searched for
+    # these, since the default members include the client itself.
+    network_re='^(outcome-hip4-client|reqwest|tokio|tokio-rustls|tokio-tungstenite|hyper|hyper-util|hyper-rustls|h2|rustls|rustls-webpki|webpki-roots|ring|mio|socket2) '
     # Each tree is captured before it is searched, so a failing `cargo tree` stops the
     # recipe (set -e) instead of reading as an empty, clean tree.
     leaks() {
-      local tree
+      local re=$1 tree
+      shift
       tree=$(cargo tree --locked "$@" -e normal,build --prefix none)
-      print -r -- "$tree" | grep -E "$tooling_re" | sed 's/ (\*)$//' | sort -u || true
+      print -r -- "$tree" | grep -E "$re" | sed 's/ (\*)$//' | sort -u || true
     }
     targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin aarch64-linux-android x86_64-linux-android)
     failed=0
     for target in $targets; do
-      tooling=$(leaks -p outcome-hip4-uniffi --target "$target")
+      tooling=$(leaks "$tooling_re" -p outcome-hip4-uniffi --target "$target")
       if [[ -n "$tooling" ]]; then
         print -u2 "leaked   outcome-hip4-uniffi links on ${target}: ${tooling//$'\n'/, }"
         failed=1
       else
         print "ok       outcome-hip4-uniffi on ${target} links no bindgen tooling"
       fi
+      network=$(leaks "$network_re" -p outcome-hip4-uniffi --target "$target")
+      if [[ -n "$network" ]]; then
+        print -u2 "leaked   outcome-hip4-uniffi links on ${target}: ${network//$'\n'/, }"
+        failed=1
+      else
+        print "ok       outcome-hip4-uniffi on ${target} links no HTTP client, runtime or TLS"
+      fi
     done
     # A bare `cargo build --target ...` at the root builds the default members together;
     # if `uniffi-bindgen` were one of them, its features would unify into the library.
-    tooling=$(leaks --target aarch64-apple-ios)
+    tooling=$(leaks "$tooling_re" --target aarch64-apple-ios)
     if [[ -n "$tooling" ]]; then
       print -u2 "leaked   a bare root build (default members) links: ${tooling//$'\n'/, }"
       failed=1
