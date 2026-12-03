@@ -30,13 +30,16 @@ pub fn io_timed_out(error: &io::Error) -> bool {
             .is_some_and(reqwest::Error::is_timeout)
 }
 
-/// Reads `body` to the end, failing past `max` bytes or after `deadline`.
+/// Reads `body` to the end, failing past `max` bytes or after `deadline`. When `expected`
+/// (the Content-Length) is known, a body that has fully arrived is returned even if the
+/// deadline passed while its last bytes were in flight.
 /// # Errors
 /// Returns the [`BodyFailure`] that stopped the read.
 pub fn read_capped(
     mut body: impl Read,
     max: u64,
     deadline: Instant,
+    expected: Option<u64>,
 ) -> Result<Vec<u8>, BodyFailure> {
     let mut bytes = Vec::new();
     let mut chunk = [0u8; 16 * 1024];
@@ -47,6 +50,9 @@ pub fn read_capped(
                 bytes.extend_from_slice(&chunk[..n]);
                 if bytes.len() as u64 > max {
                     return Err(BodyFailure::TooLarge);
+                }
+                if expected == Some(bytes.len() as u64) {
+                    return Ok(bytes);
                 }
                 // Checked after data rather than before each read, so an empty or already
                 // complete body is never reported as a timeout. A body still arriving at the
@@ -70,15 +76,20 @@ mod tests {
     #[test]
     fn stops_at_the_limit_and_the_deadline() {
         let later = Instant::now() + Duration::from_secs(5);
-        assert_eq!(read_capped(&b"abc"[..], 3, later).unwrap(), b"abc");
+        assert_eq!(read_capped(&b"abc"[..], 3, later, None).unwrap(), b"abc");
         assert!(matches!(
-            read_capped(&b"abcd"[..], 3, later),
+            read_capped(&b"abcd"[..], 3, later, None),
             Err(BodyFailure::TooLarge)
         ));
-        assert_eq!(read_capped(&b""[..], 3, Instant::now()).unwrap(), b"");
+        assert_eq!(read_capped(&b""[..], 3, Instant::now(), None).unwrap(), b"");
         assert!(matches!(
-            read_capped(&b"abc"[..], 3, Instant::now()),
+            read_capped(&b"abc"[..], 3, Instant::now(), None),
             Err(BodyFailure::Timeout)
         ));
+        assert_eq!(
+            read_capped(&b"abc"[..], 3, Instant::now(), Some(3)).unwrap(),
+            b"abc",
+            "a complete body is never a timeout"
+        );
     }
 }

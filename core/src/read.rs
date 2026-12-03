@@ -25,7 +25,7 @@ pub use request::{
     DeployerLimitsRequest, ExchangeStatus, ExchangeStatusRequest, OutcomeContext,
     OutcomeContextsRequest, OutcomeMetaRequest, PerpAsset, PerpDex, PerpDexsRequest, PerpMeta,
     RateBudget, Request, SettledOutcomeRequest, SpotMetaRequest, TemplatesRequest, TradesRequest,
-    UserAbstractionRequest, UserRateLimitRequest, live_perps,
+    UnknownMode, UserAbstractionRequest, UserRateLimitRequest, live_perps,
 };
 
 use std::{
@@ -451,7 +451,8 @@ fn decode<T: DeserializeOwned>(
     if response.content_length().is_some_and(|n| n > max_bytes) {
         return Err(Error::Protocol("response exceeds byte limit".into()));
     }
-    match body::read_capped(response, max_bytes, deadline) {
+    let expected = response.content_length();
+    match body::read_capped(response, max_bytes, deadline, expected) {
         Ok(bytes) => parse_limited(&bytes, max_bytes),
         Err(body::BodyFailure::TooLarge) => {
             Err(Error::Protocol("response exceeds byte limit".into()))

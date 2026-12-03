@@ -930,3 +930,198 @@ async fn an_async_mismatched_presignature_sends_and_reports_nothing() {
     ));
     assert!(recorder.0.lock().unwrap().is_empty());
 }
+
+#[test]
+fn a_refused_connection_is_not_sent_and_reported_as_failed() {
+    use outcome_hip4_client::read::CallResult;
+    use std::sync::Arc;
+
+    // Bind then drop, so the port is closed and the connection is refused.
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let recorder = Arc::new(Recorder::default());
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, format!("http://127.0.0.1:{port}"))
+        .unwrap()
+        .with_observer(recorder.clone());
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    assert!(matches!(
+        client.submit(&register(), Context::new(30), signer_of(&key), |d| Ok(
+            sign(&key, d)
+        )),
+        Err(ExchangeError::NotSent { nonce: 30, .. })
+    ));
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![(KIND.to_owned(), CallResult::Failed)]
+    );
+}
+
+#[test]
+fn a_blocking_reply_over_one_mib_is_unconfirmed_and_failed() {
+    use outcome_hip4_client::read::CallResult;
+    use std::sync::Arc;
+
+    let (url, _task) = server(vec![
+        json!({"status":"ok","response":{"type":"default","pad":"x".repeat(1 << 20)}}),
+    ]);
+    let recorder = Arc::new(Recorder::default());
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
+        .unwrap()
+        .with_observer(recorder.clone());
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    assert!(matches!(
+        client.submit(&register(), Context::new(31), signer_of(&key), |d| Ok(
+            sign(&key, d)
+        )),
+        Err(ExchangeError::Unconfirmed { nonce: 31, .. })
+    ));
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![(KIND.to_owned(), CallResult::Failed)]
+    );
+}
+
+#[test]
+fn may_send_joins_published_grants_to_operations() {
+    use outcome_hip4_core::DeployerEntry;
+
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let agent = signer_of(&key);
+    let entry = DeployerEntry {
+        deployer: "0xabc".into(),
+        venue: "abc".into(),
+        sub_deployers: Some(vec![(
+            "registerStandaloneOutcomeFromTemplate".into(),
+            vec![format!("{agent:#x}").to_uppercase().replace("0X", "0x")],
+        )]),
+    };
+    assert!(outcome_hip4_client::may_send(
+        &entry,
+        agent,
+        &register().operation
+    ));
+    assert!(!outcome_hip4_client::may_send(
+        &entry,
+        Address::ZERO,
+        &register().operation
+    ));
+    let grants = OutcomeDeploy::set_sub_deployers(
+        Venue::new("abc").unwrap(),
+        vec![outcome_hip4_deployer::SubDeployerEntry::grant(
+            outcome_hip4_deployer::SubDeployerVariant::SettleOutcome,
+            agent,
+        )],
+    )
+    .unwrap();
+    assert!(!outcome_hip4_client::may_send(
+        &entry,
+        agent,
+        &grants.operation
+    ));
+}
+
+#[cfg(feature = "async")]
+#[tokio::test]
+async fn async_futures_are_send_and_a_failing_signer_sends_nothing() {
+    use outcome_hip4_client::{AsyncExchangeClient, read::AsyncInfoClient};
+    use std::sync::Arc;
+
+    fn assert_send<T: Send>(_: &T) {}
+
+    let recorder = Arc::new(Recorder::default());
+    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, "http://127.0.0.1:9/exchange")
+        .unwrap()
+        .with_observer(recorder.clone());
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let action = register();
+    let custody = async |digest: B256| -> Result<Signature, outcome_hip4_client::SignerError> {
+        tokio::task::yield_now().await;
+        Ok(sign(&key, digest))
+    };
+    let future = client.submit(&action, Context::new(1), signer_of(&key), custody);
+    assert_send(&future);
+    drop(future);
+    let info = AsyncInfoClient::new("http://127.0.0.1:9/info").unwrap();
+    let read = info.outcome_meta();
+    assert_send(&read);
+    drop(read);
+
+    let declined = client
+        .submit(&action, Context::new(2), signer_of(&key), async |_| {
+            Err("custody declined".into())
+        })
+        .await;
+    assert!(matches!(declined, Err(ExchangeError::Signer(_))));
+    assert!(recorder.0.lock().unwrap().is_empty());
+}
+
+#[cfg(feature = "async")]
+#[tokio::test]
+async fn an_async_reply_cut_off_mid_body_is_failed_and_panics_are_contained() {
+    use outcome_hip4_client::{AsyncExchangeClient, read::CallResult};
+    use std::sync::Arc;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let task = thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(&socket);
+        let mut line = String::new();
+        let mut len = 0;
+        loop {
+            line.clear();
+            reader.read_line(&mut line).unwrap();
+            if line == "\r\n" {
+                break;
+            }
+            if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+                len = value.trim().parse().unwrap();
+            }
+        }
+        reader.read_exact(&mut vec![0; len]).unwrap();
+        socket
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"status\":")
+            .unwrap();
+    });
+    let recorder = Arc::new(Recorder::default());
+    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, url)
+        .unwrap()
+        .with_observer(recorder.clone());
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    assert!(matches!(
+        client
+            .submit(
+                &register(),
+                Context::new(32),
+                signer_of(&key),
+                async |d| Ok(sign(&key, d))
+            )
+            .await,
+        Err(ExchangeError::Unconfirmed { nonce: 32, .. })
+    ));
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![(KIND.to_owned(), CallResult::Failed)]
+    );
+    task.join().unwrap();
+
+    let (url, task) = server(vec![json!({"status":"ok","response":{"type":"default"}})]);
+    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, url)
+        .unwrap()
+        .with_observer(Arc::new(Panicking));
+    assert!(
+        client
+            .submit(
+                &register(),
+                Context::new(33),
+                signer_of(&key),
+                async |d| Ok(sign(&key, d))
+            )
+            .await
+            .is_ok()
+    );
+    task.join().unwrap();
+}

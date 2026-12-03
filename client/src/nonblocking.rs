@@ -17,7 +17,7 @@ use crate::{
     ExchangeError,
     exchange::{
         ACTIVATION_KIND, LIMIT, SignerError, TIMEOUT, call_result, classify, deploy_kind, finish,
-        unconfirmed,
+        send_failure, unconfirmed,
     },
     network,
 };
@@ -147,7 +147,7 @@ impl AsyncExchangeClient {
         let result = match self.http.post(&self.endpoint).json(&request).send().await {
             Err(error) => {
                 timed_out = error.is_timeout();
-                Err(unconfirmed(context.nonce, error.to_string()))
+                Err(send_failure(context.nonce, &error))
             }
             Ok(mut response) => {
                 let status = response.status();

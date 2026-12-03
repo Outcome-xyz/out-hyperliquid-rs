@@ -34,7 +34,8 @@ HTTP calls are blocking. In a Tokio application, enable the `async` feature and 
 `read::AsyncInfoClient` and `AsyncExchangeClient`. They share every typed `/info` read and
 deployer submission, with the same response checks, as the blocking clients; account reads
 and retail orders are blocking only for now. Attach a `read::Observer` with `with_observer` to
-record metrics or traces for each call. The optional `ws::MarketStream` is async. After a disconnect, continue polling to restore subscriptions.
+record metrics or traces for each call. The optional `ws::MarketStream` is async. After a
+disconnect, continue polling to restore subscriptions.
 Each `Connected` event starts a new session. Refresh the book and account for possible gaps in trades.
 
 Read outcome balances, open orders, and recent fills with a public trading account address.

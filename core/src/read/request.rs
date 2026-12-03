@@ -18,8 +18,10 @@ mod sealed {
 
 /// One `/info` request and the decoding of its response.
 ///
-/// Sealed: the set of requests, and this trait's shape, may change without a major
-/// version. Send any of them with `InfoClient::request` or `AsyncInfoClient::request`.
+/// Sealed: this trait's methods may change without a major version, and new requests may
+/// be added. Existing request types keep their constructors; a request that gains a
+/// parameter gets a new type or constructor rather than a changed one. Send any of them with
+/// `InfoClient::request` or `AsyncInfoClient::request`.
 pub trait Request: sealed::Sealed {
     /// The decoded response.
     type Output;
@@ -338,10 +340,14 @@ pub enum AbstractionMode {
     Default,
     /// `"disabled"`.
     Disabled,
-    /// Any other published mode, kept verbatim. Never holds a known mode when built by
-    /// decoding or by `From<&str>`.
-    Other(String),
+    /// Any other published mode. Only decoding or `From<&str>` builds it, so it never
+    /// holds a known mode.
+    Other(UnknownMode),
 }
+
+/// A published abstraction mode this SDK does not know yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnknownMode(String);
 
 impl From<&str> for AbstractionMode {
     /// Known modes always map to their variant, so `Other` never holds one.
@@ -355,7 +361,7 @@ impl AbstractionMode {
         match mode.as_str() {
             "default" => Self::Default,
             "disabled" => Self::Disabled,
-            _ => Self::Other(mode),
+            _ => Self::Other(UnknownMode(mode)),
         }
     }
 
@@ -365,7 +371,7 @@ impl AbstractionMode {
         match self {
             Self::Default => "default",
             Self::Disabled => "disabled",
-            Self::Other(mode) => mode,
+            Self::Other(mode) => &mode.0,
         }
     }
 }
@@ -625,13 +631,17 @@ mod tests {
         );
         assert_eq!(
             mode.decode(json!("unifiedAccount")).unwrap(),
-            Some(AbstractionMode::Other("unifiedAccount".into()))
+            Some(AbstractionMode::from("unifiedAccount"))
         );
         assert_eq!(AbstractionMode::from("default"), AbstractionMode::Default);
         assert_eq!(
             AbstractionMode::from("unifiedAccount").as_str(),
             "unifiedAccount"
         );
+        assert!(matches!(
+            AbstractionMode::from("unifiedAccount"),
+            AbstractionMode::Other(_)
+        ));
     }
 
     #[test]

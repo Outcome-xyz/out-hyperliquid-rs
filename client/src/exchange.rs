@@ -4,6 +4,7 @@ use std::{
 };
 
 use alloy_primitives::{Address, B256};
+use outcome_hip4_core::DeployerEntry;
 use outcome_hip4_core::read::{
     CallResult, Endpoint, Observer,
     internal::{BodyFailure, Hook, read_capped},
@@ -24,7 +25,17 @@ pub type SignerError = Box<dyn std::error::Error + Send + Sync>;
 
 /// Errors before signing, explicit rejection, or an unconfirmed submission.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum ExchangeError {
+    /// The connection could not be opened, so nothing was written. Resending the same
+    /// signed request is safe.
+    #[error("submission with nonce {nonce} was not sent: {reason}")]
+    NotSent {
+        /// The nonce that was not sent.
+        nonce: u64,
+        /// Transport diagnostic.
+        reason: String,
+    },
     /// Retail order inputs failed local validation.
     #[error("invalid order: {0}")]
     InvalidOrder(&'static str),
@@ -63,11 +74,23 @@ pub enum DeployAcceptance {
     Unassigned,
 }
 
+/// Whether `user` holds the grant `operation` needs from this deployer entry. Always false
+/// for `setSubDeployers`, which only the deployer itself may send.
+#[must_use]
+pub fn may_send(entry: &DeployerEntry, user: Address, operation: &Operation) -> bool {
+    operation.required_grant().is_some_and(|grant| {
+        entry
+            .permissions_of(&format!("{user:#x}"))
+            .contains(grant.published_name())
+    })
+}
+
 /// Reads the identity an accepted deploy response carries, given the action and the payload
 /// [`ExchangeClient::submit`] returned for it. `None` for operations that create no
-/// outcome (settlement, sub-deployer grants). For a registration, anything without a valid
-/// outcome index is [`DeployAcceptance::Unassigned`]: it was accepted, so reconcile
-/// read-only. Index 0 is treated as no index.
+/// outcome (settlement, sub-deployer grants). For a registration it reads `data.outcome`
+/// when the reply carries one; anything without a valid index (including every reply
+/// observed so far, which is `{"type":"default"}`) is [`DeployAcceptance::Unassigned`]:
+/// it was accepted, so find it in `outcomeMeta`. Index 0 is treated as no index.
 #[must_use]
 pub fn deploy_acceptance(action: &OutcomeDeploy, response: &Value) -> Option<DeployAcceptance> {
     match action.operation {
@@ -184,6 +207,19 @@ pub(crate) fn classify(
             nonce,
             format!("unexpected exchange response (HTTP {status})"),
         )),
+    }
+}
+
+/// A failed send: [`ExchangeError::NotSent`] when the connection never opened, otherwise
+/// unconfirmed, since the request may have been written.
+pub(crate) fn send_failure(nonce: u64, error: &reqwest::Error) -> ExchangeError {
+    if error.is_connect() && !error.is_timeout() {
+        ExchangeError::NotSent {
+            nonce,
+            reason: error.to_string(),
+        }
+    } else {
+        unconfirmed(nonce, error.to_string())
     }
 }
 
@@ -328,11 +364,12 @@ impl ExchangeClient {
         let result = match self.http.post(&self.endpoint).json(&request).send() {
             Err(error) => {
                 timed_out = error.is_timeout();
-                Err(unconfirmed(context.nonce, error.to_string()))
+                Err(send_failure(context.nonce, &error))
             }
             Ok(response) => {
                 let status = response.status();
-                match read_capped(response, LIMIT, started + self.timeout) {
+                let expected = response.content_length();
+                match read_capped(response, LIMIT, started + self.timeout, expected) {
                     Ok(bytes) => classify(status, &bytes, context.nonce),
                     Err(BodyFailure::TooLarge) => {
                         Err(unconfirmed(context.nonce, "response exceeds 1 MiB".into()))
@@ -413,6 +450,33 @@ mod tests {
             classify(StatusCode::INTERNAL_SERVER_ERROR, b"", 2),
             Err(ExchangeError::Unconfirmed { nonce: 2, .. })
         ));
+        for body in [
+            &br#"{"status":"ok","response":null}"#[..],
+            br#"{"status":"ok","response":{}}"#,
+            b"{}",
+        ] {
+            assert!(
+                matches!(
+                    classify(StatusCode::OK, body, 5),
+                    Err(ExchangeError::Unconfirmed { nonce: 5, .. })
+                ),
+                "an ok reply without a type is not a success"
+            );
+        }
+        let ok = br#"{"status":"ok","response":{"type":"default"}}"#;
+        for status in [StatusCode::BAD_GATEWAY, StatusCode::TOO_MANY_REQUESTS] {
+            assert!(matches!(
+                classify(status, ok, 6),
+                Err(ExchangeError::Unconfirmed { nonce: 6, .. })
+            ));
+        }
+        let err = br#"{"status":"err","response":"x"}"#;
+        for status in [StatusCode::from_u16(499).unwrap(), StatusCode::FOUND] {
+            assert!(matches!(
+                classify(status, err, 7),
+                Err(ExchangeError::Unconfirmed { nonce: 7, .. })
+            ));
+        }
         let err = br#"{"status":"err","response":"bad"}"#;
         assert!(matches!(
             classify(StatusCode::BAD_REQUEST, err, 3),

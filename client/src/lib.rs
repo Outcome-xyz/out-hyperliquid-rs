@@ -8,7 +8,7 @@ pub mod network;
 mod nonblocking;
 pub mod trading;
 pub use exchange::{
-    DeployAcceptance, ExchangeClient, ExchangeError, SignerError, deploy_acceptance,
+    DeployAcceptance, ExchangeClient, ExchangeError, SignerError, deploy_acceptance, may_send,
 };
 #[cfg(feature = "async")]
 pub use nonblocking::AsyncExchangeClient;
