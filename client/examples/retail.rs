@@ -4,7 +4,7 @@ use k256::ecdsa::SigningKey;
 use outcome_hip4_client::{
     ExchangeClient,
     read::{InfoClient, Side},
-    trading::{Direction, LimitOrder, OrderId, OrderReceipt},
+    trading::{Direction, LimitOrder, OrderId, OrderReceipt, TimeInForce},
 };
 use outcome_hip4_signing::{Chain, Context, Signature};
 use std::{
@@ -35,10 +35,20 @@ fn sign(digest: B256) -> Result<Signature, Error> {
     Ok(serde_json::from_str(&input)?)
 }
 
+fn parse_time_in_force(args: &[String]) -> Result<TimeInForce, Error> {
+    match args {
+        [] => Ok(TimeInForce::default()),
+        [p] if p == "gtc" => Ok(TimeInForce::GoodTilCanceled),
+        [p] if p == "ioc" => Ok(TimeInForce::ImmediateOrCancel),
+        [p] if p == "post-only" => Ok(TimeInForce::PostOnly),
+        _ => Err("expected one optional time in force: gtc, ioc or post-only".into()),
+    }
+}
+
 fn main() -> Result<(), Error> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [cmd, account, cloid, rest @ ..] = args.as_slice() else {
-        return Err("usage: retail status ACCOUNT CLOID | place ACCOUNT CLOID SIGNER OUTCOME first|second buy|sell PRICE SHARES | cancel ACCOUNT CLOID SIGNER OUTCOME first|second".into());
+        return Err("usage: retail status ACCOUNT CLOID | place ACCOUNT CLOID SIGNER OUTCOME first|second buy|sell PRICE SHARES [gtc|ioc|post-only] | cancel ACCOUNT CLOID SIGNER OUTCOME first|second".into());
     };
     let account: Address = account.parse()?;
     let cloid: B128 = cloid.parse()?;
@@ -76,7 +86,7 @@ fn main() -> Result<(), Error> {
         .try_into()?;
     let ctx = Context::new(nonce);
     match (cmd.as_str(), terms) {
-        ("place", [direction, price, shares]) => {
+        ("place", [direction, price, shares, policy @ ..]) => {
             if existing.is_some() {
                 return Err("client order ID already exists on this account".into());
             }
@@ -85,7 +95,8 @@ fn main() -> Result<(), Error> {
                 "sell" => Direction::Sell,
                 _ => return Err("invalid direction".into()),
             };
-            let order = LimitOrder::new(id, direction, price, shares.parse()?)?;
+            let order = LimitOrder::new(id, direction, price, shares.parse()?)?
+                .with_time_in_force(parse_time_in_force(policy)?);
             let path = format!("testnet-{account:#x}-{cloid:#x}.order");
             let mut receipt = OpenOptions::new()
                 .write(true)

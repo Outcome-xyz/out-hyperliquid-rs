@@ -1,9 +1,9 @@
-//! Single good-until-canceled outcome limit orders and cancellation by client ID.
+//! Single outcome limit orders and cancellation by client ID.
 use std::num::NonZeroU64;
 
 use alloy_primitives::{Address, B128, B256};
 use outcome_hip4_signing::{Context, Signature};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{ExchangeClient, ExchangeError, read::Side};
@@ -39,12 +39,28 @@ impl OrderId {
     }
 }
 
+/// How the exchange handles the unexecuted quantity of a limit order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub enum TimeInForce {
+    /// Execute at the limit or better and leave any remaining shares on the book.
+    #[default]
+    #[serde(rename = "Gtc")]
+    GoodTilCanceled,
+    /// Execute immediately at the limit or better and cancel any remainder.
+    #[serde(rename = "Ioc")]
+    ImmediateOrCancel,
+    /// Rest on the book. Reject the order if it would immediately take liquidity.
+    #[serde(rename = "Alo")]
+    PostOnly,
+}
+
 /// A whole-share limit order with a fixed maximum buy or minimum sell price.
 pub struct LimitOrder {
     id: OrderId,
     direction: Direction,
     price: String,
     shares: NonZeroU64,
+    time_in_force: TimeInForce,
 }
 
 impl LimitOrder {
@@ -71,7 +87,15 @@ impl LimitOrder {
             direction,
             price: format!("0.{fraction}"),
             shares,
+            time_in_force: TimeInForce::default(),
         })
+    }
+
+    /// Set the time in force. New orders default to good-til-canceled.
+    #[must_use]
+    pub const fn with_time_in_force(mut self, time_in_force: TimeInForce) -> Self {
+        self.time_in_force = time_in_force;
+        self
     }
 }
 
@@ -157,7 +181,7 @@ fn status(reply: &Value, kind: &str, nonce: u64) -> Result<Value, ExchangeError>
 }
 
 impl ExchangeClient {
-    /// Sign and place one GTC order. Reconcile unconfirmed writes using the original ID.
+    /// Sign and place one limit order. Reconcile unconfirmed writes using the original ID.
     /// # Errors
     /// Returns signature, rejection and unconfirmed submission errors.
     pub fn place_limit(
@@ -168,7 +192,7 @@ impl ExchangeClient {
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<OrderReceipt, ExchangeError> {
         // Field order is part of the MessagePack signing preimage.
-        let action = json!({"type":"order","orders":[{"a":order.id.asset,"b":matches!(order.direction, Direction::Buy),"p":order.price,"s":order.shares.to_string(),"r":false,"t":{"limit":{"tif":"Gtc"}},"c":format!("{:#x}",order.id.cloid)}],"grouping":"na"});
+        let action = json!({"type":"order","orders":[{"a":order.id.asset,"b":matches!(order.direction, Direction::Buy),"p":order.price,"s":order.shares.to_string(),"r":false,"t":{"limit":{"tif":order.time_in_force}},"c":format!("{:#x}",order.id.cloid)}],"grouping":"na"});
         let reply = self.send(&action, context, signer, sign)?;
         let unknown = |reason| ExchangeError::Unconfirmed {
             nonce: context.nonce,

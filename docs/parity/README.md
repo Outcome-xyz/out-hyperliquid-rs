@@ -6,7 +6,7 @@ Baseline: [TypeScript 1.4.0 at 2b08a86](https://github.com/Outcome-xyz/hip4/tree
 
 | Surface | Rust implementation and limits | Verification |
 | --- | --- | --- |
-| Single limit orders | Whole shares, GTC, client order ID, place, status and cancel by client ID. The TS adapter also offers market, IOC, post-only, configurable notional checks and builder fees. Its high-level order omits the client ID. | GTC placement, open status, partial fill, cancellation, fees and balances verified on testnet. Partial fill and uncertain writes replayed offline. |
+| Single limit orders | Whole shares, GTC (default), IOC, post-only, client order ID, place, status and cancel by client ID. The TS adapter also offers market orders, configurable notional checks and builder fees. Its high-level order omits the client ID. | GTC placement, open status, partial fill, cancellation, fees and balances verified on testnet. GTC partial fill, uncertain writes, IOC partial fill and post-only acceptance/rejection replayed offline. IOC and post-only await live verification. |
 | Batch and order management | Batch placement, ID-based batch cancellation, modification, and scheduled cancellation missing. | Pending |
 | Outcome share conversions | Split, merge, merge question, and negate missing. | Pending |
 | Discovery and market data | Metadata, templates, settlement, books and trades in InfoClient. MarketStream reconnects and restores book/trade subscriptions. Category/search APIs, candle histories, midprice and context subscriptions missing. | Read and stream fixtures; read-only testnet discovery |
