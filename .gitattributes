@@ -6,3 +6,4 @@ trading/tests/parity/hip4/vectors/*.json linguist-generated=true
 bindings/swift/Sources/OutcomeHip4/OutcomeHip4.swift linguist-generated=true
 bindings/android/src/main/kotlin/**/*.kt linguist-generated=true
 bindings/swift/Headers/OutcomeHip4FFI.h linguist-generated=true
+bindings/swift/Headers/module.modulemap linguist-generated=true
