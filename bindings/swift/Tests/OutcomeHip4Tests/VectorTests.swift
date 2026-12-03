@@ -1,0 +1,305 @@
+// The generated Swift API, run against both reference vector sets (the Hyperliquid Python
+// SDK's and `@outcome.xyz/hip4` 1.4.0's), on the Mac and on an iOS simulator.
+//
+// The vector files are copied into `Vectors/` by scripts/build-ios.sh; nothing here is a
+// hand-copied expected value. The agent key is the throwaway test key the vector files
+// name. Never fund it.
+
+import Foundation
+import OutcomeHip4
+import XCTest
+
+final class VectorTests: XCTestCase {
+    // MARK: Loading
+
+    private func vectorFile(_ name: String) throws -> [String: Any] {
+        let directory = try XCTUnwrap(
+            Bundle.module.url(forResource: "Vectors", withExtension: nil),
+            "Vectors/ is missing: run scripts/build-ios.sh"
+        )
+        let data = try Data(contentsOf: directory.appendingPathComponent(name))
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    private func array(_ file: [String: Any], _ key: String) throws -> [[String: Any]] {
+        try XCTUnwrap(file[key] as? [[String: Any]], "\(key) is an array of objects")
+    }
+
+    /// The agent key a vector file names, as fresh bytes. The caller wipes it.
+    private func agentKey(_ file: [String: Any]) throws -> Data {
+        let keys = try XCTUnwrap(file["keys"] as? [String: Any])
+        let text = try XCTUnwrap(keys["agentPrivateKey"] as? String)
+        return try hexBytes(text)
+    }
+
+    private func hexBytes(_ text: String) throws -> Data {
+        let digits = Array(text.hasPrefix("0x") ? text.dropFirst(2) : Substring(text))
+        XCTAssertEqual(digits.count % 2, 0)
+        var bytes = Data(capacity: digits.count / 2)
+        var index = 0
+        while index < digits.count {
+            let byte = try XCTUnwrap(UInt8(String(digits[index ... index + 1]), radix: 16))
+            bytes.append(byte)
+            index += 2
+        }
+        return bytes
+    }
+
+    // MARK: Field readers
+
+    private func string(_ object: [String: Any], _ key: String) throws -> String {
+        try XCTUnwrap(object[key] as? String, "\(key) is a string")
+    }
+
+    private func uint64(_ object: [String: Any], _ key: String) throws -> UInt64 {
+        try XCTUnwrap((object[key] as? NSNumber)?.uint64Value, "\(key) is an integer")
+    }
+
+    private func uint32(_ object: [String: Any], _ key: String) throws -> UInt32 {
+        try XCTUnwrap(UInt32(exactly: uint64(object, key)))
+    }
+
+    private func bool(_ object: [String: Any], _ key: String) throws -> Bool {
+        try XCTUnwrap(object[key] as? Bool, "\(key) is a bool")
+    }
+
+    private func object(_ object: [String: Any], _ key: String) throws -> [String: Any] {
+        try XCTUnwrap(object[key] as? [String: Any], "\(key) is an object")
+    }
+
+    private func network(_ vector: [String: Any]) throws -> Network {
+        try bool(vector, "isMainnet") ? .mainnet : .testnet
+    }
+
+    private func timeInForce(_ text: String) throws -> TimeInForce {
+        switch text {
+        case "Gtc": return .gtc
+        case "Alo": return .alo
+        case "Ioc": return .ioc
+        case "FrontendMarket": return .frontendMarket
+        default:
+            XCTFail("unknown tif \(text)")
+            throw CoreError.InvalidInput(reason: "unknown tif")
+        }
+    }
+
+    /// Parses JSON text into Foundation objects, for a comparison that ignores key order.
+    private func jsonValue(_ text: String) throws -> NSObject {
+        try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])
+                as? NSObject
+        )
+    }
+
+    private func jsonValue(of value: Any) throws -> NSObject {
+        let data = try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed])
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? NSObject)
+    }
+
+    // MARK: Inputs
+
+    /// One order of a `coreInput`, its price formatted first as the app does.
+    private func orderInput(_ order: [String: Any]) throws -> OrderInput {
+        OrderInput(
+            asset: try uint64(order, "asset"),
+            isBuy: try bool(order, "isBuy"),
+            price: try formatOutcomePrice(price: string(order, "price")),
+            size: try string(order, "size"),
+            reduceOnly: try bool(order, "reduceOnly"),
+            tif: try timeInForce(string(order, "tif")),
+            cloid: order["cloid"] as? String
+        )
+    }
+
+    private func builderInput(_ builder: [String: Any]) throws -> BuilderInput {
+        let subs = try XCTUnwrap(builder["subBuilders"] as? [[String: Any]])
+        return BuilderInput(
+            address: try string(builder, "address"),
+            fee: try uint32(builder, "fee"),
+            subBuilders: try subs.map {
+                SubBuilderInput(address: try string($0, "address"), share: try uint32($0, "share"))
+            }
+        )
+    }
+
+    /// The action JSON the binding builds from a vector's `coreInput`.
+    private func build(_ core: [String: Any]) throws -> String {
+        switch try string(core, "kind") {
+        case "order":
+            let orders = try XCTUnwrap(core["orders"] as? [[String: Any]]).map(orderInput)
+            let builder = try (core["builder"] as? [String: Any]).map(builderInput)
+            return try buildOrderAction(orders: orders, builder: builder)
+        case "cancel":
+            let cancels = try XCTUnwrap(core["cancels"] as? [[String: Any]]).map {
+                CancelInput(asset: try uint64($0, "asset"), oid: try uint64($0, "oid"))
+            }
+            return try buildCancelAction(cancels: cancels)
+        case "modify":
+            return try buildModifyAction(
+                oid: uint64(core, "oid"), order: orderInput(object(core, "order")))
+        case "setReferrer":
+            return try buildSetReferrer(code: string(core, "code"))
+        case "agentSetAbstraction":
+            let abstraction: AccountAbstraction
+            switch try string(core, "abstraction") {
+            case "i": abstraction = .disabled
+            case "u": abstraction = .unifiedAccount
+            case "p": abstraction = .portfolioMargin
+            case let other:
+                XCTFail("unknown abstraction \(other)")
+                throw CoreError.InvalidInput(reason: "unknown abstraction")
+            }
+            return try buildAgentSetAbstraction(abstraction: abstraction)
+        case let other:
+            XCTFail("unknown kind \(other)")
+            throw CoreError.InvalidInput(reason: "unknown kind")
+        }
+    }
+
+    // MARK: Checks
+
+    /// One agent-signed vector: build the action, compare it with the reference, sign the
+    /// built text, compare hash and signature.
+    private func checkL1(_ vector: [String: Any], key: Data) throws {
+        let name = try string(vector, "name")
+        let built = try build(object(vector, "coreInput"))
+        XCTAssertEqual(
+            try jsonValue(built), try jsonValue(of: object(vector, "action")), "\(name): action")
+
+        let signed = try signAgentAction(
+            actionJson: built, nonce: uint64(vector, "nonce"), network: network(vector), key: key)
+        XCTAssertEqual(signed.actionHash, try string(vector, "actionHash"), "\(name): hash")
+        let signature = try object(vector, "signature")
+        XCTAssertEqual(signed.signature.r, try string(signature, "r"), "\(name): r")
+        XCTAssertEqual(signed.signature.s, try string(signature, "s"), "\(name): s")
+        XCTAssertEqual(UInt64(signed.signature.v), try uint64(signature, "v"), "\(name): v")
+    }
+
+    /// One wallet-signed approval: the action JSON and the digest.
+    private func checkUserSigned(_ vector: [String: Any]) throws {
+        let name = try string(vector, "name")
+        let core = try object(vector, "coreInput")
+        let built: UserSignedAction
+        switch try string(core, "kind") {
+        case "approveAgent":
+            built = try approveAgentTypedData(
+                agentAddress: string(core, "agentAddress"),
+                agentName: string(core, "agentName"),
+                nonce: uint64(core, "nonce"),
+                network: network(vector))
+        case "approveBuilderFee":
+            built = try approveBuilderFeeTypedData(
+                builderAddress: string(core, "builderAddress"),
+                maxFeeRate: string(core, "maxFeeRate"),
+                nonce: uint64(core, "nonce"),
+                network: network(vector))
+        case let other:
+            XCTFail("\(name): unknown kind \(other)")
+            return
+        }
+        XCTAssertEqual(
+            try jsonValue(built.actionJson), try jsonValue(of: object(vector, "action")),
+            "\(name): action")
+        XCTAssertEqual(built.digest, try string(vector, "digest"), "\(name): digest")
+    }
+
+    // MARK: Vector sets
+
+    func testPythonVectors() throws {
+        let file = try vectorFile("trading-vectors.json")
+        var key = try agentKey(file)
+        defer { key.resetBytes(in: 0 ..< key.count) }
+        let l1 = try array(file, "l1")
+        let userSigned = try array(file, "userSigned")
+        for vector in l1 { try checkL1(vector, key: key) }
+        for vector in userSigned { try checkUserSigned(vector) }
+        // The generator's counts: a file that lost vectors fails.
+        XCTAssertEqual(l1.count, 36)
+        XCTAssertEqual(userSigned.count, 12)
+    }
+
+    func testHip4L1Vectors() throws {
+        let file = try vectorFile("l1-actions.json")
+        var key = try agentKey(file)
+        defer { key.resetBytes(in: 0 ..< key.count) }
+        let vectors = try array(file, "vectors")
+        for vector in vectors { try checkL1(vector, key: key) }
+        XCTAssertEqual(vectors.count, 42)
+    }
+
+    func testHip4UserSignedVectors() throws {
+        let vectors = try array(vectorFile("user-signed.json"), "vectors")
+        for vector in vectors { try checkUserSigned(vector) }
+        XCTAssertEqual(vectors.count, 12)
+    }
+
+    func testHip4PriceFormat() throws {
+        // `stripZeros` in the same file is not part of the binding API.
+        let vectors = try array(vectorFile("price-format.json"), "vectors")
+        for vector in vectors {
+            let price = try string(vector, "price")
+            XCTAssertEqual(
+                try formatOutcomePrice(price: price), try string(vector, "formatted"),
+                "formatOutcomePrice(\(price))")
+        }
+        XCTAssertEqual(vectors.count, 53)
+    }
+
+    // MARK: Keys
+
+    func testBadKeyLengthsThrow() throws {
+        let action = try buildSetReferrer(code: "OUTCOME")
+        for length in [0, 31, 33, 64] {
+            var key = Data(count: length)
+            defer { key.resetBytes(in: 0 ..< key.count) }
+            for call in ["agentAddress", "signAgentAction"] {
+                do {
+                    if call == "agentAddress" {
+                        _ = try agentAddress(key: key)
+                    } else {
+                        _ = try signAgentAction(
+                            actionJson: action, nonce: 1, network: .mainnet, key: key)
+                    }
+                    XCTFail("\(call) accepted a \(length)-byte key")
+                } catch CoreError.InvalidKey {
+                    // Expected.
+                } catch {
+                    // A CoreError of another kind, or UniFFI's internal error for a panic.
+                    XCTFail("\(call), \(length) bytes: \(error)")
+                }
+            }
+        }
+    }
+
+    func testKeyDataSliceSignsLikeFreshData() throws {
+        let file = try vectorFile("l1-actions.json")
+        var fresh = try agentKey(file)
+        defer { fresh.resetBytes(in: 0 ..< fresh.count) }
+        XCTAssertEqual(fresh.count, 32)
+
+        // The key at bytes 16..<48 of a 64-byte buffer, handed over as a slice of it.
+        var buffer = Data(repeating: 0xEE, count: 64)
+        defer { buffer.resetBytes(in: 0 ..< buffer.count) }
+        buffer.replaceSubrange(16 ..< 48, with: fresh)
+
+        let action = try buildSetReferrer(code: "OUTCOME")
+        let expected = try signAgentAction(actionJson: action, nonce: 7, network: .testnet, key: fresh)
+        let sliced = try signAgentAction(
+            actionJson: action, nonce: 7, network: .testnet, key: buffer[16 ..< 48])
+        XCTAssertEqual(sliced, expected)
+
+        let keys = try object(file, "keys")
+        XCTAssertEqual(
+            try agentAddress(key: buffer[16 ..< 48]),
+            try string(keys, "agentAddress").lowercased())
+
+        // The whole buffer is not a key.
+        XCTAssertThrowsError(
+            try signAgentAction(actionJson: action, nonce: 7, network: .testnet, key: buffer)
+        ) { error in
+            guard case CoreError.InvalidKey = error else {
+                return XCTFail("\(error)")
+            }
+        }
+    }
+}

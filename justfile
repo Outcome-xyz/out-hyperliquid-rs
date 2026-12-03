@@ -118,6 +118,15 @@ bindings:
 bindings-check:
     scripts/check-bindings.sh
 
+# Build bindings/swift/OutcomeHip4FFI.xcframework (iOS device, iOS simulator, macOS). macOS only.
+ios *args:
+    scripts/build-ios.sh {{args}}
+
+# Build the XCFramework, then run the Swift package's tests on the Mac and on an iOS simulator.
+ios-test: ios
+    cd bindings/swift && swift test
+    scripts/test-ios-sim.sh
+
 # Format the workspace in place.
 fmt:
     cargo fmt --all
