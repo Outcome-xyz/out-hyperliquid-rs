@@ -109,10 +109,44 @@ at the bound or better, and unfilled shares expire. If the exchange rejects an
 unmatched order, the client returns that rejection. After an uncertain response,
 use the original client ID to check status before taking further action.
 
+For a native market order, call `client.place_market(id, direction, shares, context, signer, sign)`.
+This uses `FrontendMarket` with a wire price of 0.99999 for buys or 0.00001 for sells.
+Use `place_market_decimal` for a decimal share amount. Use the protected helpers when you need a tighter price bound.
+
+For decimal limit sizes and a local minimum-notional check, use
+`OrderSizing::default().limit(id, direction, price, shares, NotionalCheck::LimitPrice)`.
+Pass price and shares as decimal strings. The builder rounds the price half-up to
+five places and defaults to a $1 minimum. Use `OrderSizing::new("2.50")` for a
+higher floor, `MarkPrice(mark)` to check against an outcome mark, or `Skip` to
+bypass the local notional check. The exchange determines allowed size precision.
+Pass the builder results to `place_checked_limits` to submit valid entries and
+receive each local error or exchange receipt in input order.
+
+Builder fees are opt-in. The account owner's master wallet signs
+`approve_builder_fee(builder, max_fee, nonce, owner, sign)`; a zero ceiling revokes
+approval. Read the ceiling with `InfoClient::max_builder_fee(owner, builder)`.
+Both the ceiling and the order fee use tenths of a basis point (25 = 0.025%).
+
+```rust
+let fee = BuilderFee::new(builder, 25).with_splits(&[(partner, 50_000)])?;
+let trading = client.clone().with_builder_fee(Some(fee));
+```
+
+This directs half the builder fee to the partner. Each limit order can override
+the client default with `LimitOrder::with_builder_fee`. Market orders use the
+selected client's default. All submitted orders in a batch must resolve to the
+same builder, rate, and splits. [Hyperliquid builder codes](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/builder-codes)
+
 For batches, use `ExchangeClient::place_limits` with distinct client IDs or
 `cancel_orders` with exchange order IDs and their outcome sides. Each call signs
 one request. Inspect every result in input order: some entries can succeed while
 others are rejected. Reconcile uncertain entries before retrying.
+
+To amend several resting orders in one request, pass `modify_orders` a slice of
+`(original_exchange_order_id, replacement_limit_order)` pairs. Save a fresh client ID
+for each replacement before signing. Inspect each returned result in input order.
+If the exchange only acknowledges the batch (`Ok(None)`) or the submission is
+unconfirmed, check the original orders and replacement client IDs before retrying.
 
 Use `ExchangeClient::schedule_cancel(Some(deadline_ms), context, signer, sign)` to
 cancel all open orders on the trading account at a Unix timestamp in milliseconds.

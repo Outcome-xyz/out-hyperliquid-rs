@@ -56,7 +56,7 @@
 mod recover;
 
 use alloy_primitives::{Address, B256, U256, keccak256};
-use alloy_sol_types::{Eip712Domain, SolStruct, eip712_domain, sol};
+use alloy_sol_types::{Eip712Domain, SolStruct, SolValue, eip712_domain, sol};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Failures encoding an action or reading a signature.
@@ -578,27 +578,50 @@ pub fn user_signed_digest(
         return Err(Error::SignatureChainId);
     }
     let chain_id = U256::from_str_radix(hex, 16).map_err(|_| Error::SignatureChainId)?;
-    let mut domain = eip712_domain! {
-        name: "HyperliquidSignTransaction",
-        version: "1",
-        verifying_contract: Address::ZERO,
-    };
-    domain.chain_id = Some(chain_id);
-
     let mut encoded = Vec::with_capacity(32 * (fields.len() + 1));
     encoded.extend_from_slice(keccak256(user_signed_type(primary_type, fields)).as_slice());
     for field in fields {
         encoded.extend_from_slice(field.value.encode().as_slice());
     }
     let struct_hash = keccak256(&encoded);
-    Ok(keccak256(
+    Ok(user_digest(chain_id, struct_hash))
+}
+
+/// Wraps a struct hash in the `HyperliquidSignTransaction` domain for `chain_id`.
+fn user_digest(chain_id: U256, struct_hash: B256) -> B256 {
+    let mut domain = eip712_domain! {
+        name: "HyperliquidSignTransaction",
+        version: "1",
+        verifying_contract: Address::ZERO,
+    };
+    domain.chain_id = Some(chain_id);
+    keccak256(
         [
             b"\x19\x01".as_slice(),
             domain.separator().as_slice(),
             struct_hash.as_slice(),
         ]
         .concat(),
-    ))
+    )
+}
+
+/// Master-wallet EIP-712 digest for a builder-fee approval. The percentage string
+/// must match the submitted action exactly, including its percent sign.
+#[must_use]
+pub fn builder_fee_digest(chain: Chain, builder: Address, max_fee_rate: &str, nonce: u64) -> B256 {
+    let type_hash = keccak256(b"HyperliquidTransaction:ApproveBuilderFee(string hyperliquidChain,string maxFeeRate,address builder,uint64 nonce)");
+    let message = (
+        type_hash,
+        keccak256(chain.name()),
+        keccak256(max_fee_rate),
+        builder,
+        nonce,
+    );
+    let chain_id: u64 = match chain {
+        Chain::Mainnet => 42_161,
+        Chain::Testnet => 421_614,
+    };
+    user_digest(U256::from(chain_id), keccak256(message.abi_encode()))
 }
 
 #[cfg(test)]

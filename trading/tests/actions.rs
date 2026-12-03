@@ -1022,6 +1022,24 @@ fn approve_builder_fee_rate_rules() {
     }
 }
 
+/// The signing crate has a second, fixed-shape builder fee digest (the HTTP client uses it).
+/// Both must hash the same message for the same input, on both networks.
+#[test]
+fn approve_builder_fee_digest_matches_signing_builder_fee_digest() {
+    for chain in [Chain::Mainnet, Chain::Testnet] {
+        for rate in ["0%", "0.001%", "0.05%", "0.1%", "1%", "1.5%", "100%"] {
+            for nonce in [0, 1, 1_767_225_600_000, u64::MAX] {
+                let fee = ApproveBuilderFee::new(chain, BUILDER, rate, nonce).unwrap();
+                assert_eq!(
+                    fee.digest().unwrap(),
+                    outcome_hip4_signing::builder_fee_digest(chain, BUILDER, rate, nonce),
+                    "{chain:?} {rate} {nonce}"
+                );
+            }
+        }
+    }
+}
+
 /// Digests computed by hip4 `1.4.0`'s `getAgentApprovalTypedData` and
 /// `getBuilderFeeApprovalTypedData`, hashed with viem `2.48.1`'s `hashTypedData`.
 #[test]

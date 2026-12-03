@@ -179,6 +179,245 @@
       }
     }
   ],
+  "market": [
+    {
+      "name": "buyFull",
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100275900,
+            "b": true,
+            "p": "0.99999",
+            "s": "20",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "FrontendMarket"
+              }
+            },
+            "c": "0x03030303030303030303030303030303"
+          }
+        ],
+        "grouping": "na"
+      },
+      "connectionId": "0xaa78fa8fedc1a7f0937dbc78523ef8fcaf9cb14dd3588440c28a695631b58afb",
+      "response": {
+        "status": "ok",
+        "response": {
+          "type": "order",
+          "data": {
+            "statuses": [
+              {
+                "filled": {
+                  "oid": 66405125062,
+                  "totalSz": "20",
+                  "avgPx": "0.50"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "typescriptResult": {
+        "success": true,
+        "orderId": "66405125062",
+        "status": "filled",
+        "shares": "20"
+      }
+    },
+    {
+      "name": "sellPartial",
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100275900,
+            "b": false,
+            "p": "0.00001",
+            "s": "20",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "FrontendMarket"
+              }
+            },
+            "c": "0x03030303030303030303030303030303"
+          }
+        ],
+        "grouping": "na"
+      },
+      "connectionId": "0xabe9ee18fddc723afe37aa8f8009097dd1eccfa611e7eaf8690a002087c954b4",
+      "response": {
+        "status": "ok",
+        "response": {
+          "type": "order",
+          "data": {
+            "statuses": [
+              {
+                "filled": {
+                  "oid": 66405125062,
+                  "totalSz": "7",
+                  "avgPx": "0.48"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "typescriptResult": {
+        "success": true,
+        "orderId": "66405125062",
+        "status": "filled",
+        "shares": "7"
+      }
+    },
+    {
+      "name": "unmatched",
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100275900,
+            "b": true,
+            "p": "0.99999",
+            "s": "20",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "FrontendMarket"
+              }
+            },
+            "c": "0x03030303030303030303030303030303"
+          }
+        ],
+        "grouping": "na"
+      },
+      "connectionId": "0xaa78fa8fedc1a7f0937dbc78523ef8fcaf9cb14dd3588440c28a695631b58afb",
+      "response": {
+        "status": "ok",
+        "response": {
+          "type": "order",
+          "data": {
+            "statuses": [
+              {
+                "error": "Market order could not immediately match"
+              }
+            ]
+          }
+        }
+      },
+      "typescriptResult": {
+        "success": false,
+        "error": "Market order could not immediately match",
+        "status": "error"
+      }
+    }
+  ],
+  "sizing": {
+    "action": {
+      "type": "order",
+      "orders": [
+        {
+          "a": 100275900,
+          "b": true,
+          "p": "0.5",
+          "s": "2.5",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Gtc"
+            }
+          },
+          "c": "0x02020202020202020202020202020202"
+        },
+        {
+          "a": 100275900,
+          "b": true,
+          "p": "0.12346",
+          "s": "0.01",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Gtc"
+            }
+          },
+          "c": "0x04040404040404040404040404040404"
+        }
+      ],
+      "grouping": "na"
+    },
+    "connectionId": "0x4cec243de51ac1551a9031fa914dff45554c487f91c58051ee37493882e824e0",
+    "statuses": [
+      {
+        "filled": {
+          "oid": 66405125062,
+          "totalSz": "2.5",
+          "avgPx": "0.5"
+        }
+      },
+      {
+        "resting": {
+          "oid": 66405125063
+        }
+      }
+    ],
+    "accepted": [
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "builder": {
+    "action": {
+      "type": "order",
+      "orders": [
+        {
+          "a": 100275900,
+          "b": true,
+          "p": "0.51",
+          "s": "20",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Gtc"
+            }
+          },
+          "c": "0x01010101010101010101010101010101"
+        },
+        {
+          "a": 100275900,
+          "b": true,
+          "p": "0.51",
+          "s": "20",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Gtc"
+            }
+          },
+          "c": "0x02020202020202020202020202020202"
+        }
+      ],
+      "grouping": "na",
+      "builder": {
+        "b": "0xabababababababababababababababababababab",
+        "f": 25,
+        "s": [
+          {
+            "b": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+            "s": 50000
+          }
+        ]
+      }
+    },
+    "connectionId": "0xeb3cc7d1349b61a17dd726731c9d2a8afd8a29270d7c8b52a707558fb967a4b5"
+  },
+  "approvals": {
+    "mainnet": "0x6a4c3447bf58fa089581f01491c28ab8b91fbabe0f57b5062ca1ea4ce2b9c4c1",
+    "testnet": "0x6275e96aaa7ee60d151265640271cd4751c595c1d262c91e986713f70062709f"
+  },
   "modify": {
     "action": {
       "type": "modify",
@@ -218,6 +457,46 @@
       "orderId": "66405125063",
       "status": "resting"
     }
+  },
+  "batchModify": {
+    "action": {
+      "type": "batchModify",
+      "modifies": [
+        {
+          "oid": 66405125062,
+          "order": {
+            "a": 100275900,
+            "b": true,
+            "p": "0.49",
+            "s": "21",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Alo"
+              }
+            },
+            "c": "0x04040404040404040404040404040404"
+          }
+        },
+        {
+          "oid": 66405125063,
+          "order": {
+            "a": 100275900,
+            "b": true,
+            "p": "0.47",
+            "s": "22",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Alo"
+              }
+            },
+            "c": "0x05050505050505050505050505050505"
+          }
+        }
+      ]
+    },
+    "connectionId": "0x65b7a956cf81b3151d7556b56f578ea389ee05accb79db742af14e12f61e29b8"
   },
   "schedules": [
     {

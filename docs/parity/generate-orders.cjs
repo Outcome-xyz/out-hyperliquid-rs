@@ -11,7 +11,7 @@ const cases = [
   ["postOnlyRest", "ALO", { resting: { oid } }],
 ];
 
-async function vector([name, timeInForce, status]) {
+async function vector([name, timeInForce, status, params = {}]) {
   const response = { status: "ok", response: { type: "order", data: { statuses: [status] } } };
   let action;
   const client = {
@@ -21,7 +21,7 @@ async function vector([name, timeInForce, status]) {
   // No network or private key. The adapter only requires a structurally valid signature.
   const signer = { signTypedData: async () => ({ r: "0x1", s: "0x1", v: 27 }) };
   const trading = new HIP4TradingAdapter(client, { getSigner: () => signer });
-  const result = await trading.placeOrder({ ...source, timeInForce });
+  const result = await trading.placeOrder({ ...source, timeInForce, ...params });
   if (!action) throw Error(JSON.stringify(result));
   // The TS high-level builder omits c; Rust requires a client ID for reconciliation.
   action.orders[0].c = clientId;
@@ -43,6 +43,18 @@ async function modifyVector() {
   return { action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })), response, typescriptResult: result };
 }
 
+function batchModifyVector() {
+  const { sortBatchModifyAction } = require(require("node:path").join(
+    require("node:path").dirname(require.resolve(process.argv[2])), "adapter/hyperliquid/signing.js"));
+  const modifies = [0, 1].map(i => ({
+    oid: oid + i,
+    order: { c: "0x" + (i ? "05" : "04").repeat(16), t: { limit: { tif: "Alo" } },
+      r: false, s: i ? "22" : "21", p: i ? "0.47" : "0.49", b: true, a: 100275900 },
+  }));
+  const action = sortBatchModifyAction({ type: "batchModify", modifies });
+  return { action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })) };
+}
+
 async function scheduleVector(time, nonce) {
   let tsAction;
   const client = {
@@ -57,9 +69,76 @@ async function scheduleVector(time, nonce) {
   return { nonce, deadline: time, action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })) };
 }
 
+async function sizingVector() {
+  let action;
+  const statuses = [{ filled: { oid, totalSz: "2.5", avgPx: "0.5" } }, { resting: { oid: oid+1 } }];
+  const client = { testnet: true, log() {}, placeOrder(request) {
+    action = request;
+    return { status: "ok", response: { type: "order", data: { statuses } } };
+  }};
+  const signer = { signTypedData: async () => ({ r: "0x1", s: "0x1", v: 27 }) };
+  const trading = new HIP4TradingAdapter(client, { getSigner: () => signer }, { minOrderNotional: 1.25 });
+  const params = [
+    { price: "0.499994", amount: "2.5" },
+    { price: "0.499995", amount: "2.5000" },
+    { price: "0.75", markPx: 0.75, amount: "4.999" },
+    { price: "0.123456", amount: "0.010", skipMinNotionalCheck: true },
+  ];
+  const result = await trading.placeOrders(params.map(p => ({ ...source, ...p })));
+  if (!action || !result.results) throw Error(JSON.stringify(result));
+  action.orders.forEach((order, i) => { order.c = "0x" + ["02", "04"][i].repeat(16); });
+  return { action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })), statuses,
+    accepted: result.results.map(r => r.success) };
+}
+
+async function builderVector() {
+  const builder = "0x" + "AB".repeat(20);
+  let action;
+  const client = { testnet: true, log() {}, placeOrder(request) {
+    action = request;
+    return { status: "ok", response: { type: "order", data: { statuses: [{ resting: { oid } }, { resting: { oid: oid+1 } }] } } };
+  }};
+  const signer = { signTypedData: async () => ({ r: "0x1", s: "0x1", v: 27 }) };
+  const trading = new HIP4TradingAdapter(client, { getSigner: () => signer }, {
+    builderAddress: builder, builderFee: 25, subBuilders: [{ address: "0x" + "CD".repeat(20), share: 50000 }],
+  });
+  const result = await trading.placeOrders([source, { ...source, builderAddress: builder.toLowerCase(), builderFee: 25 }]);
+  if (!result.success) throw Error(JSON.stringify(result));
+  action.orders.forEach((order, i) => { order.c = "0x" + ["01", "02"][i].repeat(16); });
+  return { action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })) };
+}
+
+// Encode the fixed-width EIP-712 fields in the typed data supplied by the TS SDK.
+function approvalVector(isMainnet) {
+  const sdk = require(process.argv[2]);
+  const { keccak256 } = require(require("node:path").join(require("node:path").dirname(require.resolve(process.argv[2])), "adapter/hyperliquid/signing.js"));
+  const hash = data => Buffer.from(keccak256(Buffer.from(data)));
+  const struct = (type, fields, values) => hash(Buffer.concat([
+    hash(type + "(" + fields.map(f => f.type + " " + f.name).join(",") + ")"),
+    ...fields.map(({ name, type }) => {
+      const v = values[name];
+      if (type === "string") return hash(v);
+      const hex = BigInt(v).toString(16);
+      return Buffer.from(hex.padStart(64, "0"), "hex");
+    }),
+  ]));
+  const typed = sdk.getBuilderFeeApprovalTypedData("0x" + "ab".repeat(20), "0.025%", nonce, isMainnet);
+  const domain = struct("EIP712Domain", [
+    { type: "string", name: "name" }, { type: "string", name: "version" },
+    { type: "uint256", name: "chainId" }, { type: "address", name: "verifyingContract" },
+  ], typed.domain);
+  const message = struct(typed.primaryType, typed.types[typed.primaryType], typed.message);
+  return sdk.bytesToHex(hash(Buffer.concat([Buffer.from([25, 1]), domain, message])));
+}
+
 async function main() {
   const vectors = await Promise.all(cases.map(vector));
+  const market = await Promise.all([
+    ["buyFull", undefined, { filled: { oid, totalSz: "20", avgPx: "0.50" } }, { type: "market", side: "buy", price: undefined }],
+    ["sellPartial", undefined, { filled: { oid, totalSz: "7", avgPx: "0.48" } }, { type: "market", side: "sell", price: undefined }],
+    ["unmatched", undefined, { error: "Market order could not immediately match" }, { type: "market", side: "buy", price: undefined }],
+  ].map(vector));
   const schedules = await Promise.all([1800000060000, 1800000120000, null].map((time, i) => scheduleVector(time, 1800000000000 + i)));
-  console.log(JSON.stringify({ nonce, clientId, vectors, modify: await modifyVector(), schedules }, null, 2));
+  console.log(JSON.stringify({ nonce, clientId, vectors, market, sizing: await sizingVector(), builder: await builderVector(), approvals: { mainnet: approvalVector(true), testnet: approvalVector(false) }, modify: await modifyVector(), batchModify: batchModifyVector(), schedules }, null, 2));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -7,7 +7,9 @@ Implemented means the corresponding operation exists. Partial means the Rust API
 | TS defining module | Status | Public names | Rust surface |
 | --- | --- | --- | --- |
 | `adapter/factory.ts` | Partial | `CreateHIP4AdapterConfig`, `createHIP4Adapter` | client/src, core/src/read |
-| `adapter/hyperliquid/agent-wallet.ts` | Missing | `getAgentApprovalTypedData`, `getBuilderFeeApprovalTypedData`, `submitAgentApproval`, `submitBuilderFeeApproval` | — |
+| `adapter/hyperliquid/agent-wallet.ts` | Partial | `getBuilderFeeApprovalTypedData` | Wallet signing digest |
+| `adapter/hyperliquid/agent-wallet.ts` | Implemented | `submitBuilderFeeApproval` | Verified master-wallet submission |
+| `adapter/hyperliquid/agent-wallet.ts` | Missing | `getAgentApprovalTypedData`, `submitAgentApproval` | — |
 | `adapter/hyperliquid/auth.ts` | Partial | `HIP4Auth` | client/src, core/src/read |
 | `adapter/hyperliquid/client.ts` | Implemented | `sideCoin` | client/src, core/src/read |
 | `adapter/hyperliquid/client.ts` | Missing | `isUsdClassTransferRequired`, `outcomeCoin`, `parseOutcomeCoin`, `parseSideCoin` | — |
@@ -64,7 +66,8 @@ Implemented means the corresponding operation exists. Partial means the Rust API
 | `types/hip4-market.ts` | Missing | `BaseMarket`, `DefaultBinaryMarket`, `FetchMarketsParams`, `FetchMarketsResult`, `HIP4Market`, `LabelledBinaryMarket`, `MarketSide`, `MarketType`, `MarketsByQuestion`, `MarketsByType`, `MultiOutcomeMarket`, `PriceBucketMarket` | — |
 | `types/market.ts` | Missing | `PredictionPrice` | — |
 | `types/market.ts` | Partial | `PredictionOrderBook`, `PredictionOrderBookLevel`, `PredictionTrade` | client/src, core/src/read |
-| `types/trading.ts` | Missing | `PredictionBatchOrderResult`, `PredictionModifyParams`, `SubBuilder` | — |
+| `types/trading.ts` | Missing | `PredictionBatchOrderResult`, `PredictionModifyParams` | — |
+| `types/trading.ts` | Partial | `SubBuilder` | `BuilderFee::with_splits` accepts raw share units |
 | `types/trading.ts` | Partial | `PredictionCancelParams`, `PredictionOrderParams`, `PredictionOrderResult` | client/src, core/src/read |
 | `utils/orderbook.ts` | Missing | `TradeCostResult`, `computeEstimatedCost`, `computePotentialReturn`, `computeTradeCost` | — |
 
@@ -74,10 +77,12 @@ The concrete adapter exposes additional methods through its members. Names below
 
 | TS surface | Status | Methods |
 | --- | --- | --- |
+| HIP4Client | Implemented | `fetchApprovedBuilders`, `fetchMaxBuilderFee` |
 | HIP4Client | Implemented | `fetchL2Book`, `fetchOutcomeMeta`, `fetchOutcomeTemplates`, `fetchRecentTrades`, `fetchSettledOutcome` |
 | HIP4Client | Partial | `cancelOrder`, `closeWs`, `fetchFrontendOpenOrders`, `fetchSpotClearinghouseState`, `fetchUserFills`, `placeOrder`, `submitAction`, `subscribe` |
 | HIP4Client | Implemented | `modifyOrder` (single limit order by exchange ID) |
-| HIP4Client | Missing | `batchModifyOrders`, `fetchAllMids`, `fetchApprovedBuilders`, `fetchCandleSnapshot`, `fetchClearinghouseState`, `fetchDelegatorSummary`, `fetchExtraAgents`, `fetchMaxBuilderFee`, `fetchMultiSigSigners`, `fetchReferralState`, `fetchSpotAssetCtx`, `fetchSpotAssetCtxs`, `fetchUserAbstraction`, `fetchUserFees`, `fetchUserFillsByTime`, `fetchUserNonFundingLedgerUpdates`, `fetchUserRole`, `submitUserSignedAction` |
+| HIP4Client | Implemented | `batchModifyOrders` (outcome limits by exchange ID) |
+| HIP4Client | Missing | `fetchAllMids`, `fetchCandleSnapshot`, `fetchClearinghouseState`, `fetchDelegatorSummary`, `fetchExtraAgents`, `fetchMultiSigSigners`, `fetchReferralState`, `fetchSpotAssetCtx`, `fetchSpotAssetCtxs`, `fetchUserAbstraction`, `fetchUserFees`, `fetchUserFillsByTime`, `fetchUserNonFundingLedgerUpdates`, `fetchUserRole`, `submitUserSignedAction` |
 | HIP4DeployerAdapter | Implemented | `fetchTemplates` |
 | HIP4DeployerAdapter | Partial | `activate`, `buildMultiSig`, `deactivate`, `fetchDeployedOutcomes`, `fetchOutcome`, `fetchQuestion`, `registerAndAssociateNamedOutcome`, `registerQuestion`, `registerStandaloneOutcome`, `setSigner`, `setSubDeployers`, `settleOutcome`, `settleQuestion` |
 | HIP4DeployerAdapter | Missing | `approveAgent`, `convertToMultiSigUser`, `delegate`, `fetchSettlementQueue`, `fetchSnapshot`, `setAbstraction`, `stakeDeposit`, `stakeWithdraw`, `submitMultiSig` |
