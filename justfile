@@ -126,6 +126,28 @@ vectors-update:
     done
     print "review with: git diff"
 
+# Check the hip4 parity vectors still match @outcome.xyz/hip4 1.4.0.
+vectors-hip4:
+    #!/usr/bin/env zsh
+    # Offline: the generator replaces fetch, records what hip4 would post and throws on
+    # any other request. The package and viem are pinned by the lockfile; `npm ci` installs
+    # exactly that, with no install scripts. Nothing else needs Node.
+    set -euo pipefail
+    cd trading/tests/parity/hip4
+    npm ci --ignore-scripts --no-audit --no-fund --silent
+    node generate.mjs --check
+
+# Rewrite the hip4 parity vectors from @outcome.xyz/hip4 1.4.0.
+vectors-hip4-update:
+    #!/usr/bin/env zsh
+    # Review the diff before committing: a change here changes what every
+    # signature in the suite is checked against.
+    set -euo pipefail
+    cd trading/tests/parity/hip4
+    npm ci --ignore-scripts --no-audit --no-fund --silent
+    node generate.mjs
+    print "review with: git diff"
+
 # Dry-run publishing the crates that can be checked. Uploads nothing.
 publish-check:
     #!/usr/bin/env zsh
@@ -177,4 +199,6 @@ doctor:
     fi
     # Only `just vectors` needs this, and it builds its own throwaway venv.
     print "note     the reference SDK is installed on demand by: just vectors"
+    # Only `just vectors-hip4` needs Node; it installs the pinned packages itself.
+    print "note     Node 22 and npm are needed only by: just vectors-hip4"
     exit "$failed"

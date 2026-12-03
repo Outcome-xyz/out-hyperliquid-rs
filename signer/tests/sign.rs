@@ -168,9 +168,11 @@ fn sign_l1_action_hash_matches_connection_id() {
     }
 }
 
-/// Agent-signed actions as `@outcome.xyz/hip4` `1.2.0-beta.2` produced them with the agent
-/// key `0x22…22` (viem `privateKeyToAccount`), read here through the strict reader and signed by this
-/// crate: same action hash, same `r`, `s` and `v`.
+/// Agent-signed actions as `@outcome.xyz/hip4` `1.4.0` posted them with the agent key
+/// `0x22…22` (viem `2.48.1` `privateKeyToAccount`), read here through the strict reader and
+/// signed by this crate: same action hash, same `r`, `s` and `v`. Six cases copied from
+/// `trading/tests/parity/hip4/vectors/l1-actions.json` (by nonce), kept here so the signer
+/// has a self-contained check; `tests/parity_hip4.rs` runs the whole file.
 #[test]
 fn hip4_agent_signatures_are_reproduced() {
     struct Vector {
@@ -186,29 +188,29 @@ fn hip4_agent_signatures_are_reproduced() {
         Vector {
             action: r#"{"type":"order","orders":[{"a":100014800,"b":true,"p":"0.2484","s":"25","r":false,"t":{"limit":{"tif":"Ioc"}}}],"grouping":"na","builder":{"b":"0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704","f":0}}"#,
             chain: Chain::Mainnet,
-            nonce: 1_794_400_000_002,
-            hash: b256!("db3ced1febdcd2a76cf01da8969ffe87fc7d73f9495b0576e78757a4d762154b"),
-            r: "0xdfafc88224d39f257b0c3e8bfa68743116fff5b5c7ca1f5352c96a9e1fa9a80e",
-            s: "0x71c995128aec5c8092572659706eff49bd30b51a8f6715f0c74393d3f111251b",
+            nonce: 1_794_400_000_000,
+            hash: b256!("e4d4963d793417d27fe8c313c4abfc1d64ec43bd0e87fe47fa4c1c524c36ff78"),
+            r: "0xf35b947a99fc5c8e11f5fc6f2c13359ea2715e427ed37cfe9b246c86e3dc34a6",
+            s: "0x1de8fe199996b4be7f882004f4009739ae48e5ec7398b58ca33d9716fc0f651f",
             v: 27,
         },
         Vector {
             action: r#"{"type":"order","orders":[{"a":100014800,"b":true,"p":"0.2484","s":"25","r":false,"t":{"limit":{"tif":"Ioc"}}}],"grouping":"na","builder":{"b":"0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704","f":1000}}"#,
             chain: Chain::Mainnet,
-            nonce: 1_794_400_000_003,
-            hash: b256!("4807d8633ad125e38d49b9ec7874ee2814451fafd09a83f77a7306debe1dc125"),
-            r: "0xf515780266d969010a1720c212cf54b85e8fcdb1bd6d1a76ec38f0e88b1793a8",
-            s: "0x74d830a61f019dd46a050d05aaa903382ec4dff4ff169ec3e00a521ab78e2dc1",
-            v: 28,
+            nonce: 1_794_400_000_016,
+            hash: b256!("bbb1933f3ac48d66b04bdcda21e39444256cca79c64f4314f90659b7536252c8"),
+            r: "0x970d77acb0b39a68bb480c9f5f7864767ea0193f4e5bc9d921265f4134a9d984",
+            s: "0x05bf0653d043a4a8554a8cda7339bac0696fbd55f56a4473cb1dc4a7853b998d",
+            v: 27,
         },
         Vector {
             action: r#"{"type":"cancel","cancels":[{"a":100014800,"o":123456789}]}"#,
             chain: Chain::Mainnet,
-            nonce: 1_794_400_000_010,
-            hash: b256!("933ca65bd91725527f003f8eaa47d0e0e33b0e4ee52a4fb3d6d313af6bd1e8f0"),
-            r: "0x4c27eb7491ad15a6f3c95dbccb7c4597ec4268db9a1ec190eafafd90fe5ed92b",
-            s: "0x362f7f08ab8c00dd04c6e1e703805198bf96f05773ef0199c5be5b28e1ceb34b",
-            v: 28,
+            nonce: 1_794_400_000_009,
+            hash: b256!("7bedae1dee5d529b0ef3a26fc6f9dec30b269ba870e4a8f619e013db36556d29"),
+            r: "0x47b4722509e7c9442b32a64dffa703d32390f07bba9224b236ede9a44eb6e467",
+            s: "0x06dcf71e519b5e78c3b5569319a01ac51abf1cd50d5eaaf3dc28a1b41b77d6f7",
+            v: 27,
         },
         Vector {
             action: r#"{"type":"modify","oid":123456789,"order":{"a":100014800,"b":true,"p":"0.21","s":"150","r":false,"t":{"limit":{"tif":"Gtc"}}}}"#,
@@ -222,19 +224,19 @@ fn hip4_agent_signatures_are_reproduced() {
         Vector {
             action: r#"{"type":"setReferrer","code":"OUTCOME"}"#,
             chain: Chain::Testnet,
-            nonce: 1_794_400_000_015,
-            hash: b256!("ec2191ab6cbda050da140dc66ccb0710b51943421c129ce9f4a9f81adcf1d639"),
-            r: "0x359048d419641efe2b4042ad6f0a15a8b16a51d71bfe060263af2578ee78131b",
-            s: "0x421d493df0c67b515ea70deeafb0fb8078d226b13f21ba290b16d7b2ea9406db",
-            v: 27,
+            nonce: 1_794_400_000_035,
+            hash: b256!("6836c4f0ac3b7cdf2d18ddaf143437fb4afd406fa3232c0eb6d4dcc4d292c591"),
+            r: "0x55d81efd933dffe6828dfc4e8aeac26b68c09c6b65317267fcdc8a3f705b36d6",
+            s: "0x53186a8a2c1748f6b9c1c39175fbe45dc0b25af09ac3f0fdf638550a149001c1",
+            v: 28,
         },
         Vector {
             action: r#"{"type":"agentSetAbstraction","abstraction":"u"}"#,
             chain: Chain::Testnet,
-            nonce: 1_794_400_000_016,
-            hash: b256!("40a35185f9cb3a471f9ba1650f89800808c00cbeefe6a8afb96740fb88304726"),
-            r: "0xb5ed04a23360a19160f2cf61aac33fc97d5a6e1de6331fff4069c93b1162209e",
-            s: "0x24c35dd96543d13bc2df6ac85be3c1d06792adce1abfb585567af5091b2b9008",
+            nonce: 1_794_400_000_036,
+            hash: b256!("12648e1cb6bb224361effb3763d4f5b897126183d678abf49cea38e52be3870e"),
+            r: "0xd0a89d77c9a22e4d28a4509ffe1d7803fd026097963fbc755a78ea657f26ce10",
+            s: "0x7e98fc316706c3007fe6b279acafc6c55ee19a302033b3097d41b13fd096a224",
             v: 27,
         },
     ];
