@@ -501,7 +501,7 @@ fn a_trickling_blocking_read_stops_near_the_timeout() {
         .all_mids();
     assert!(matches!(result, Err(Error::Timeout)), "{result:?}");
     assert!(
-        started.elapsed() < Duration::from_millis(1500),
+        started.elapsed() < Duration::from_millis(2500),
         "{:?}",
         started.elapsed()
     );

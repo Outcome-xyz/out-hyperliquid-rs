@@ -34,7 +34,7 @@ impl CallResult {
             Self::Success => "success",
             Self::Rejected => "rejected",
             Self::Timeout => "timeout",
-            Self::Failed => "error",
+            Self::Failed => "failed",
         }
     }
 }
@@ -73,7 +73,8 @@ impl<'a> Call<'a> {
     }
 }
 
-/// Receives every completed call. Implementations must be cheap and must not panic.
+/// Receives every completed call. Implementations must be cheap. A panic inside
+/// `on_call` is caught and discarded so it cannot lose the call's result.
 pub trait Observer: Send + Sync {
     /// Called once per HTTP call, after the response is decoded or the call fails.
     fn on_call(&self, call: &Call<'_>);
@@ -94,12 +95,16 @@ impl Hook {
     /// Reports one call, if an observer is set.
     pub fn emit(&self, endpoint: Endpoint, kind: &str, result: CallResult, elapsed: Duration) {
         if let Some(observer) = &self.0 {
-            observer.on_call(&Call {
+            let call = Call {
                 endpoint,
                 kind,
                 result,
                 elapsed,
-            });
+            };
+            // A metrics bug must never cost the caller the result of a signed write.
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                observer.on_call(&call);
+            }));
         }
     }
 }
@@ -117,7 +122,6 @@ impl fmt::Debug for Hook {
 pub(crate) fn read_result<T>(result: &Result<T, super::Error>) -> CallResult {
     match result {
         Ok(_) => CallResult::Success,
-        Err(super::Error::Http(error)) if error.is_timeout() => CallResult::Timeout,
         Err(super::Error::Timeout) => CallResult::Timeout,
         Err(_) => CallResult::Failed,
     }

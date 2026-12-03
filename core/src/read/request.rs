@@ -28,9 +28,11 @@ pub trait Request: sealed::Sealed {
     fn kind(&self) -> &'static str;
 
     /// The JSON body to POST.
+    #[doc(hidden)]
     fn payload(&self) -> Value;
 
     /// Decodes the response body.
+    #[doc(hidden)]
     /// # Errors
     /// Returns [`Error::Json`] or [`Error::Protocol`] when the body does not match the contract.
     fn decode(&self, body: Value) -> Result<Self::Output, Error>;
@@ -344,12 +346,22 @@ pub enum AbstractionMode {
     Other(String),
 }
 
-impl From<String> for AbstractionMode {
-    fn from(mode: String) -> Self {
+impl AbstractionMode {
+    fn parse(mode: String) -> Self {
         match mode.as_str() {
             "default" => Self::Default,
             "disabled" => Self::Disabled,
             _ => Self::Other(mode),
+        }
+    }
+
+    /// The mode as published.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Default => "default",
+            Self::Disabled => "disabled",
+            Self::Other(mode) => mode,
         }
     }
 }
@@ -382,7 +394,7 @@ impl Request for UserAbstractionRequest {
     }
     fn decode(&self, body: Value) -> Result<Option<AbstractionMode>, Error> {
         let mode: Option<String> = serde_json::from_value(body)?;
-        Ok(mode.map(AbstractionMode::from))
+        Ok(mode.map(AbstractionMode::parse))
     }
 }
 
@@ -426,8 +438,10 @@ impl Request for OutcomeContextsRequest {
         json!({"type": "spotMetaAndAssetCtxs"})
     }
     fn decode(&self, body: Value) -> Result<BTreeMap<String, OutcomeContext>, Error> {
-        let Some(Value::Array(contexts)) = body.as_array().and_then(|pair| pair.get(1)).cloned()
-        else {
+        let Value::Array(mut pair) = body else {
+            return Err(Error::Protocol("spotMetaAndAssetCtxs is not a pair".into()));
+        };
+        let Some(Value::Array(contexts)) = (pair.len() > 1).then(|| pair.swap_remove(1)) else {
             return Err(Error::Protocol(
                 "spotMetaAndAssetCtxs omitted asset contexts".into(),
             ));

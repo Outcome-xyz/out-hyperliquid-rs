@@ -107,6 +107,17 @@ pub(crate) fn prepare<A: Serialize>(
 ) -> Result<Request<'_, A>, ExchangeError> {
     let digest = l1_action_digest(action, context, chain)?;
     let signature = sign(digest).map_err(ExchangeError::Signer)?;
+    finish(action, context, digest, signer, &signature)
+}
+
+/// Checks a signature over `digest` recovers to `signer` and builds the request body.
+pub(crate) fn finish<'a, A: Serialize>(
+    action: &'a A,
+    context: Context,
+    digest: B256,
+    signer: Address,
+    signature: &Signature,
+) -> Result<Request<'a, A>, ExchangeError> {
     let (r, s, odd) = signature.scalars()?;
     let signature = Signature::from_parts(
         &r.to_be_bytes::<32>(),
@@ -123,8 +134,9 @@ pub(crate) fn prepare<A: Serialize>(
     })
 }
 
-/// Interprets an exchange reply. Only an explicit `err` or a per-order error is a rejection;
-/// anything unreadable is unconfirmed, because the action may already have applied.
+/// Interprets an exchange reply. Only an explicit `err` or a per-order error on a 2xx or a
+/// plain 4xx is a rejection. An `err` body on a 5xx or 429 may come from a proxy in front of
+/// an exchange that did apply the action, so it is unconfirmed, as is anything unreadable.
 pub(crate) fn classify(
     status: StatusCode,
     bytes: &[u8],
@@ -150,7 +162,12 @@ pub(crate) fn classify(
             }
             Ok(value)
         }
-        Ok(Reply::Err(message)) => Err(ExchangeError::Rejected(message)),
+        Ok(Reply::Err(message))
+            if status.is_success()
+                || (status.is_client_error() && status != StatusCode::TOO_MANY_REQUESTS) =>
+        {
+            Err(ExchangeError::Rejected(message))
+        }
         _ => Err(unconfirmed(
             nonce,
             format!("unexpected exchange response (HTTP {status})"),
@@ -383,5 +400,16 @@ mod tests {
             classify(StatusCode::INTERNAL_SERVER_ERROR, b"", 2),
             Err(ExchangeError::Unconfirmed { nonce: 2, .. })
         ));
+        let err = br#"{"status":"err","response":"bad"}"#;
+        assert!(matches!(
+            classify(StatusCode::BAD_REQUEST, err, 3),
+            Err(ExchangeError::Rejected(_))
+        ));
+        for status in [StatusCode::BAD_GATEWAY, StatusCode::TOO_MANY_REQUESTS] {
+            assert!(matches!(
+                classify(status, err, 4),
+                Err(ExchangeError::Unconfirmed { nonce: 4, .. })
+            ));
+        }
     }
 }

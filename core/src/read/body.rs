@@ -41,15 +41,17 @@ pub fn read_capped(
     let mut bytes = Vec::new();
     let mut chunk = [0u8; 16 * 1024];
     loop {
-        if Instant::now() >= deadline {
-            return Err(BodyFailure::Timeout);
-        }
         match body.read(&mut chunk) {
             Ok(0) => return Ok(bytes),
             Ok(n) => {
                 bytes.extend_from_slice(&chunk[..n]);
                 if bytes.len() as u64 > max {
                     return Err(BodyFailure::TooLarge);
+                }
+                // Checked after data, so a body that completes right at the deadline is
+                // still read to its end rather than reported as a timeout.
+                if Instant::now() >= deadline {
+                    return Err(BodyFailure::Timeout);
                 }
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
@@ -72,6 +74,7 @@ mod tests {
             read_capped(&b"abcd"[..], 3, later),
             Err(BodyFailure::TooLarge)
         ));
+        assert_eq!(read_capped(&b""[..], 3, Instant::now()).unwrap(), b"");
         assert!(matches!(
             read_capped(&b"abc"[..], 3, Instant::now()),
             Err(BodyFailure::Timeout)

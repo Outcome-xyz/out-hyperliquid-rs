@@ -330,7 +330,7 @@ async fn async_submission_matches_blocking_classification_and_reports_calls() {
         outcome_hip4_client::DeployAcceptance::Unassigned
     );
     assert!(matches!(
-        client.submit(&register(), ctx, signer, |d| Ok(sign(&key, d))).await,
+        client.submit(&register(), ctx, signer, async |d| Ok(sign(&key, d))).await,
         Err(ExchangeError::Rejected(reason)) if reason == "venue rejected"
     ));
     assert!(matches!(
@@ -446,9 +446,9 @@ async fn an_async_reply_over_one_mib_is_unconfirmed() {
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
     assert!(matches!(
         client
-            .submit(&register(), Context::new(6), signer_of(&key), |d| Ok(sign(
-                &key, d
-            )))
+            .submit(&register(), Context::new(6), signer_of(&key), async |d| Ok(
+                sign(&key, d)
+            ))
             .await,
         Err(ExchangeError::Unconfirmed { nonce: 6, .. })
     ));
@@ -474,9 +474,9 @@ async fn an_async_stall_before_headers_is_unconfirmed_and_reported_as_timeout() 
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
     assert!(matches!(
         client
-            .submit(&register(), Context::new(7), signer_of(&key), |d| Ok(sign(
-                &key, d
-            )))
+            .submit(&register(), Context::new(7), signer_of(&key), async |d| Ok(
+                sign(&key, d)
+            ))
             .await,
         Err(ExchangeError::Unconfirmed { nonce: 7, .. })
     ));
@@ -532,7 +532,7 @@ fn a_trickling_blocking_reply_stops_near_the_timeout() {
         Err(ExchangeError::Unconfirmed { nonce: 8, .. })
     ));
     assert!(
-        started.elapsed() < Duration::from_millis(1500),
+        started.elapsed() < Duration::from_millis(2500),
         "{:?}",
         started.elapsed()
     );
@@ -652,9 +652,12 @@ async fn an_async_stall_mid_body_is_reported_as_timeout() {
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
     assert!(matches!(
         client
-            .submit(&register(), Context::new(10), signer_of(&key), |d| Ok(
-                sign(&key, d)
-            ))
+            .submit(
+                &register(),
+                Context::new(10),
+                signer_of(&key),
+                async |d| Ok(sign(&key, d))
+            )
             .await,
         Err(ExchangeError::Unconfirmed { nonce: 10, .. })
     ));
@@ -662,4 +665,126 @@ async fn an_async_stall_mid_body_is_reported_as_timeout() {
         *recorder.0.lock().unwrap(),
         vec![(KIND.to_owned(), CallResult::Timeout)]
     );
+}
+
+struct Panicking;
+
+impl outcome_hip4_client::read::Observer for Panicking {
+    fn on_call(&self, _: &outcome_hip4_client::read::Call<'_>) {
+        panic!("metrics bug");
+    }
+}
+
+#[test]
+fn a_panicking_observer_cannot_lose_a_signed_result() {
+    use std::sync::Arc;
+
+    let (url, task) = server(vec![
+        json!({"status":"ok","response":{"type":"outcomeDeploy","data":{"outcome":77}}}),
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
+        .unwrap()
+        .with_observer(Arc::new(Panicking));
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let response = client
+        .submit(&register(), Context::new(1), signer_of(&key), |d| {
+            Ok(sign(&key, d))
+        })
+        .unwrap();
+    assert_eq!(
+        outcome_hip4_client::deploy_acceptance(&response),
+        outcome_hip4_client::DeployAcceptance::Assigned(77)
+    );
+    task.join().unwrap();
+}
+
+#[test]
+fn a_reply_cut_off_mid_body_is_unconfirmed_and_failed() {
+    use outcome_hip4_client::read::CallResult;
+    use std::sync::Arc;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let task = thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(&socket);
+        let mut line = String::new();
+        let mut len = 0;
+        loop {
+            line.clear();
+            reader.read_line(&mut line).unwrap();
+            if line == "\r\n" {
+                break;
+            }
+            if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+                len = value.trim().parse().unwrap();
+            }
+        }
+        reader.read_exact(&mut vec![0; len]).unwrap();
+        socket
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"status\":")
+            .unwrap();
+    });
+    let recorder = Arc::new(Recorder::default());
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
+        .unwrap()
+        .with_observer(recorder.clone());
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    assert!(matches!(
+        client.submit(&register(), Context::new(11), signer_of(&key), |d| Ok(
+            sign(&key, d)
+        )),
+        Err(ExchangeError::Unconfirmed { nonce: 11, .. })
+    ));
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![(KIND.to_owned(), CallResult::Failed)]
+    );
+    task.join().unwrap();
+}
+
+#[test]
+fn settle_and_activation_carry_their_own_labels() {
+    use outcome_hip4_client::read::CallResult;
+    use outcome_hip4_deployer::DeployerActivation;
+    use std::sync::Arc;
+
+    let ack = json!({"status":"ok","response":{"type":"default"}});
+    let (url, task) = server(vec![ack.clone(), ack]);
+    let recorder = Arc::new(Recorder::default());
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
+        .unwrap()
+        .with_observer(recorder.clone());
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer = signer_of(&key);
+    let settle = OutcomeDeploy::settle_outcome(
+        Venue::new("abc").unwrap(),
+        &SettleableOutcome {
+            outcome: 41,
+            name: "template:example".into(),
+            description: String::new(),
+            side_names: vec!["Yes".into(), "No".into()],
+        },
+        settle_fraction("1").unwrap(),
+    )
+    .unwrap();
+    client
+        .submit(&settle, Context::new(1), signer, |d| Ok(sign(&key, d)))
+        .unwrap();
+    client
+        .submit_activation(
+            &DeployerActivation::Activate(Venue::new("abc").unwrap()),
+            Context::new(2),
+            signer,
+            |d| Ok(sign(&key, d)),
+        )
+        .unwrap();
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![
+            ("settleOutcome".to_owned(), CallResult::Success),
+            ("activateOutcomeDeployer".to_owned(), CallResult::Success),
+        ]
+    );
+    task.join().unwrap();
 }

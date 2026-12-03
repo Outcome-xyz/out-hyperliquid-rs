@@ -8,7 +8,7 @@ use std::{
 use alloy_primitives::{Address, B256};
 use outcome_hip4_core::read::{Endpoint, Observer, internal::Hook};
 use outcome_hip4_deployer::{DeployerActivation, OutcomeDeploy};
-use outcome_hip4_signing::{Chain, Context, Signature};
+use outcome_hip4_signing::{Chain, Context, Signature, l1_action_digest};
 use reqwest::Client;
 use serde::Serialize;
 use serde_json::Value;
@@ -16,7 +16,7 @@ use serde_json::Value;
 use crate::{
     ExchangeError,
     exchange::{
-        ACTIVATION_KIND, LIMIT, SignerError, TIMEOUT, call_result, classify, deploy_kind, prepare,
+        ACTIVATION_KIND, LIMIT, SignerError, TIMEOUT, call_result, classify, deploy_kind, finish,
         unconfirmed,
     },
     network,
@@ -85,6 +85,7 @@ impl AsyncExchangeClient {
     }
 
     /// Revalidate a deployer action, sign its digest, verify the expected signer and POST once.
+    /// `sign` is async, so a remote or custody signer can be awaited directly.
     /// # Errors
     /// See [`ExchangeError`]. An unconfirmed write may already have taken effect.
     pub async fn submit(
@@ -92,7 +93,7 @@ impl AsyncExchangeClient {
         action: &OutcomeDeploy,
         context: Context,
         signer: Address,
-        sign: impl FnOnce(B256) -> Result<Signature, SignerError>,
+        sign: impl AsyncFnOnce(B256) -> Result<Signature, SignerError>,
     ) -> Result<Value, ExchangeError> {
         action.revalidate()?;
         self.send(deploy_kind(action), action, context, signer, sign)
@@ -110,7 +111,7 @@ impl AsyncExchangeClient {
         signer: Address,
         signature: Signature,
     ) -> Result<Value, ExchangeError> {
-        self.submit(action, context, signer, move |_| Ok(signature))
+        self.submit(action, context, signer, async move |_| Ok(signature))
             .await
     }
 
@@ -122,7 +123,7 @@ impl AsyncExchangeClient {
         action: &DeployerActivation,
         context: Context,
         signer: Address,
-        sign: impl FnOnce(B256) -> Result<Signature, SignerError>,
+        sign: impl AsyncFnOnce(B256) -> Result<Signature, SignerError>,
     ) -> Result<Value, ExchangeError> {
         self.send(ACTIVATION_KIND, action, context, signer, sign)
             .await
@@ -134,9 +135,11 @@ impl AsyncExchangeClient {
         action: &A,
         context: Context,
         signer: Address,
-        sign: impl FnOnce(B256) -> Result<Signature, SignerError>,
+        sign: impl AsyncFnOnce(B256) -> Result<Signature, SignerError>,
     ) -> Result<Value, ExchangeError> {
-        let request = prepare(action, context, self.chain, signer, sign)?;
+        let digest = l1_action_digest(action, context, self.chain)?;
+        let signature = sign(digest).await.map_err(ExchangeError::Signer)?;
+        let request = finish(action, context, digest, signer, &signature)?;
         let started = Instant::now();
         let mut timed_out = false;
         let result = match self.http.post(&self.endpoint).json(&request).send().await {

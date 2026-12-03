@@ -52,18 +52,29 @@ pub const REWARDS_URL: &str = "https://pd-liquidity-rewards-payouts.outcome-e91.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The call ran past its timeout while the response body was still arriving.
-    #[error("response body timed out")]
+    /// The call ran past its timeout, before or after the headers arrived. Every timeout,
+    /// blocking or async, is reported here and never as [`Error::Http`].
+    #[error("request timed out")]
     Timeout,
     /// Request, HTTP status, or response decoding failed.
     #[error(transparent)]
-    Http(#[from] reqwest::Error),
+    Http(reqwest::Error),
     /// The response does not have the required protocol shape.
     #[error("invalid response: {0}")]
     Protocol(String),
     /// Wire JSON decoding failed.
     #[error(transparent)]
     Json(#[from] serde_json::Error),
+}
+
+impl From<reqwest::Error> for Error {
+    fn from(error: reqwest::Error) -> Self {
+        if error.is_timeout() {
+            Self::Timeout
+        } else {
+            Self::Http(error)
+        }
+    }
 }
 
 /// Side of a binary outcome. The index is part of its coin name.
@@ -450,13 +461,13 @@ fn decode<T: DeserializeOwned>(
     }
 }
 
-/// Keeps the transport error, timeouts included, behind a failed blocking body read.
+/// Keeps the transport error behind a failed blocking body read.
 fn body_error(error: std::io::Error) -> Error {
     let transport = error
         .into_inner()
         .and_then(|inner| inner.downcast::<reqwest::Error>().ok());
     match transport {
-        Some(error) => Error::Http(*error),
+        Some(error) => Error::from(*error),
         None => Error::Protocol("response body read failed".into()),
     }
 }
@@ -497,23 +508,25 @@ impl RewardsClient {
     /// # Errors
     /// Returns HTTP/JSON errors.
     pub fn totals(&self) -> Result<RewardTotals, Error> {
+        let deadline = Instant::now() + TIMEOUT;
         let response = self
             .client
             .get(format!("{}/v1/rewards", self.base))
             .send()?
             .error_for_status()?;
-        decode(response, self.max_response_bytes, Instant::now() + TIMEOUT)
+        decode(response, self.max_response_bytes, deadline)
     }
     /// Read the latest 500 finalized periods. This is not a complete history.
     /// # Errors
     /// Returns HTTP/JSON errors.
     pub fn periods(&self) -> Result<RewardPeriods, Error> {
+        let deadline = Instant::now() + TIMEOUT;
         let response = self
             .client
             .get(format!("{}/v1/rewards/periods?limit=500", self.base))
             .send()?
             .error_for_status()?;
-        decode(response, self.max_response_bytes, Instant::now() + TIMEOUT)
+        decode(response, self.max_response_bytes, deadline)
     }
 }
 
