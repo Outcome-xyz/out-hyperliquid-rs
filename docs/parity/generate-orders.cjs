@@ -11,7 +11,7 @@ const cases = [
   ["postOnlyRest", "ALO", { resting: { oid } }],
 ];
 
-async function vector([name, timeInForce, status]) {
+async function vector([name, timeInForce, status, params = {}]) {
   const response = { status: "ok", response: { type: "order", data: { statuses: [status] } } };
   let action;
   const client = {
@@ -21,7 +21,7 @@ async function vector([name, timeInForce, status]) {
   // No network or private key. The adapter only requires a structurally valid signature.
   const signer = { signTypedData: async () => ({ r: "0x1", s: "0x1", v: 27 }) };
   const trading = new HIP4TradingAdapter(client, { getSigner: () => signer });
-  const result = await trading.placeOrder({ ...source, timeInForce });
+  const result = await trading.placeOrder({ ...source, timeInForce, ...params });
   if (!action) throw Error(JSON.stringify(result));
   // The TS high-level builder omits c; Rust requires a client ID for reconciliation.
   action.orders[0].c = clientId;
@@ -71,7 +71,12 @@ async function scheduleVector(time, nonce) {
 
 async function main() {
   const vectors = await Promise.all(cases.map(vector));
+  const market = await Promise.all([
+    ["buyFull", undefined, { filled: { oid, totalSz: "20", avgPx: "0.50" } }, { type: "market", side: "buy", price: undefined }],
+    ["sellPartial", undefined, { filled: { oid, totalSz: "7", avgPx: "0.48" } }, { type: "market", side: "sell", price: undefined }],
+    ["unmatched", undefined, { error: "Market order could not immediately match" }, { type: "market", side: "buy", price: undefined }],
+  ].map(vector));
   const schedules = await Promise.all([1800000060000, 1800000120000, null].map((time, i) => scheduleVector(time, 1800000000000 + i)));
-  console.log(JSON.stringify({ nonce, clientId, vectors, modify: await modifyVector(), batchModify: batchModifyVector(), schedules }, null, 2));
+  console.log(JSON.stringify({ nonce, clientId, vectors, market, modify: await modifyVector(), batchModify: batchModifyVector(), schedules }, null, 2));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

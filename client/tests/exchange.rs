@@ -833,3 +833,65 @@ fn batch_modify_validates_before_signing() {
         Err(ExchangeError::InvalidOrder(_))
     ));
 }
+
+#[test]
+fn native_market_orders_match_typescript_wire_and_signatures() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, OrderId, OrderReceipt},
+    };
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let vectors = fixture["market"].as_array().unwrap();
+    let (url, task) = server(vectors.iter().map(|v| v["response"].clone()).collect());
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let id = OrderId::new(
+        27_590,
+        Side::First,
+        fixture["clientId"].as_str().unwrap().parse().unwrap(),
+    )
+    .unwrap();
+    for v in vectors {
+        let direction = match v["name"].as_str().unwrap() {
+            "buyFull" | "unmatched" => Direction::Buy,
+            "sellPartial" => Direction::Sell,
+            other => panic!("unexpected market fixture {other}"),
+        };
+        let result = client.place_market(
+            id,
+            direction,
+            20.try_into().unwrap(),
+            Context::new(1),
+            signer,
+            |digest| {
+                assert_eq!(
+                    digest,
+                    outcome_hip4_signing::agent_digest(
+                        Chain::Testnet,
+                        v["connectionId"].as_str().unwrap().parse().unwrap()
+                    )
+                );
+                Ok(sign(&key, digest))
+            },
+        );
+        match v["name"].as_str().unwrap() {
+            "buyFull" => assert!(
+                matches!(result, Ok(OrderReceipt::Filled { total_sz, avg_px, .. }) if total_sz=="20" && avg_px=="0.50")
+            ),
+            "sellPartial" => assert!(
+                matches!(result, Ok(OrderReceipt::PartiallyFilled { total_sz, avg_px, .. }) if total_sz=="7" && avg_px=="0.48")
+            ),
+            _ => assert!(
+                matches!(result, Err(ExchangeError::Rejected(reason)) if reason=="Market order could not immediately match")
+            ),
+        }
+    }
+    let requests = task.join().unwrap();
+    assert_eq!(requests.len(), 3);
+    for (req, vector) in requests.iter().zip(vectors) {
+        assert_eq!(req["action"], vector["action"]);
+    }
+}

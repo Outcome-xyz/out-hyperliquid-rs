@@ -179,6 +179,141 @@
       }
     }
   ],
+  "market": [
+    {
+      "name": "buyFull",
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100275900,
+            "b": true,
+            "p": "0.99999",
+            "s": "20",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "FrontendMarket"
+              }
+            },
+            "c": "0x03030303030303030303030303030303"
+          }
+        ],
+        "grouping": "na"
+      },
+      "connectionId": "0xaa78fa8fedc1a7f0937dbc78523ef8fcaf9cb14dd3588440c28a695631b58afb",
+      "response": {
+        "status": "ok",
+        "response": {
+          "type": "order",
+          "data": {
+            "statuses": [
+              {
+                "filled": {
+                  "oid": 66405125062,
+                  "totalSz": "20",
+                  "avgPx": "0.50"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "typescriptResult": {
+        "success": true,
+        "orderId": "66405125062",
+        "status": "filled",
+        "shares": "20"
+      }
+    },
+    {
+      "name": "sellPartial",
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100275900,
+            "b": false,
+            "p": "0.00001",
+            "s": "20",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "FrontendMarket"
+              }
+            },
+            "c": "0x03030303030303030303030303030303"
+          }
+        ],
+        "grouping": "na"
+      },
+      "connectionId": "0xabe9ee18fddc723afe37aa8f8009097dd1eccfa611e7eaf8690a002087c954b4",
+      "response": {
+        "status": "ok",
+        "response": {
+          "type": "order",
+          "data": {
+            "statuses": [
+              {
+                "filled": {
+                  "oid": 66405125062,
+                  "totalSz": "7",
+                  "avgPx": "0.48"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "typescriptResult": {
+        "success": true,
+        "orderId": "66405125062",
+        "status": "filled",
+        "shares": "7"
+      }
+    },
+    {
+      "name": "unmatched",
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100275900,
+            "b": true,
+            "p": "0.99999",
+            "s": "20",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "FrontendMarket"
+              }
+            },
+            "c": "0x03030303030303030303030303030303"
+          }
+        ],
+        "grouping": "na"
+      },
+      "connectionId": "0xaa78fa8fedc1a7f0937dbc78523ef8fcaf9cb14dd3588440c28a695631b58afb",
+      "response": {
+        "status": "ok",
+        "response": {
+          "type": "order",
+          "data": {
+            "statuses": [
+              {
+                "error": "Market order could not immediately match"
+              }
+            ]
+          }
+        }
+      },
+      "typescriptResult": {
+        "success": false,
+        "error": "Market order could not immediately match",
+        "status": "error"
+      }
+    }
+  ],
   "modify": {
     "action": {
       "type": "modify",
