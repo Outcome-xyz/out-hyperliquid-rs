@@ -5,7 +5,7 @@
 //! that made it, and does not recover to any other key.
 
 use alloy_primitives::{Address, B256};
-use k256::ecdsa::{SigningKey, VerifyingKey};
+use k256::ecdsa::SigningKey;
 use outcome_hip4_signing::{
     Chain, Context, MultiSigAction, Signature, agent_digest, connection_id, l1_action_digest,
 };
@@ -13,9 +13,9 @@ use serde_json::json;
 
 /// A fixed, throwaway key. Any 32 bytes below the group order will do.
 fn signing_key() -> SigningKey {
-    SigningKey::from_bytes(&k256::FieldBytes::clone_from_slice(&const_hex_decode(
+    SigningKey::from_slice(&const_hex_decode(
         "e908f86dbb4d55ac876378565aafeabc187f6690f046459397b17d9b9a19688e",
-    )))
+    ))
     .unwrap()
 }
 
@@ -27,12 +27,12 @@ fn const_hex_decode(hex: &str) -> Vec<u8> {
 }
 
 fn address_of(key: &SigningKey) -> Address {
-    Address::from_public_key(&VerifyingKey::from(key))
+    Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..])
 }
 
 /// Signs a prehash the way a remote signer would, returning the wire form.
 fn sign(key: &SigningKey, digest: B256) -> Signature {
-    let (sig, recovery) = key.sign_prehash_recoverable(digest.as_slice()).unwrap();
+    let (sig, recovery) = key.sign_prehash_recoverable(digest.as_slice());
     Signature::from_parts(
         &sig.r().to_bytes(),
         &sig.s().to_bytes(),
@@ -79,7 +79,7 @@ fn a_signature_over_our_digest_recovers_to_its_signer() {
 #[test]
 fn a_signature_from_the_wrong_key_is_caught() {
     let digest = l1_action_digest(&an_action(), Context::new(1), Chain::Testnet).unwrap();
-    let wrong = SigningKey::from_bytes(&k256::FieldBytes::clone_from_slice(&[7u8; 32])).unwrap();
+    let wrong = SigningKey::from_slice(&[7u8; 32]).unwrap();
     let sig = sign(&wrong, digest);
 
     let expected = address_of(&signing_key());
@@ -217,4 +217,17 @@ fn recovery_runs_against_the_reference_digest() {
         );
         assert!(sign(&key, digest).verify(digest, address_of(&key)).is_ok());
     }
+}
+
+#[test]
+fn recovers_known_ethereum_address() {
+    // Scalar one has the secp256k1 generator as its public key.
+    let mut scalar = [0; 32];
+    scalar[31] = 1;
+    let key = SigningKey::from_slice(&scalar).unwrap();
+    let digest = B256::repeat_byte(0x42);
+    let expected: Address = "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf"
+        .parse()
+        .unwrap();
+    assert_eq!(sign(&key, digest).recover(digest).unwrap(), expected);
 }
