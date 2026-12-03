@@ -83,9 +83,13 @@ if ((release_zip)); then
   aar=bindings/android/build/outputs/aar/outcome-hip4-release.aar
   scripts/check-16kb.sh "$aar"
 
+  # The trap is set before either folder exists, so a failure between the two mktemp calls
+  # still removes the first.
+  out=""
+  stage=""
+  trap 'rm -rf ${stage:+"$stage"} ${out:+"$out"}' EXIT
   out=$(mktemp -d "$root/.dist-android.XXXXXX")
   stage=$(mktemp -d)
-  trap 'rm -rf "$stage" "$out"' EXIT
   # Reproducible: fixed mtimes, sorted entries, no extra attributes.
   mkdir -p "$stage/kotlin/xyz/outcome/hip4"
   cp -R "$jni_libs" "$stage/jniLibs"
