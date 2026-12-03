@@ -101,6 +101,13 @@ For batches, use `ExchangeClient::place_limits` with distinct client IDs or
 one request. Inspect every result in input order: some entries can succeed while
 others are rejected. Reconcile uncertain entries before retrying.
 
+Use `ExchangeClient::schedule_cancel(Some(deadline_ms), context, signer, sign)` to
+cancel all open orders on the trading account at a Unix timestamp in milliseconds.
+Refresh the deadline with a fresh nonce while the bot is healthy, or pass `None`
+to disarm it. The exchange requires at least five seconds of lead time. An
+unconfirmed refresh can leave the prior deadline active.
+[Scheduled cancellation](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint#schedule-cancel-dead-mans-switch)
+
 ## Choose a crate
 
 | If you want to… | Use |

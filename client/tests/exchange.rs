@@ -590,3 +590,53 @@ fn batches_preserve_mixed_results_in_input_order() {
         json!({"type":"cancel","cancels":[{"a":100_275_900,"o":20},{"a":100_275_900,"o":21}]})
     );
 }
+
+#[test]
+fn schedule_refresh_clear_and_uncertain_refresh() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let schedules = fixture["schedules"].as_array().unwrap();
+    let ack = json!({"status":"ok","response":{"type":"default"}});
+    let (url, task) = server(vec![
+        ack.clone(),
+        ack.clone(),
+        ack,
+        json!({"status":"err","response":"deadline too soon"}),
+        json!({"status":"ok","response":{"type":"cancel"}}),
+        Value::Null,
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    for vector in schedules {
+        let ctx = Context::new(vector["nonce"].as_u64().unwrap());
+        client
+            .schedule_cancel(vector["deadline"].as_u64(), ctx, signer, |digest| {
+                assert_eq!(
+                    digest,
+                    outcome_hip4_signing::agent_digest(
+                        Chain::Testnet,
+                        vector["connectionId"].as_str().unwrap().parse().unwrap()
+                    )
+                );
+                Ok(sign(&key, digest))
+            })
+            .unwrap();
+    }
+    let submit = |n| {
+        client.schedule_cancel(Some(n + 10_000), Context::new(n), signer, |d| {
+            Ok(sign(&key, d))
+        })
+    };
+    assert!(matches!(submit(4),Err(ExchangeError::Rejected(s)) if s=="deadline too soon"));
+    for n in [5, 6] {
+        assert!(matches!(submit(n),Err(ExchangeError::Unconfirmed{nonce,..}) if nonce==n));
+    }
+    let requests = task.join().unwrap();
+    assert_eq!(requests.len(), 6);
+    for (req, vector) in requests.iter().zip(schedules) {
+        assert_eq!(req["action"], vector["action"]);
+    }
+    assert!(requests[2]["action"].get("time").is_none());
+}

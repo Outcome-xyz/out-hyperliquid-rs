@@ -43,8 +43,23 @@ async function modifyVector() {
   return { action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })), response, typescriptResult: result };
 }
 
+async function scheduleVector(time, nonce) {
+  let tsAction;
+  const client = {
+    testnet: true, log() {},
+    submitUserSignedAction(request) { tsAction = request; return { status: "ok", response: { type: "default" } }; },
+  };
+  const signer = { signTypedData: async () => ({ r: "0x1", s: "0x1", v: 27 }) };
+  const result = await new HIP4TradingAdapter(client, { getSigner: () => signer }).scheduleCancel(time);
+  if (!result.success || !tsAction) throw Error(JSON.stringify(result));
+  // The documented exchange clear action omits time; TS 1.4.0 supplies null.
+  const action = time === null ? { type: tsAction.type } : tsAction;
+  return { nonce, deadline: time, action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })) };
+}
+
 async function main() {
   const vectors = await Promise.all(cases.map(vector));
-  console.log(JSON.stringify({ nonce, clientId, vectors, modify: await modifyVector() }, null, 2));
+  const schedules = await Promise.all([1800000060000, 1800000120000, null].map((time, i) => scheduleVector(time, 1800000000000 + i)));
+  console.log(JSON.stringify({ nonce, clientId, vectors, modify: await modifyVector(), schedules }, null, 2));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -218,5 +218,33 @@
       "orderId": "66405125063",
       "status": "resting"
     }
-  }
+  },
+  "schedules": [
+    {
+      "nonce": 1800000000000,
+      "deadline": 1800000060000,
+      "action": {
+        "type": "scheduleCancel",
+        "time": 1800000060000
+      },
+      "connectionId": "0xe91dc2f892de71e03edecae300288be0685f9951d5929ae66255296e6495ad9e"
+    },
+    {
+      "nonce": 1800000000001,
+      "deadline": 1800000120000,
+      "action": {
+        "type": "scheduleCancel",
+        "time": 1800000120000
+      },
+      "connectionId": "0xefcbce9bb8b5b7da8892950d51c0947fddd8afdb1d14ecead0b712fa40c59d7b"
+    },
+    {
+      "nonce": 1800000000002,
+      "deadline": null,
+      "action": {
+        "type": "scheduleCancel"
+      },
+      "connectionId": "0xac7c70247d7c0d20393a37f9fda8a2f375303acf3d94b47933f10841422cdbb5"
+    }
+  ]
 }

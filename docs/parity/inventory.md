@@ -92,8 +92,8 @@ The concrete adapter exposes additional methods through its members. Names below
 | HIP4MarketDataAdapter | Missing | `fetchCandles`, `fetchPrice`, `subscribeActiveAssetCtx`, `subscribeAllMids`, `subscribePerpAssetCtx`, `subscribePrice`, `subscribeSpotAssetCtxs` |
 | HIP4TradingAdapter | Partial | `cancelOrder`, `placeOrder` |
 | HIP4TradingAdapter | Partial | `placeOrders` (validated limits), batch `cancelOrder` by exchange ID |
-| HIP4TradingAdapter | Implemented | `modifyOrder` (single limit order by exchange ID) |
-| HIP4TradingAdapter | Missing | `mergeOutcome`, `mergeQuestion`, `minOrderNotional`, `negateOutcome`, `scheduleCancel`, `splitOutcome` |
+| HIP4TradingAdapter | Implemented | `scheduleCancel`, `modifyOrder` (single limit order by exchange ID) |
+| HIP4TradingAdapter | Missing | `mergeOutcome`, `mergeQuestion`, `minOrderNotional`, `negateOutcome`, `splitOutcome` |
 | HIP4WalletAdapter | Partial | `setSigner` |
 | HIP4WalletAdapter | Missing | `agentSetAbstraction`, `buyHype`, `buyUsdh`, `sellHype`, `sellUsdh`, `sendAsset`, `sendSpotTokenToEvm`, `sendToEvmWithData`, `sendUsdcToEvm`, `setReferrer`, `spotSend`, `transferToPerps`, `transferToSpot`, `usdClassTransfer`, `usdSend`, `withdraw` |
 | HyperliquidHip4Adapter | Partial | `destroy`, `initialize` |
