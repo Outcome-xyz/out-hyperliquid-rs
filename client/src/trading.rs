@@ -1,4 +1,4 @@
-//! Single outcome limit orders and cancellation by client ID.
+//! Retail outcome orders, amendments and cancellations.
 use std::num::NonZeroU64;
 
 use alloy_primitives::{Address, B128, B256};
@@ -155,12 +155,13 @@ impl LimitOrder {
     }
 
     fn wire(&self) -> Value {
-        // Field order is part of the MessagePack signing preimage.
-        json!({
-            "a": self.id.asset, "b": matches!(self.direction, Direction::Buy),
-            "p": self.price, "s": self.shares.to_string(), "r": false,
-            "t": {"limit": {"tif": self.time_in_force}}, "c": format!("{:#x}", self.id.cloid)
-        })
+        order_wire(
+            self.id,
+            self.direction,
+            &self.price,
+            self.shares,
+            self.time_in_force,
+        )
     }
 
     fn receipt(
@@ -169,36 +170,54 @@ impl LimitOrder {
         kind: &str,
         nonce: u64,
     ) -> Result<OrderReceipt, ExchangeError> {
-        self.entry_receipt(status(reply, kind, nonce)?, nonce)
+        entry_receipt(self.shares, status(reply, kind, nonce)?, nonce)
     }
+}
 
-    fn entry_receipt(&self, entry: Value, nonce: u64) -> Result<OrderReceipt, ExchangeError> {
-        let unknown = |reason| ExchangeError::Unconfirmed { nonce, reason };
-        let receipt =
-            serde_json::from_value(check_entry(entry)?).map_err(|e| unknown(e.to_string()))?;
-        match receipt {
-            WireReceipt::Resting { oid } => Ok(OrderReceipt::Resting { oid }),
-            WireReceipt::Filled {
+fn order_wire(
+    id: OrderId,
+    direction: Direction,
+    price: &str,
+    shares: NonZeroU64,
+    tif: impl Serialize,
+) -> Value {
+    // Field order is part of the MessagePack signing preimage.
+    json!({
+        "a": id.asset, "b": matches!(direction, Direction::Buy),
+        "p": price, "s": shares.to_string(), "r": false,
+        "t": {"limit": {"tif": tif}}, "c": format!("{:#x}", id.cloid)
+    })
+}
+
+fn entry_receipt(
+    shares: NonZeroU64,
+    entry: Value,
+    nonce: u64,
+) -> Result<OrderReceipt, ExchangeError> {
+    let unknown = |reason| ExchangeError::Unconfirmed { nonce, reason };
+    let receipt =
+        serde_json::from_value(check_entry(entry)?).map_err(|e| unknown(e.to_string()))?;
+    match receipt {
+        WireReceipt::Resting { oid } => Ok(OrderReceipt::Resting { oid }),
+        WireReceipt::Filled {
+            oid,
+            total_sz,
+            avg_px,
+        } => match fully_executed(&total_sz, shares) {
+            Some(true) => Ok(OrderReceipt::Filled {
                 oid,
                 total_sz,
                 avg_px,
-            } => match fully_executed(&total_sz, self.shares) {
-                Some(true) => Ok(OrderReceipt::Filled {
-                    oid,
-                    total_sz,
-                    avg_px,
-                }),
-                Some(false) => Ok(OrderReceipt::PartiallyFilled {
-                    oid,
-                    total_sz,
-                    avg_px,
-                }),
-                None => Err(unknown(format!(
-                    "invalid executed size {total_sz:?} for {} requested shares",
-                    self.shares
-                ))),
-            },
-        }
+            }),
+            Some(false) => Ok(OrderReceipt::PartiallyFilled {
+                oid,
+                total_sz,
+                avg_px,
+            }),
+            None => Err(unknown(format!(
+                "invalid executed size {total_sz:?} for {shares} requested shares"
+            ))),
+        },
     }
 }
 
@@ -322,9 +341,52 @@ impl ExchangeClient {
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<OrderReceipt, ExchangeError> {
-        let action = json!({"type":"order","orders":[order.wire()],"grouping":"na"});
+        self.place_one(&order.wire(), order.shares, context, signer, sign)
+    }
+
+    /// Submit a native outcome market order with the exchange's `FrontendMarket` time in force.
+    /// The wire price is 0.99999 for buys and 0.00001 for sells. For a caller-selected
+    /// bound, use [`LimitOrder::protected_buy`] or [`LimitOrder::protected_sell`].
+    /// # Errors
+    /// Returns signature, rejection and unconfirmed submission errors. Reconcile
+    /// an uncertain response by the original client order ID before retrying.
+    pub fn place_market(
+        &self,
+        id: OrderId,
+        direction: Direction,
+        shares: NonZeroU64,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<OrderReceipt, ExchangeError> {
+        let price = match direction {
+            Direction::Buy => "0.99999",
+            Direction::Sell => "0.00001",
+        };
+        self.place_one(
+            &order_wire(id, direction, price, shares, "FrontendMarket"),
+            shares,
+            context,
+            signer,
+            sign,
+        )
+    }
+
+    fn place_one(
+        &self,
+        wire: &Value,
+        shares: NonZeroU64,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<OrderReceipt, ExchangeError> {
+        let action = json!({"type":"order","orders":[wire],"grouping":"na"});
         let reply = self.send(&action, context, signer, sign)?;
-        order.receipt(&reply, "order", context.nonce)
+        entry_receipt(
+            shares,
+            status(&reply, "order", context.nonce)?,
+            context.nonce,
+        )
     }
 
     /// Place multiple limit orders with one signature. Empty input performs no write.
@@ -358,7 +420,7 @@ impl ExchangeClient {
         Ok(orders
             .iter()
             .zip(entries)
-            .map(|(order, entry)| order.entry_receipt(entry, context.nonce))
+            .map(|(order, entry)| entry_receipt(order.shares, entry, context.nonce))
             .collect())
     }
 
@@ -509,7 +571,7 @@ impl ExchangeClient {
             amendments
                 .iter()
                 .zip(entries)
-                .map(|((_, order), entry)| order.entry_receipt(entry, context.nonce))
+                .map(|((_, order), entry)| entry_receipt(order.shares, entry, context.nonce))
                 .collect(),
         ))
     }

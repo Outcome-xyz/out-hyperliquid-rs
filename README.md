@@ -109,6 +109,10 @@ at the bound or better, and unfilled shares expire. If the exchange rejects an
 unmatched order, the client returns that rejection. After an uncertain response,
 use the original client ID to check status before taking further action.
 
+For a native market order, call `client.place_market(id, direction, shares, context, signer, sign)`.
+This uses `FrontendMarket` with a wire price of 0.99999 for buys or 0.00001 for sells.
+Use the protected helpers when you need a tighter price bound.
+
 For batches, use `ExchangeClient::place_limits` with distinct client IDs or
 `cancel_orders` with exchange order IDs and their outcome sides. Each call signs
 one request. Inspect every result in input order: some entries can succeed while

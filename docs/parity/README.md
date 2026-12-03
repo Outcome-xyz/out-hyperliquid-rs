@@ -6,7 +6,7 @@ Baseline: [TypeScript 1.4.0 at 2b08a86](https://github.com/Outcome-xyz/hip4/tree
 
 | Surface | Rust implementation and limits | Verification |
 | --- | --- | --- |
-| Single limit orders | Whole shares, GTC (default), IOC, post-only, client order ID, place, status and cancel by client ID. Protected buy/sell helpers use an explicit worst price and IOC. Exact TS market-order parity (`FrontendMarket`), configurable notional checks and builder fees remain open. Its high-level order omits the client ID. | GTC placement, open status, partial fill, cancellation, fees and balances verified on testnet. GTC partial fill, uncertain writes, IOC partial fill and post-only acceptance/rejection replayed offline. Testnet IOC executed 14 of 20 at 0.51 with zero open remainder. Crossing post-only was rejected, and resting post-only was observed open and canceled without fills. |
+| Single limit orders | Whole shares, GTC (default), IOC, post-only, client order ID, place, status and cancel by client ID. Protected buy/sell helpers use an explicit worst price and IOC. Native market orders use the TS `FrontendMarket` action. Configurable notional checks and builder fees remain open. Its high-level order omits the client ID. | GTC placement, open status, partial fill, cancellation, fees and balances verified on testnet. Native market buy and sell wire actions, signing digests, full and partial fills, and an unmatched rejection verified offline. GTC partial fill, uncertain writes, IOC partial fill and post-only acceptance/rejection replayed offline. Testnet IOC executed 14 of 20 at 0.51 with zero open remainder. Crossing post-only was rejected, and resting post-only was observed open and canceled without fills. |
 | Batch and order management | Single-order modification by exchange ID with fresh replacement client ID. Batch placement and cancellation by exchange ID return an outcome per input. Scheduled cancellation supports setting, refreshing and clearing the account deadline. Batch modification accepts original exchange IDs and distinct replacement client IDs. Mixed per-entry statuses, bare acknowledgements and uncertain submissions are tested offline; live batch amendment is pending. | Testnet amendment changed a 21-share order at 0.49 to 22 shares at 0.47. Verified a new exchange ID, exactly one resting remainder, and cancellation with zero fills. Testnet placement returned resting and rejected entries in input order. Testnet cancellation returned success, rejection, success. Scheduled cancellation verified offline only. |
 | Outcome share conversions | Split, merge, merge question, and negate missing. | Pending |
 | Discovery and market data | Metadata, templates, settlement, books and trades in InfoClient. MarketStream reconnects and restores book/trade subscriptions. Category/search APIs, candle histories, midprice and context subscriptions missing. | Read and stream fixtures; read-only testnet discovery |
@@ -22,7 +22,6 @@ Baseline: [TypeScript 1.4.0 at 2b08a86](https://github.com/Outcome-xyz/hip4/tree
 
 | Work | Acceptance against the pinned SDK |
 | --- | --- |
-| Native market orders | Match the TS `FrontendMarket` action, side-specific wire price and signed bytes; exercise full, partial and unmatched outcomes. Keep the explicit-price IOC helpers available. |
 | Sizing and price validation | Compare amount precision and outcome-price formatting, configurable minimum notional, mark-price-based minimum shares, and the per-order precheck bypass. Rust currently accepts whole shares and exact price bounds. Align batch handling for inputs that fail local checks. |
 | Builder fees | Add fee approval/readback, adapter defaults, per-order overrides, sub-builder splits and validation of a shared builder across the batch. Compare full signed actions. |
 
@@ -30,7 +29,7 @@ Successful live schedule set/refresh/clear/expiry on an eligible dedicated accou
 
 ## Reference fixtures
 
-[orders.json](orders.json) runs the pinned TS trading adapter against an in-memory exchange. The GTC reply reproduces the observed 13-of-20 execution at 0.51. IOC and post-only replies are simulated. The generator captures the action, TS result and connection ID with a fixed nonce. It adds Rust's required client ID before computing the hash. TS labels the partial execution `filled`; Rust classifies it against the requested size. The Rust exchange test also follows the GTC order through status, cancellation, fills and balance.
+[orders.json](orders.json) runs the pinned TS trading adapter against an in-memory exchange. The GTC reply reproduces the observed 13-of-20 execution at 0.51. IOC, post-only and native market replies are simulated. The generator captures the action, TS result and connection ID with a fixed nonce. It adds Rust's required client ID before computing the hash. TS labels the partial execution `filled`; Rust classifies it against the requested size. The Rust exchange test also follows the GTC order through status, cancellation, fills and balance.
 
 To regenerate, point `TS_SDK` to a checkout of the pinned commit with TypeScript installed. Run from the Rust checkout:
 
