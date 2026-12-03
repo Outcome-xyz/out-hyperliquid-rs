@@ -31,8 +31,11 @@ targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin)
 xcframework=$root/bindings/swift/$name.xcframework
 vectors=$root/bindings/swift/Tests/OutcomeHip4Tests/Vectors
 
+# shellcheck source=scripts/phone-build-env.sh
+source scripts/phone-build-env.sh
+rustflags=$(phone_rustflags)
 for target in "${targets[@]}"; do
-  IPHONEOS_DEPLOYMENT_TARGET=17.0 MACOSX_DEPLOYMENT_TARGET=14.0 \
+  CARGO_ENCODED_RUSTFLAGS=$rustflags IPHONEOS_DEPLOYMENT_TARGET=17.0 MACOSX_DEPLOYMENT_TARGET=14.0 \
     cargo build --locked --release -p outcome-hip4-uniffi --target "$target"
 done
 
@@ -46,6 +49,9 @@ if [[ -z "$target_dir" ]]; then
 fi
 lib_of() { echo "$target_dir/$1/release/liboutcome_hip4_uniffi.a"; }
 ios_lib=$(lib_of aarch64-apple-ios)
+libs=()
+for target in "${targets[@]}"; do libs+=("$(lib_of "$target")"); done
+assert_no_host_paths "${libs[@]}"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -72,6 +78,17 @@ for target in "${targets[@]}"; do
 done
 rm -rf "$xcframework"
 xcodebuild -create-xcframework "${args[@]}" -output "$xcframework" >/dev/null
+# xcodebuild lists the slices in Info.plist in no fixed order; sort them so the same
+# libraries always give the same XCFramework (and the same release checksum).
+python3 -I -c '
+import plistlib, sys
+path = sys.argv[1]
+with open(path, "rb") as f:
+    info = plistlib.load(f)
+info["AvailableLibraries"].sort(key=lambda lib: lib["LibraryIdentifier"])
+with open(path, "wb") as f:
+    plistlib.dump(info, f, sort_keys=True)
+' "$xcframework/Info.plist"
 echo "built    bindings/swift/$name.xcframework"
 
 # The vector files the Swift tests read, from where the Rust tests read them.
@@ -94,7 +111,13 @@ if ((release_zip)); then
   zip=$root/dist/$name.xcframework.zip
   rm -f "$zip"
   # The XCFramework at the top level of the archive, as SwiftPM's remote binaryTarget expects.
-  (cd bindings/swift && zip -qry -X "$zip" "$name.xcframework")
+  # Reproducible: fixed mtimes, sorted entries, no extra attributes, so the same libraries
+  # always give the same checksum.
+  (
+    cd bindings/swift
+    find "$name.xcframework" -exec env TZ=UTC touch -h -t 200001010000.00 {} +
+    find "$name.xcframework" | LC_ALL=C sort | TZ=UTC zip -q -X -y -D "$zip" -@
+  )
   echo "wrote    dist/$name.xcframework.zip"
   echo "checksum $(cd bindings/swift && swift package compute-checksum "$zip")"
 fi
