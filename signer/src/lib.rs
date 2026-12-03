@@ -138,8 +138,8 @@ pub fn address_of(key: &[u8]) -> Result<Address, Error> {
 /// # Errors
 ///
 /// [`Error::InvalidKey`] if `key` is not 32 bytes or not a value in `1..n`;
-/// [`Error::Signing`] if the curve library fails, or returns a recovery id with a reduced
-/// `x`, which a `v` of 27 or 28 cannot express.
+/// [`Error::Signing`] if the signature's recovery id has a reduced `x`, which a `v` of 27 or
+/// 28 cannot express.
 pub fn sign_digest(key: &[u8], digest: B256) -> Result<Signature, Error> {
     sign_with(&signing_key(key)?, digest)
 }
