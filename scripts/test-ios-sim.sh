@@ -10,7 +10,7 @@ if [[ ! -d OutcomeHip4FFI.xcframework ]]; then
   exit 1
 fi
 
-udid=$(xcrun simctl list devices available --json | python3 -I -c '
+picked=$(xcrun simctl list devices available --json | python3 -I -c '
 import json, sys
 devices = json.load(sys.stdin)["devices"]
 def version(runtime):
@@ -19,15 +19,17 @@ def version(runtime):
 for runtime in sorted((r for r in devices if ".SimRuntime.iOS-" in r), key=version, reverse=True):
     for device in devices[runtime]:
         if device.get("isAvailable") and device["name"].startswith("iPhone"):
-            print(device["udid"], device["name"], sep="\t")
+            print(device["udid"], device.get("state") or "unknown", device["name"], sep="\t")
             sys.exit(0)
 sys.exit("no available iPhone simulator")
 ')
-name=${udid#*$'\t'}
-udid=${udid%%$'\t'*}
-echo "device   $name ($udid)"
-# xcodebuild boots the device and shuts it down itself; this covers an interrupted run.
-trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true' EXIT
+IFS=$'\t' read -r udid state name <<<"$picked"
+echo "device   $name ($udid, $state)"
+# xcodebuild boots the device if needed; this covers an interrupted run. A device that was
+# already booted (likely the one a developer has open) is left as it was.
+if [[ "$state" != Booted ]]; then
+  trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true' EXIT
+fi
 
 schemes=$(xcodebuild -list 2>/dev/null)
 scheme=
