@@ -54,7 +54,13 @@ cargo run --example retail -- status "$ACCOUNT" "$CLOID"
 cargo run --example retail -- cancel "$ACCOUNT" "$CLOID" "$SIGNER" "$OUTCOME" first
 ```
 
-The example displays the request and accepts a locally produced raw-digest signature.
+For unattended signing, set `SIGNER` to the approved testnet agent’s public address and
+`HL_TESTNET_AGENT_KEY_FILE` to the path of a local file containing its hex private key.
+Keep the file outside the checkout and readable only by its owner. Use the funded
+account address for `ACCOUNT`. With the key file unset, the example prompts for an
+external signature. Status queries require only the account address and client order ID.
+
+The example displays the request before signing.
 It records each placement attempt in the current directory before signing. Keep that
 file and reuse the same directory. If submission times out, run `status` with the
 original account and ID. An unknown ID can mean the order has yet to appear.

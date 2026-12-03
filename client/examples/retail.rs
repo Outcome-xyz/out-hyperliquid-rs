@@ -1,5 +1,6 @@
 //! Testnet-only retail example. Use the same working directory across invocations.
 use alloy_primitives::{Address, B128, B256};
+use k256::ecdsa::SigningKey;
 use outcome_hip4_client::{
     ExchangeClient,
     read::{InfoClient, Side},
@@ -15,6 +16,19 @@ use std::{
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn sign(digest: B256) -> Result<Signature, Error> {
+    if let Some(path) = std::env::var_os("HL_TESTNET_AGENT_KEY_FILE") {
+        let contents = std::fs::read_to_string(path)?;
+        let hex_key = contents.trim();
+        let bytes = alloy_primitives::hex::decode(hex_key.strip_prefix("0x").unwrap_or(hex_key))
+            .map_err(|_| "expected a hex-encoded agent private key")?;
+        let key = SigningKey::from_slice(&bytes).map_err(|_| "invalid agent private key")?;
+        let (signature, parity) = key.sign_prehash_recoverable(digest.as_slice());
+        return Ok(Signature::from_parts(
+            &signature.r().to_bytes(),
+            &signature.s().to_bytes(),
+            parity.to_byte(),
+        )?);
+    }
     eprintln!("Sign testnet raw digest {digest} locally and paste signature JSON (r,s,v)");
     let mut input = String::new();
     io::stdin().read_line(&mut input)?;
