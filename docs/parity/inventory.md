@@ -88,7 +88,9 @@ The concrete adapter exposes additional methods through its members. Names below
 | HIP4DeployerAdapter | Partial | `activate`, `buildMultiSig`, `deactivate`, `fetchDeployedOutcomes`, `fetchOutcome`, `fetchQuestion`, `registerAndAssociateNamedOutcome`, `registerQuestion`, `registerStandaloneOutcome`, `setSigner`, `setSubDeployers`, `settleOutcome`, `settleQuestion` |
 | HIP4DeployerAdapter | Missing | `approveAgent`, `convertToMultiSigUser`, `delegate`, `fetchSettlementQueue`, `fetchSnapshot`, `setAbstraction`, `stakeDeposit`, `stakeWithdraw`, `submitMultiSig` |
 | HIP4EventAdapter | Partial | `fetchMarkets`, `getParsedSideNameResolver`, `getSideNameResolver` |
-| HIP4EventAdapter | Missing | `ensureSideNames`, `fetchCategories`, `fetchEvent`, `fetchEvents`, `subscribeOutcomeMetaUpdates` |
+| HIP4EventAdapter | Implemented | `fetchCategories` (static category IDs) |
+| HIP4EventAdapter | Partial | `fetchEvent`, `fetchEvents` (discovery fields, filters, pagination; no price enrichment) |
+| HIP4EventAdapter | Missing | `ensureSideNames`, `subscribeOutcomeMetaUpdates` |
 | HIP4AccountAdapter | Partial | `fetchActivity`, `fetchBalance`, `fetchOpenOrders`, `fetchPositions` |
 | HIP4AccountAdapter | Missing | `subscribePositions` |
 | HIP4Auth | Partial | `getSigner`, `initAuth` |

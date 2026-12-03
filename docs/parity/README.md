@@ -9,7 +9,7 @@ Baseline: [TypeScript 1.4.0 at 2b08a86](https://github.com/Outcome-xyz/hip4/tree
 | Single limit orders | Whole or decimal shares, GTC (default), IOC, post-only, client order ID, place, status and cancel by client ID. Protected buy/sell helpers use an explicit worst price and IOC. Native market orders use the TS `FrontendMarket` action. Decimal limit sizing includes configurable and mark-based notional checks. Placements support optional builder fees and splits. Its high-level order omits the client ID. | GTC placement, open status, partial fill, cancellation, fees and balances verified on testnet. Native market buy and sell wire actions, signing digests, full and partial fills, and an unmatched rejection verified offline. GTC partial fill, uncertain writes, IOC partial fill and post-only acceptance/rejection replayed offline. Testnet IOC executed 14 of 20 at 0.51 with zero open remainder. Crossing post-only was rejected, and resting post-only was observed open and canceled without fills. |
 | Batch and order management | Single-order modification by exchange ID with fresh replacement client ID. Batch placement and cancellation by exchange ID return an outcome per input. Scheduled cancellation supports setting, refreshing and clearing the account deadline. Batch modification accepts original exchange IDs and distinct replacement client IDs. Mixed per-entry statuses, bare acknowledgements and uncertain submissions are tested offline; live batch amendment is pending. | Testnet amendment changed a 21-share order at 0.49 to 22 shares at 0.47. Verified a new exchange ID, exactly one resting remainder, and cancellation with zero fills. Testnet placement returned resting and rejected entries in input order. Testnet cancellation returned success, rejection, success. Scheduled cancellation verified offline only. |
 | Outcome share conversions | Split and merge outcome shares, merge question shares, and negate an outcome. Both merges support exact and maximum quantities. | Six offline TS action and signing vectors; live conversion and balance reconciliation pending. |
-| Discovery and market data | Metadata, templates, settlement, books and trades in InfoClient. MarketStream reconnects and restores book/trade subscriptions. Category/search APIs, candle histories, midprice and context subscriptions missing. | Read and stream fixtures; read-only testnet discovery |
+| Discovery and market data | Metadata, templates, settlement, books and trades in InfoClient. MarketStream reconnects and restores book/trade subscriptions. Event listing, lookup, category filtering, title/description search and pagination share a reusable snapshot. Candles, midprices and context subscriptions remain pending. | Discovery fields compared with the pinned SDK using fixture and read-only testnet snapshots; read and stream fixtures |
 | Accounts | Outcome balances, open orders, recent fills and status lookup by client ID. Missing all-asset balances, time-range activity and named position polling. | Fixtures and testnet |
 | Authentication and funding | Rust accepts a signer callback per write; the example can use an already approved agent key. Approval, transfers, withdrawals and bridge helpers missing. | Agent-signed retail writes on testnet |
 | Venue operators | Typed builders for activation, registration, settlement and sub-deployers; offline multisig hashes. Missing the end-to-end account setup, staking, multisig submission and operator dashboards. | Deployer loopback tests and Python signing vectors; live deployment and settlement outstanding |
@@ -43,3 +43,14 @@ cargo test -p outcome-hip4-client --test exchange
 [Signing vectors](../../signing/tests/parity) separately verify the connection-ID-to-EIP-712-digest step against the Python SDK.
 
 For `scheduleCancel`, the pinned TS adapter sends `time: null` when clearing a deadline. Rust omits the field before signing, as specified by the [exchange API](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint#schedule-cancel-dead-mans-switch) and implemented by the [official Python SDK](https://github.com/hyperliquid-dex/hyperliquid-python-sdk/blob/master/hyperliquid/exchange.py).
+
+
+[Event fixtures](events.json) cover discovery fields, category IDs, lookup, filtering, and pagination.
+The catalog omits price enrichment and fetches metadata and templates on explicit refresh.
+A template request failure is returned to the caller. To replay a captured snapshot of the
+two public info responses against the pinned SDK:
+
+```sh
+node docs/parity/generate-events.cjs "$out/index.js" meta.json templates.json > /tmp/hip4-events.json
+HIP4_EVENT_FIXTURE=/tmp/hip4-events.json cargo test -p outcome-hip4-core --test events
+```

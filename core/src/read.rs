@@ -242,6 +242,17 @@ impl InfoClient {
         decode(response, self.max_response_bytes)
     }
 
+    /// Fetch event metadata and the template registry once for local discovery.
+    /// # Errors
+    /// Returns transport or decoding errors from either read.
+    pub fn event_catalog(&self) -> Result<crate::events::EventCatalog, Error> {
+        let meta = self.outcome_meta()?;
+        let templates = self.templates()?;
+        Ok(crate::events::EventCatalog::from_snapshot(
+            &meta, &templates,
+        ))
+    }
+
     /// Retrieve all live protocol outcomes and questions, across venues.
     /// # Errors
     /// Returns HTTP/JSON errors, including missing snapshot arrays.
