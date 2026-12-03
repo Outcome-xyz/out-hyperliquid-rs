@@ -4,7 +4,7 @@ use k256::ecdsa::SigningKey;
 use outcome_hip4_client::{
     ExchangeClient,
     read::{InfoClient, Side},
-    trading::{Direction, LimitOrder, OrderId},
+    trading::{Direction, LimitOrder, OrderId, OrderReceipt},
 };
 use outcome_hip4_signing::{Chain, Context, Signature};
 use std::{
@@ -47,7 +47,7 @@ fn main() -> Result<(), Error> {
     if cmd == "status" && rest.is_empty() {
         match existing {
             Some(s) => println!(
-                "{}: order {}, {} of {} shares remaining",
+                "{}: order {}, {} of {} shares unexecuted",
                 s.status, s.order.oid, s.order.sz, s.order.orig_sz
             ),
             None => {
@@ -96,7 +96,23 @@ fn main() -> Result<(), Error> {
             eprintln!(
                 "Review testnet request: {args:?}, nonce {nonce}. Saved {path}. Check status with the same account and ID."
             );
-            println!("{:?}", client.place_limit(&order, ctx, signer, sign)?);
+            match client.place_limit(&order, ctx, signer, sign)? {
+                OrderReceipt::Resting { oid } => println!("Order {oid} is resting."),
+                OrderReceipt::Filled {
+                    oid,
+                    total_sz,
+                    avg_px,
+                } => println!(
+                    "Order {oid} fully filled: {total_sz} shares at average price {avg_px}."
+                ),
+                OrderReceipt::PartiallyFilled {
+                    oid,
+                    total_sz,
+                    avg_px,
+                } => println!(
+                    "Order {oid} partially filled: {total_sz} of {shares} shares at average price {avg_px}. Run status with the original client order ID to check the remainder."
+                ),
+            }
         }
         ("cancel", []) => {
             let current = existing.ok_or("order is unknown; check status later")?;

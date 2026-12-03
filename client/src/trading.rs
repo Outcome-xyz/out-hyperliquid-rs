@@ -75,26 +75,70 @@ impl LimitOrder {
     }
 }
 
-/// Result of a single accepted order.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "lowercase")]
+/// Placement acknowledgement. A partial execution needs a separate status lookup
+/// to learn whether the unexecuted quantity is still open.
+#[derive(Debug)]
 pub enum OrderReceipt {
-    /// Order has a resting remainder.
+    /// The exchange acknowledged a resting order.
     Resting {
         /// Exchange order ID.
         oid: u64,
     },
-    /// Order executed immediately.
+    /// The entire requested size executed at placement.
     Filled {
         /// Exchange order ID.
         oid: u64,
         /// Executed size.
-        #[serde(rename = "totalSz")]
         total_sz: String,
         /// Average execution price.
-        #[serde(rename = "avgPx")]
         avg_px: String,
     },
+    /// Some of the requested size executed at placement.
+    PartiallyFilled {
+        /// Exchange order ID.
+        oid: u64,
+        /// Executed size.
+        total_sz: String,
+        /// Average execution price.
+        avg_px: String,
+    },
+}
+
+// Hyperliquid uses the same "filled" tag for partial and complete executions.
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum WireReceipt {
+    Resting {
+        oid: u64,
+    },
+    #[serde(rename_all = "camelCase")]
+    Filled {
+        oid: u64,
+        total_sz: String,
+        avg_px: String,
+    },
+}
+
+fn fully_executed(size: &str, requested: NonZeroU64) -> Option<bool> {
+    let (whole, fraction) = match size.split_once('.') {
+        Some((_, "")) => return None,
+        Some(parts) => parts,
+        None => (size, ""),
+    };
+    if !whole
+        .bytes()
+        .chain(fraction.bytes())
+        .all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let whole = whole.parse::<u64>().ok()?;
+    let fractional = fraction.bytes().any(|b| b != b'0');
+    match whole.cmp(&requested.get()) {
+        std::cmp::Ordering::Less if whole > 0 || fractional => Some(false),
+        std::cmp::Ordering::Equal if !fractional => Some(true),
+        _ => None,
+    }
 }
 
 fn status(reply: &Value, kind: &str, nonce: u64) -> Result<Value, ExchangeError> {
@@ -126,12 +170,35 @@ impl ExchangeClient {
         // Field order is part of the MessagePack signing preimage.
         let action = json!({"type":"order","orders":[{"a":order.id.asset,"b":matches!(order.direction, Direction::Buy),"p":order.price,"s":order.shares.to_string(),"r":false,"t":{"limit":{"tif":"Gtc"}},"c":format!("{:#x}",order.id.cloid)}],"grouping":"na"});
         let reply = self.send(&action, context, signer, sign)?;
-        serde_json::from_value(status(&reply, "order", context.nonce)?).map_err(|e| {
-            ExchangeError::Unconfirmed {
-                nonce: context.nonce,
-                reason: e.to_string(),
-            }
-        })
+        let unknown = |reason| ExchangeError::Unconfirmed {
+            nonce: context.nonce,
+            reason,
+        };
+        let receipt = serde_json::from_value(status(&reply, "order", context.nonce)?)
+            .map_err(|e| unknown(e.to_string()))?;
+        match receipt {
+            WireReceipt::Resting { oid } => Ok(OrderReceipt::Resting { oid }),
+            WireReceipt::Filled {
+                oid,
+                total_sz,
+                avg_px,
+            } => match fully_executed(&total_sz, order.shares) {
+                Some(true) => Ok(OrderReceipt::Filled {
+                    oid,
+                    total_sz,
+                    avg_px,
+                }),
+                Some(false) => Ok(OrderReceipt::PartiallyFilled {
+                    oid,
+                    total_sz,
+                    avg_px,
+                }),
+                None => Err(unknown(format!(
+                    "invalid executed size {total_sz:?} for {} requested shares",
+                    order.shares
+                ))),
+            },
+        }
     }
 
     /// Cancel one outcome order by its original client ID.
@@ -153,5 +220,34 @@ impl ExchangeClient {
             nonce: context.nonce,
             reason: "unexpected cancel status".into(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn compares_executed_size_without_rounding() {
+        let requested = NonZeroU64::MAX;
+        assert_eq!(
+            fully_executed("18446744073709551615.000", requested),
+            Some(true)
+        );
+        assert_eq!(
+            fully_executed("18446744073709551614.999", requested),
+            Some(false)
+        );
+        assert_eq!(fully_executed("0.001", requested), Some(false));
+        for size in [
+            "0.0",
+            "-1",
+            "1e1",
+            "1.",
+            "1..0",
+            "18446744073709551615.001",
+            "18446744073709551616",
+        ] {
+            assert_eq!(fully_executed(size, requested), None);
+        }
     }
 }
