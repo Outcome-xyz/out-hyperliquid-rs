@@ -24,6 +24,13 @@ val collectVectors by tasks.registering(Sync::class) {
     into(vectorsDir)
 }
 
+// The host library the JVM tests load, from `cargo build -p outcome-hip4-uniffi`
+// (scripts/build-android.sh): CARGO_TARGET_DIR if set (relative to the repository root, where
+// the script runs cargo), else the workspace's target/.
+val repoRoot = rootDir.resolve("../..").normalize()
+val hostLibDir = repoRoot.resolve(System.getenv("CARGO_TARGET_DIR")?.takeIf { it.isNotEmpty() } ?: "target")
+    .resolve("debug")
+
 android {
     namespace = "xyz.outcome.hip4"
     compileSdk = 35
@@ -51,10 +58,12 @@ android {
 
     testOptions {
         unitTests.all { test ->
-            // The host library from `cargo build -p outcome-hip4-uniffi` (scripts/build-android.sh).
-            test.systemProperty("jna.library.path", "$rootDir/../../target/debug")
+            test.systemProperty("jna.library.path", hostLibDir.path)
             test.systemProperty("vectors.dir", vectorsDir.get().asFile.path)
-            test.dependsOn(collectVectors)
+            // Inputs, not just paths: a changed vector or a rebuilt library re-runs the tests.
+            test.inputs.files(collectVectors).withPropertyName("vectors")
+            test.inputs.files(fileTree(hostLibDir) { include("liboutcome_hip4_uniffi.dylib", "liboutcome_hip4_uniffi.so", "outcome_hip4_uniffi.dll") })
+                .withPropertyName("hostLibrary")
         }
     }
 }
