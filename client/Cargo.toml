@@ -35,3 +35,7 @@ k256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
 [[example]]
 name = "stream"
 required-features = ["ws"]
+
+[[example]]
+name = "live_chart"
+required-features = ["ws"]

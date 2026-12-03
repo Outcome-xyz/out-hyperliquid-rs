@@ -35,6 +35,9 @@ impl Category {
 /// A tradeable side within an event.
 #[derive(Debug, Serialize)]
 pub struct EventSide {
+    /// Last midpoint supplied via [`EventCatalog::update_midpoints`], if quoted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub midpoint: Option<String>,
     /// Display name with template placeholders filled when available.
     pub name: String,
     /// Coin to pass to the book or trades endpoint.
@@ -158,6 +161,17 @@ impl EventCatalog {
         Self(events)
     }
 
+    /// Apply a complete mids snapshot. A side absent from the new snapshot loses its old quote.
+    pub fn update_midpoints(&mut self, mids: &HashMap<String, String>) {
+        for event in &mut self.0 {
+            for market in &mut event.markets {
+                for side in &mut market.sides {
+                    side.midpoint = mids.get(&side.coin).cloned();
+                }
+            }
+        }
+    }
+
     /// Find a question or standalone event by its complete event ID.
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&Event> {
@@ -246,6 +260,7 @@ fn market(o: &Outcome, templates: &[Template], fallback: bool) -> EventMarket {
             .iter()
             .enumerate()
             .map(|(i, s)| EventSide {
+                midpoint: None,
                 name: display.side(&s.name),
                 coin: format!("#{}{i}", o.outcome),
             })

@@ -40,6 +40,28 @@ outcome IDs start with `o`. Each result includes numeric outcome IDs for trading
 side coins for book and trade queries. In an app, call `InfoClient::event_catalog()`
 once and reuse the snapshot with `list(EventQuery)` and `get(id)`. Call it again to refresh.
 
+### Prices and charts
+
+Read both side midpoints and two weeks of hourly OHLCV for the first matching testnet market.
+Use its printed numeric outcome ID for a live chart or market updates.
+
+```sh
+cargo run --example chart -- testnet BTC first
+cargo run --features ws --example live_chart -- "$outcome_id" first
+cargo run --features ws --example live_chart -- perp BTC
+cargo run --features ws --example stream -- --testnet market "$outcome_id"
+```
+
+`InfoClient::market_price` returns both sides from one snapshot. An unquoted side is
+`None`. Use `priced_event_catalog()` for a listing with midpoints. `candles()` accepts
+either side, an interval, and Unix millisecond bounds. Prices and volumes are decimal strings.
+
+With the `ws` feature, `chart::PriceFeed` loads history on connection and reconnect.
+Outcome chart bars update on midpoints, which carry no traded volume. Perpetual charts
+consume exchange candle updates and expose the current midpoint separately.
+`ws::MarketStream` also provides all mids, per-asset or bulk spot contexts, and catalog
+changes. Refresh the event catalog after a catalog change or reconnect.
+
 ## Use it in your app
 
 ```sh

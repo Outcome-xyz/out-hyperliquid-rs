@@ -29,7 +29,8 @@ Implemented means the corresponding operation exists. Partial means the Rust API
 | `adapter/hyperliquid/trading.ts` | Partial | `HIP4TradingAdapter`, `TradingAdapterConfig`, `formatPredictionPrice` | client/src, core/src/read |
 | `adapter/hyperliquid/types.ts` | Implemented | `HLMergeOutcomeAction`, `HLMergeQuestionAction`, `HLNegateOutcomeAction`, `HLSplitOutcomeAction`, `HLUserOutcomeAction` | Signed share conversions |
 | `adapter/hyperliquid/types.ts` | Implemented | `HLLedgerDelta`, `HLLedgerUpdate` | Timestamp, transaction hash and extensible delta fields |
-| `adapter/hyperliquid/types.ts` | Missing | `HLCandle`, `HLClearinghouseState`, `HLDelegatorSummary`, `HLExtraAgent`, `HLMultiSigSigners`, `HLReferralState`, `HLScheduleCancelAction`, `HLUserAbstraction`, `HLUserFees`, `HLUserRoleResponse`, `HLWebData3`, `HLWsActivePerpAssetCtxData`, `HLWsActiveSpotAssetCtxData`, `HLWsAllMidsData`, `HLWsBboData`, `HLWsClearinghouseStateEvent`, `HLWsOpenOrdersEvent`, `HLWsOutcomeMetaSideSpec`, `HLWsOutcomeMetaUpdate`, `HLWsOutcomeMetaUpdates`, `HLWsOutcomeSpec`, `HLWsQuestionSpec`, `HLWsSpotAssetCtxItem`, `HLWsSpotAssetCtxsData`, `HLWsSpotStateEvent`, `HLWsUserFillsEvent` | — |
+| `adapter/hyperliquid/types.ts` | Partial | `HLCandle`, `HLWsActivePerpAssetCtxData`, `HLWsActiveSpotAssetCtxData`, `HLWsAllMidsData`, `HLWsOutcomeMetaSideSpec`, `HLWsOutcomeMetaUpdate`, `HLWsOutcomeMetaUpdates`, `HLWsOutcomeSpec`, `HLWsQuestionSpec`, `HLWsSpotAssetCtxItem`, `HLWsSpotAssetCtxsData` | Typed candles, mids, contexts and catalog change payloads |
+| `adapter/hyperliquid/types.ts` | Missing | `HLClearinghouseState`, `HLDelegatorSummary`, `HLExtraAgent`, `HLMultiSigSigners`, `HLReferralState`, `HLScheduleCancelAction`, `HLUserAbstraction`, `HLUserFees`, `HLUserRoleResponse`, `HLWebData3`, `HLWsBboData`, `HLWsClearinghouseStateEvent`, `HLWsOpenOrdersEvent`, `HLWsSpotStateEvent`, `HLWsUserFillsEvent` | — |
 | `adapter/hyperliquid/types.ts` | Partial | `HIP4Signer`, `HLCancelResponse`, `HLCancelStatus`, `HLDeployerEntry`, `HLFill`, `HLFrontendOrder`, `HLKeywordHint`, `HLOutcome`, `HLOutcomeMeta`, `HLOutcomeTemplate`, `HLQuestion`, `HLSettledOutcome`, `HLSignature`, `HLSpotClearinghouseState`, `HLTemplateRole`, `HLTemplateRoleKind`, `HLWsL2BookData`, `HLWsTradesEvent`, `normalizeSignature`, `splitHexSignature` | client/src, core/src/read |
 | `adapter/hyperliquid/wallet.ts` | Missing | `HIP4WalletAdapter`, `SpotSendParams`, `USDC_HL_TOKEN_MAINNET`, `USDC_HL_TOKEN_TESTNET`, `USDH_ASSET_ID`, `USDH_ASSET_ID_MAINNET`, `USDH_ASSET_ID_TESTNET`, `USDH_CORE_DECIMALS`, `USDH_EVM_ADDRESS_MAINNET`, `USDH_EVM_ADDRESS_TESTNET`, `USDH_EVM_DECIMALS`, `USDH_HL_TOKEN_MAINNET`, `USDH_HL_TOKEN_TESTNET`, `USDH_SPOT_INDEX_MAINNET`, `USDH_SPOT_INDEX_TESTNET`, `USDH_SPOT_PAIR`, `USDH_SPOT_PAIR_MAINNET`, `USDH_SPOT_PAIR_TESTNET`, `USDH_TOKEN_HASH_MAINNET`, `USDH_TOKEN_HASH_TESTNET`, `USDH_TOKEN_INDEX_MAINNET`, `USDH_TOKEN_INDEX_TESTNET`, `UsdClassTransferParams`, `UsdSendParams`, `WithdrawParams` | — |
 | `adapter/types.ts` | Missing | `PredictionWalletAdapter`, `WalletActionResult` | — |
@@ -59,14 +60,14 @@ Implemented means the corresponding operation exists. Partial means the Rust API
 | `outcome-rewards/index.ts` | Partial | `outcomeRewards` | core/src/read.rs (RewardsClient) |
 | `outcome-rewards/types.ts` | Missing | `OutcomeRewardStatus`, `OutcomeRewardsLeaderboardEntry`, `OutcomeRewardsMarketId`, `OutcomeRewardsPeriodState`, `OutcomeRewardsPeriodType`, `OutcomeRewardsTodayTotals`, `OutcomeRewardsWalletReward`, `OutcomeRewardsWalletSummary`, `OutcomeRewardsWindowTotals` | — |
 | `outcome-rewards/types.ts` | Partial | `OutcomeRewardsError`, `OutcomeRewardsPeriod`, `OutcomeRewardsProgrammeTotals` | core/src/read.rs (RewardsClient) |
-| `streams/candle-utils.ts` | Missing | `PriceFeedCandle`, `candleBoundaryMs`, `intervalToMs`, `processTick` | — |
-| `streams/perp-price-feed.ts` | Missing | `PerpPriceFeedOptions`, `PerpPriceFeedSnapshot`, `createPerpPriceFeed` | — |
-| `streams/price-feed.ts` | Missing | `PriceFeedOptions`, `PriceFeedSnapshot`, `createPriceFeed` | — |
+| `streams/candle-utils.ts` | Partial | `PriceFeedCandle`, `candleBoundaryMs`, `intervalToMs`, `processTick` | Outcome midpoint OHLC accumulation in `chart::PriceFeed` |
+| `streams/perp-price-feed.ts` | Partial | `PerpPriceFeedOptions`, `PerpPriceFeedSnapshot`, `createPerpPriceFeed` | Pull-driven `PriceFeed`, exchange candles, explicit window, no synthetic gap bars |
+| `streams/price-feed.ts` | Partial | `PriceFeedOptions`, `PriceFeedSnapshot`, `createPriceFeed` | Pull-driven `PriceFeed`, per-side history and midpoint updates |
 | `types/account.ts` | Missing | `PredictionAuthState` | — |
 | `types/account.ts` | Implemented | `PredictionActivity`, `PredictionPosition` | client/src, core/src/read |
 | `types/event.ts` | Missing | `PredictionCategory`, `PredictionEvent`, `PredictionEventStatus`, `PredictionMarket`, `PredictionOutcome` | — |
 | `types/hip4-market.ts` | Missing | `BaseMarket`, `DefaultBinaryMarket`, `FetchMarketsParams`, `FetchMarketsResult`, `HIP4Market`, `LabelledBinaryMarket`, `MarketSide`, `MarketType`, `MarketsByQuestion`, `MarketsByType`, `MultiOutcomeMarket`, `PriceBucketMarket` | — |
-| `types/market.ts` | Missing | `PredictionPrice` | — |
+| `types/market.ts` | Partial | `PredictionPrice` | Two-sided `MarketPrice`, optional quotes and observation time |
 | `types/market.ts` | Partial | `PredictionOrderBook`, `PredictionOrderBookLevel`, `PredictionTrade` | client/src, core/src/read |
 | `types/trading.ts` | Missing | `PredictionBatchOrderResult`, `PredictionModifyParams` | — |
 | `types/trading.ts` | Partial | `SubBuilder` | `BuilderFee::with_splits` accepts raw share units |
@@ -85,21 +86,23 @@ The concrete adapter exposes additional methods through its members. Names below
 | HIP4Client | Implemented | `modifyOrder` (single limit order by exchange ID) |
 | HIP4Client | Implemented | `batchModifyOrders` (outcome limits by exchange ID) |
 | HIP4Client | Implemented | `fetchAllMids`, `fetchUserFillsByTime`, `fetchUserNonFundingLedgerUpdates` |
-| HIP4Client | Missing | `fetchCandleSnapshot`, `fetchClearinghouseState`, `fetchDelegatorSummary`, `fetchExtraAgents`, `fetchMultiSigSigners`, `fetchReferralState`, `fetchSpotAssetCtx`, `fetchSpotAssetCtxs`, `fetchUserAbstraction`, `fetchUserFees`, `fetchUserRole`, `submitUserSignedAction` |
+| HIP4Client | Implemented | `fetchCandleSnapshot`, `fetchSpotAssetCtxs`, `fetchSpotAssetCtx` (optional midpoint) |
+| HIP4Client | Missing | `fetchClearinghouseState`, `fetchDelegatorSummary`, `fetchExtraAgents`, `fetchMultiSigSigners`, `fetchReferralState`, `fetchUserAbstraction`, `fetchUserFees`, `fetchUserRole`, `submitUserSignedAction` |
 | HIP4DeployerAdapter | Implemented | `fetchTemplates` |
 | HIP4DeployerAdapter | Partial | `activate`, `buildMultiSig`, `deactivate`, `fetchDeployedOutcomes`, `fetchOutcome`, `fetchQuestion`, `registerAndAssociateNamedOutcome`, `registerQuestion`, `registerStandaloneOutcome`, `setSigner`, `setSubDeployers`, `settleOutcome`, `settleQuestion` |
 | HIP4DeployerAdapter | Missing | `approveAgent`, `convertToMultiSigUser`, `delegate`, `fetchSettlementQueue`, `fetchSnapshot`, `setAbstraction`, `stakeDeposit`, `stakeWithdraw`, `submitMultiSig` |
 | HIP4EventAdapter | Partial | `fetchMarkets`, `getParsedSideNameResolver`, `getSideNameResolver` |
 | HIP4EventAdapter | Implemented | `fetchCategories` (static category IDs) |
-| HIP4EventAdapter | Partial | `fetchEvent`, `fetchEvents` (discovery fields, filters, pagination; no price enrichment) |
-| HIP4EventAdapter | Missing | `ensureSideNames`, `subscribeOutcomeMetaUpdates` |
+| HIP4EventAdapter | Partial | `fetchEvent`, `fetchEvents` (discovery fields, filters, pagination, optional price enrichment) |
+| HIP4EventAdapter | Implemented | `subscribeOutcomeMetaUpdates` |
+| HIP4EventAdapter | Missing | `ensureSideNames` |
 | HIP4AccountAdapter | Implemented | `fetchActivity`, `fetchBalance`, `fetchOpenOrders`, `fetchPositions` |
 | HIP4AccountAdapter | Implemented | `subscribePositions` (blocking polling iterator, drop to unsubscribe) |
 | HIP4Auth | Partial | `getSigner`, `initAuth` |
 | HIP4Auth | Missing | `clearAuth`, `getAuthStatus` |
 | HIP4MarketDataAdapter | Implemented | `fetchOrderBook`, `fetchTrades`, `subscribeOrderBook`, `subscribeTrades` |
 | HIP4MarketDataAdapter | Partial | `destroy` |
-| HIP4MarketDataAdapter | Missing | `fetchCandles`, `fetchPrice`, `subscribeActiveAssetCtx`, `subscribeAllMids`, `subscribePerpAssetCtx`, `subscribePrice`, `subscribeSpotAssetCtxs` |
+| HIP4MarketDataAdapter | Implemented | `fetchCandles`, `fetchPrice`, `subscribeActiveAssetCtx`, `subscribeAllMids`, `subscribePerpAssetCtx`, `subscribePrice`, `subscribeSpotAssetCtxs` |
 | HIP4TradingAdapter | Partial | `cancelOrder`, `placeOrder` |
 | HIP4TradingAdapter | Implemented | `placeOrders` (mixed limit/market with indexed receipts), batch cancellation by exchange ID |
 | HIP4TradingAdapter | Implemented | `scheduleCancel`, `modifyOrder` (single limit order by exchange ID) |

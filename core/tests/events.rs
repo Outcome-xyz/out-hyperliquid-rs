@@ -75,3 +75,25 @@ fn discovery_matches_typescript() {
         );
     }
 }
+
+#[test]
+fn replacing_mids_clears_an_unquoted_side() {
+    let f: Fixture = serde_json::from_str(include_str!("../../docs/parity/events.json")).unwrap();
+    let mut catalog = EventCatalog::from_snapshot(&f.meta, &f.templates);
+    let event = catalog.list(EventQuery::default()).next().unwrap();
+    let id = event.id.clone();
+    let coin = event.markets[0].sides[0].coin.clone();
+    catalog.update_midpoints(&[(coin, "0".to_owned())].into());
+    assert_eq!(
+        catalog.get(&id).unwrap().markets[0].sides[0]
+            .midpoint
+            .as_deref(),
+        Some("0")
+    );
+    catalog.update_midpoints(&std::collections::HashMap::new());
+    assert!(
+        catalog.get(&id).unwrap().markets[0].sides[0]
+            .midpoint
+            .is_none()
+    );
+}
