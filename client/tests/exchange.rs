@@ -48,7 +48,7 @@ fn server(replies: Vec<Value>) -> (String, thread::JoinHandle<Vec<Value>>) {
 }
 
 fn sign(key: &SigningKey, digest: B256) -> Signature {
-    let (sig, parity) = key.sign_prehash_recoverable(digest.as_slice()).unwrap();
+    let (sig, parity) = key.sign_prehash_recoverable(digest.as_slice());
     Signature::from_parts(&sig.r().to_bytes(), &sig.s().to_bytes(), parity.to_byte()).unwrap()
 }
 
@@ -73,7 +73,8 @@ fn register_read_back_and_settle() {
     ]);
     let client = ExchangeClient::with_endpoint(Chain::Testnet, format!("{url}/exchange")).unwrap();
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    let signer = Address::from_public_key(key.verifying_key());
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
     let ctx = Context::new(1)
         .vault(Address::repeat_byte(0xab))
         .expires_after(80);
@@ -134,7 +135,8 @@ fn distinguish_signer_failure_rejection_and_uncertain_submission() {
     let client = ExchangeClient::with_endpoint(Chain::Testnet, url).unwrap();
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
     let ctx = Context::new(7);
-    let signer = Address::from_public_key(key.verifying_key());
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
     assert!(matches!(
         client.submit(&register(), ctx, Address::ZERO, |d| Ok(sign(&key, d))),
         Err(ExchangeError::Signing(_))

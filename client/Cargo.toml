@@ -29,7 +29,7 @@ tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"], 
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-k256 = { version = "0.13", features = ["ecdsa"] }
+k256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
 
 [[example]]
 name = "stream"

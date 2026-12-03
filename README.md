@@ -95,6 +95,8 @@ If you load an action from storage, call `OutcomeDeploy::revalidate()` before si
 
 ### Register and settle on testnet
 
+Signed submission has been exercised against a local test exchange.
+
 The [testnet example](client/examples/deployer.rs) uses an authorized deployer or agent
 address and a caller-controlled raw-digest signer. It fetches the registry, validates a
 standalone template, prints the action for review, and asks for a signature as JSON
