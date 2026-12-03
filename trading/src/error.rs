@@ -10,7 +10,8 @@ pub const MAX_ECHO_CHARS: usize = 200;
 ///
 /// Backslashes and quotes are left as they are, so the result has nothing left to escape:
 /// echoing a result that was not cut again, under the same or a larger limit, changes
-/// nothing.
+/// nothing. The cost is that an echoed control character and the same escape typed as text
+/// read the same: a newline and a typed `\n` both come back as `\n`.
 ///
 /// ```
 /// use outcome_hip4_trading::echo;
