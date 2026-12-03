@@ -27,6 +27,11 @@ on:
 permissions:
   contents: read
 
+# Every `run` step under bash with pipefail, so a failure inside a pipe fails the step.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   mobile:
     if: github.event.label.name == 'ios-ci'
