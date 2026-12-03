@@ -19,7 +19,8 @@ const SIGNIFICANT_DIGITS: usize = 5;
 ///
 /// Stricter than hip4 on purpose: the input must be a plain unsigned decimal, digits with
 /// an optional fraction (`"0.5"`, `"00.5"`, `".5"`; leading and trailing zeros are fine).
-/// hip4 trims spaces, reads exponents, and turns a negative price into `"0"`; here each of
+/// hip4 trims spaces, reads exponents, accepts a leading `+` and a trailing `.` (`"+0.5"`
+/// gives `"0.5"`, `"5."` gives `"5"`), and turns a negative price into `"0"`; here each of
 /// those is an error. hip4 also prints values of 10^21 and above in exponent form, where
 /// this prints plain digits; no real price is that large.
 ///

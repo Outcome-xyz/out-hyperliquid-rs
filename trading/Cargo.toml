@@ -19,7 +19,8 @@ workspace = true
 outcome-hip4-signing = { version = "0.1.0", path = "../signing" }
 alloy-primitives.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
+rmp-serde.workspace = true

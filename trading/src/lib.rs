@@ -17,12 +17,60 @@
 //!
 //! [`format_outcome_price`] turns price text into wire form by the rule of hip4 `1.4.0`'s
 //! `formatOutcomePrice`: five decimals below 1, five significant digits at 1 or above,
-//! rounded half-up, trailing zeros dropped by [`strip_zeros`].
+//! rounded half-up, trailing zeros dropped by [`strip_zeros`]. An [`Order`] only takes a
+//! price that is already in that form.
+//!
+//! # Actions
+//!
+//! [`OrderAction`] (with an optional [`Builder`] and its [`SubBuilder`]s),
+//! [`CancelAction`], [`ModifyAction`], [`SetReferrer`] and [`AgentSetAbstraction`]: the
+//! actions an agent key signs. Each has a checked constructor, and serializes to the exact
+//! JSON the exchange is posted and the exact `MessagePack` it hashes (through
+//! `outcome_hip4_signing::encode`). An absent optional field is left out of both, never
+//! written as `null` or `nil`.
 
+/// A literal string on the wire, such as an action's `type`: serializes as the literal
+/// and reads back only from that literal, so a stored action cannot be relabelled.
+macro_rules! wire_tag {
+    ($(#[$doc:meta])* $tag:ident, $literal:literal) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+        pub(crate) struct $tag;
+
+        impl serde::Serialize for $tag {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_str($literal)
+            }
+        }
+
+        impl<'de> serde::Deserialize<'de> for $tag {
+            fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                let raw = String::deserialize(deserializer)?;
+                if raw == $literal {
+                    Ok(Self)
+                } else {
+                    Err(serde::de::Error::invalid_value(
+                        serde::de::Unexpected::Str(&raw),
+                        &$literal,
+                    ))
+                }
+            }
+        }
+    };
+}
+
+mod account;
+mod builder;
+mod cancel;
 mod decimal;
 mod error;
+mod order;
 mod price;
 
+pub use account::{Abstraction, AgentSetAbstraction, SetReferrer};
+pub use builder::{Builder, MAX_SUB_BUILDERS, SUB_BUILDER_SHARE_TOTAL, SubBuilder};
+pub use cancel::{Cancel, CancelAction, ModifyAction};
 pub use decimal::{WirePrice, WireSize};
 pub use error::Error;
+pub use order::{AssetId, Cloid, Order, OrderAction, OrderType, Tif, asset_id};
 pub use price::{format_outcome_price, strip_zeros};

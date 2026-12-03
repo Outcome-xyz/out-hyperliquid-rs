@@ -1027,6 +1027,7 @@ version = "0.1.0"
 dependencies = [
  "alloy-primitives",
  "outcome-hip4-signing",
+ "rmp-serde",
  "serde",
  "serde_json",
  "thiserror",
