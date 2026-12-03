@@ -169,7 +169,7 @@ coordinate nonces per signer.
 
 The agent key is passed as bytes and borrowed for the call; the library makes no copy and keeps nothing. On Swift pass `Data`. On Kotlin pass a **direct** `ByteBuffer` (`ByteBuffer.allocateDirect(32)`); its bytes from `position()` to `limit()` are the key, and a heap buffer is refused with `IllegalArgumentException`. Keep the buffer reachable until the call returns, then wipe it. A key that is not 32 bytes holding a valid secp256k1 scalar is refused with `CoreError.InvalidKey`, and no error carries key bytes.
 
-The generators are vendored in `uniffi-bindgen` at the same UniFFI version. Build the phone library with `-p outcome-hip4-uniffi`, never `--workspace`: a workspace build would link the generator's tooling into it, which `just pins` checks against.
+The generators are vendored in `uniffi-bindgen` at the same UniFFI version. Phone builds must use `-p outcome-hip4-uniffi`. A `--workspace` build selects the generator too, and Cargo then compiles the generator's tooling (`cargo_metadata`, `clap` and the rest) into the phone library; no check can see that, because it depends on the command a script runs. `uniffi-bindgen` is left out of the workspace's default members, so a bare `cargo build --target …` at the root is safe as well. `just phone-tree-check` checks both: the `-p outcome-hip4-uniffi` dependency tree on each phone target, and the default members.
 
 ## Development
 

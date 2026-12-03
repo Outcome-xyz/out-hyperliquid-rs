@@ -41,7 +41,7 @@ deny:
     cargo deny --locked check
 
 # All quality gates and tests, as CI runs them.
-ci: check test features msrv deny pins
+ci: check test features msrv deny pins phone-tree-check
 
 # Check the pinned dependencies resolve to exactly the reviewed versions, and the phone
 # library links none of the binding generator's tooling.
@@ -84,6 +84,37 @@ pins:
       fi
     done
     print "ok       outcome-hip4-uniffi links no bindgen tooling"
+
+# Check no phone target links the binding generator's tooling: the `-p outcome-hip4-uniffi`
+# view on every phone target, and a bare root build (the default members, which leave
+# `uniffi-bindgen` out). A `--workspace` phone build is not covered: phone builds use `-p`.
+phone-tree-check:
+    #!/usr/bin/env zsh
+    set -euo pipefail
+    tooling_re='^(cargo_metadata|clap|uniffi_bindgen|askama|basic-toml|target-lexicon) '
+    targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin aarch64-linux-android x86_64-linux-android)
+    failed=0
+    for target in $targets; do
+      tooling=$(cargo tree --locked -p outcome-hip4-uniffi -e normal,build --target "$target" --prefix none \
+        | grep -E "$tooling_re" | sort -u || true)
+      if [[ -n "$tooling" ]]; then
+        print -u2 "leaked   outcome-hip4-uniffi links on ${target}: ${tooling//$'\n'/, }"
+        failed=1
+      else
+        print "ok       outcome-hip4-uniffi on ${target} links no bindgen tooling"
+      fi
+    done
+    # A bare `cargo build --target ...` at the root builds the default members together;
+    # if `uniffi-bindgen` were one of them, its features would unify into the library.
+    reach=$(cargo tree --locked --target aarch64-apple-ios -e normal,build -i cargo_metadata --prefix none 2>/dev/null \
+      | grep -E '^outcome-hip4-uniffi ' || true)
+    if [[ -n "$reach" ]]; then
+      print -u2 "leaked   a bare root build reaches outcome-hip4-uniffi from cargo_metadata"
+      failed=1
+    else
+      print "ok       a bare root build keeps cargo_metadata out of outcome-hip4-uniffi"
+    fi
+    exit "$failed"
 
 # Format the workspace in place.
 fmt:
