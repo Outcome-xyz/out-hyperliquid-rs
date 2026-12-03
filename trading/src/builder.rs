@@ -6,7 +6,7 @@
 
 use alloy_primitives::Address;
 use outcome_hip4_signing::LowerAddress;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::Error;
 
@@ -17,8 +17,7 @@ pub const MAX_SUB_BUILDERS: usize = 5;
 pub const SUB_BUILDER_SHARE_TOTAL: u32 = 100_000;
 
 /// One sub-builder: an address and its share of the builder fee. Wire form `{b, s}`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "crate::parse::RawSubBuilder")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct SubBuilder {
     b: LowerAddress,
     s: u32,
@@ -54,8 +53,7 @@ impl SubBuilder {
 }
 
 /// The builder that takes a fee on an order action. Wire form `{b, f, s?}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "crate::parse::RawBuilder")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Builder {
     b: LowerAddress,
     f: u32,

@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Serialize, Serializer};
 
 use crate::{Builder, Error, WirePrice, WireSize, format_outcome_price};
 
@@ -180,8 +180,7 @@ impl Serialize for Cloid {
 /// The fields are public so an order can be read back; [`OrderAction::new`] and
 /// [`crate::ModifyAction::new`] check the price again, so an order put together field by
 /// field obeys the same rule as one from [`Order::limit`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "crate::parse::RawOrder")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Order {
     /// Asset id of the outcome side.
     pub a: AssetId,
@@ -257,8 +256,7 @@ wire_tag!(
 );
 
 /// The `order` action: `{type, orders, grouping: "na", builder?}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "crate::parse::RawOrderAction")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct OrderAction {
     #[serde(rename = "type")]
     kind: OrderTag,

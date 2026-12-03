@@ -18,10 +18,12 @@
 //!    Key order and whitespace are not compared; a different key order already shows as a
 //!    hash mismatch on the app's side.
 //!
-//! The action types also implement `Deserialize` through the same raw forms and checks
-//! (steps 1 and 2), for reading from other formats. Only [`AgentAction::from_json`] adds
-//! step 3: serde's derive also reads a struct from an array, so app JSON goes through
-//! `from_json`.
+//! [`AgentAction::from_json`] is the only way in: neither the action types nor the values
+//! inside them (`Order`, `Builder`, `OrderType`, `AssetId`, `Cloid`, `Tif`, …) implement
+//! `Deserialize`, so no reader can skip step 3. serde's derive would read a struct from a
+//! JSON array, and a `Deserialize` impl cannot see escapes; both are only caught here. The
+//! raw forms below are private and exist only for `from_json`. `NoActionDeserialize`
+//! (doctests only) pins this.
 
 use alloy_primitives::Address;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -195,13 +197,13 @@ fn wire_address(text: &str) -> Result<Address, Error> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RawOrder {
+struct RawOrder {
     a: u64,
     b: bool,
     p: String,
     s: String,
     r: bool,
-    t: OrderType,
+    t: RawOrderType,
     #[serde(default, deserialize_with = "present")]
     c: Option<String>,
 }
@@ -216,7 +218,7 @@ impl TryFrom<RawOrder> for Order {
             p: WirePrice::parse(&raw.p)?,
             s: WireSize::parse(&raw.s)?,
             r: raw.r,
-            t: raw.t,
+            t: raw.t.into(),
             c: raw.c.as_deref().map(Cloid::parse).transpose()?,
         };
         order.check()?;
@@ -226,7 +228,7 @@ impl TryFrom<RawOrder> for Order {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RawSubBuilder {
+struct RawSubBuilder {
     b: String,
     s: u32,
 }
@@ -241,7 +243,7 @@ impl TryFrom<RawSubBuilder> for SubBuilder {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RawBuilder {
+struct RawBuilder {
     b: String,
     f: u32,
     #[serde(default, deserialize_with = "present")]
@@ -271,7 +273,7 @@ impl TryFrom<RawBuilder> for Builder {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RawOrderAction {
+struct RawOrderAction {
     #[serde(rename = "type")]
     _kind: OrderTag,
     orders: Vec<RawOrder>,
@@ -297,7 +299,7 @@ impl TryFrom<RawOrderAction> for OrderAction {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RawCancel {
+struct RawCancel {
     a: u64,
     o: u64,
 }
@@ -315,7 +317,7 @@ impl TryFrom<RawCancel> for Cancel {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RawCancelAction {
+struct RawCancelAction {
     #[serde(rename = "type")]
     _kind: CancelTag,
     cancels: Vec<RawCancel>,
@@ -336,7 +338,7 @@ impl TryFrom<RawCancelAction> for CancelAction {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RawModifyAction {
+struct RawModifyAction {
     #[serde(rename = "type")]
     _kind: ModifyTag,
     oid: u64,
@@ -353,7 +355,7 @@ impl TryFrom<RawModifyAction> for ModifyAction {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RawSetReferrer {
+struct RawSetReferrer {
     #[serde(rename = "type")]
     _kind: SetReferrerTag,
     code: String,
@@ -369,9 +371,10 @@ impl TryFrom<RawSetReferrer> for SetReferrer {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RawAgentSetAbstraction {
+struct RawAgentSetAbstraction {
     #[serde(rename = "type")]
     _kind: AgentSetAbstractionTag,
+    #[serde(deserialize_with = "abstraction")]
     abstraction: Abstraction,
 }
 
@@ -398,66 +401,127 @@ fn exact<'de, D: Deserializer<'de>, T: Copy>(
 }
 
 /// Only `"Gtc"`, `"Alo"`, `"Ioc"` or `"FrontendMarket"`, in that case.
-impl<'de> Deserialize<'de> for Tif {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        exact(
-            deserializer,
-            &[
-                ("Gtc", Self::Gtc),
-                ("Alo", Self::Alo),
-                ("Ioc", Self::Ioc),
-                ("FrontendMarket", Self::FrontendMarket),
-            ],
-            "\"Gtc\", \"Alo\", \"Ioc\" or \"FrontendMarket\"",
-        )
-    }
+fn tif<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Tif, D::Error> {
+    exact(
+        deserializer,
+        &[
+            ("Gtc", Tif::Gtc),
+            ("Alo", Tif::Alo),
+            ("Ioc", Tif::Ioc),
+            ("FrontendMarket", Tif::FrontendMarket),
+        ],
+        "\"Gtc\", \"Alo\", \"Ioc\" or \"FrontendMarket\"",
+    )
 }
 
 /// Only `"i"`, `"u"` or `"p"`.
-impl<'de> Deserialize<'de> for Abstraction {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        exact(
-            deserializer,
-            &[
-                ("i", Self::Disabled),
-                ("u", Self::UnifiedAccount),
-                ("p", Self::PortfolioMargin),
-            ],
-            "\"i\", \"u\" or \"p\"",
-        )
+fn abstraction<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Abstraction, D::Error> {
+    exact(
+        deserializer,
+        &[
+            ("i", Abstraction::Disabled),
+            ("u", Abstraction::UnifiedAccount),
+            ("p", Abstraction::PortfolioMargin),
+        ],
+        "\"i\", \"u\" or \"p\"",
+    )
+}
+
+/// The order's `t`: only `{"limit":{"tif":…}}`, no trigger orders, no other key.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawOrderType {
+    limit: RawLimit,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawLimit {
+    #[serde(deserialize_with = "tif")]
+    tif: Tif,
+}
+
+impl From<RawOrderType> for OrderType {
+    fn from(raw: RawOrderType) -> Self {
+        Self::Limit { tif: raw.limit.tif }
     }
 }
 
-/// Only `{"limit":{"tif":…}}`: no trigger orders, no other key.
-impl<'de> Deserialize<'de> for OrderType {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Limit {
-            tif: Tif,
-        }
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Wire {
-            limit: Limit,
-        }
-        let wire = Wire::deserialize(deserializer)?;
-        Ok(Self::Limit {
-            tif: wire.limit.tif,
-        })
-    }
-}
-
-/// Only an integer [`AssetId::try_from`] accepts.
-impl<'de> Deserialize<'de> for AssetId {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::try_from(u64::deserialize(deserializer)?).map_err(serde::de::Error::custom)
-    }
-}
-
-/// Only a string [`Cloid::parse`] accepts.
-impl<'de> Deserialize<'de> for Cloid {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::parse(&String::deserialize(deserializer)?).map_err(serde::de::Error::custom)
-    }
-}
+/// Pins that no action type, nor any value inside one, implements `Deserialize`: the only
+/// way to read an action from JSON is [`AgentAction::from_json`], which adds the
+/// no-normalising guard. Each block below must fail to compile.
+///
+/// The control block shows the pattern and every path are sound, so each failure is the
+/// missing `Deserialize`:
+///
+/// ```
+/// use outcome_hip4_trading::{
+///     Abstraction, AgentAction, AgentSetAbstraction, AssetId, Builder, Cancel, CancelAction,
+///     Cloid, ModifyAction, Order, OrderAction, OrderType, SetReferrer, SubBuilder, Tif,
+///     WirePrice,
+/// };
+/// let _ = serde_json::from_str::<WirePrice>("\"0.5\"").unwrap();
+/// assert!(AgentAction::from_json(r#"{"type":"cancel","cancels":[[100014800,1]]}"#).is_err());
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::Order>("{}");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::SubBuilder>("{}");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::Builder>("{}");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::OrderAction>("{}");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::Cancel>("{}");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::CancelAction>("{}");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::ModifyAction>("{}");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::SetReferrer>("{}");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::AgentSetAbstraction>("{}");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::AgentAction>("{}");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::OrderType>("{}");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::AssetId>("{}");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::Cloid>("{}");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::Tif>("{}");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::Abstraction>("{}");
+/// ```
+#[cfg(doctest)]
+pub struct NoActionDeserialize;
