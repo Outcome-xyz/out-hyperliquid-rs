@@ -199,7 +199,7 @@ Pushing a tag `v<version>` (or `v<version>-rc.<n>`, published as a pre-release),
 
 The release checksums (the SwiftPM checksum of the XCFramework zip, and the sha256 of the Android zip and the AAR) come only from that CI run: the XCFramework is built on the macOS runner, the Android files on the Linux runner. Never take them from a local build. Each build is reproducible on its own OS, but the Android files built on macOS differ from those built on Linux, so a local checksum is not the published one.
 
-On a pull request, the iOS job runs only when the `ios-ci` label is on it: adding the label runs it once (`ios-label.yml`), and every later push runs it again while the label stays.
+On a pull request, the iOS job runs only when the `ios-ci` label is on it: adding the label runs it once (`ios-label.yml`), and every later push runs it again while the label stays. A push to `main` runs the Rust and Android jobs but not the iOS job; apart from labelled pull requests, the iOS job runs on a release tag.
 
 ## Development
 

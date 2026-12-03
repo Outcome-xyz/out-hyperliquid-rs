@@ -3,12 +3,14 @@ name: mobile
 # The phone libraries and their bindings, on real targets: the Android job builds the
 # libraries, runs the Kotlin vector tests on the JVM and on an x86_64 emulator, and checks
 # 16 KB page alignment; the iOS job builds the XCFramework and runs the Swift vector tests on
-# the host and on an iOS simulator. The iOS job needs a macOS runner, so on a pull request it
-# runs only when the `ios-ci` label is on it. Adding the label is handled by ios-label.yml,
-# which calls this workflow for the iOS job only: a label run here would re-report `android`
-# as skipped on the same commit and hide its real result.
+# the host and on an iOS simulator. The iOS job needs a macOS runner, so it runs only on a
+# pull request with the `ios-ci` label, on a release tag (called by release.yml) and on a
+# manual run; never on a push to main. Adding the label is handled by ios-label.yml, which
+# calls this workflow for the iOS job only: a label run here would re-report `android` as
+# skipped on the same commit and hide its real result.
 #
-# A push to main seeds the caches that pull requests then restore.
+# A push to main runs the Android job, which also seeds the caches that pull requests then
+# restore. The iOS job has no cache from main; a labelled pull request builds its own.
 #
 # The release workflow calls this one with `release-artefacts: true`; it then builds without
 # any cache (Rust, Gradle, cargo-ndk, AVD) and also uploads dist/ as `android-artefacts` and
@@ -181,10 +183,14 @@ jobs:
 
   ios:
     # On a pull request only with the `ios-ci` label (on every push to it, and once when
-    # ios-label.yml sees the label added).
+    # ios-label.yml sees the label added), on a release (release.yml calls this workflow with
+    # `release-artefacts`) and on a manual run. A push to main does not run it.
     if: >-
-      github.event_name != 'pull_request' ||
-      contains(github.event.pull_request.labels.*.name, 'ios-ci')
+      inputs.release-artefacts ||
+      inputs.ios-only ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+        contains(github.event.pull_request.labels.*.name, 'ios-ci'))
     # macos-26 is the newest GA arm64 macOS label in actions/runner-images (2026-12-03; image
     # 20261123, default Xcode 26.6, iOS 26.5 simulators). Xcode is selected explicitly below so
     # an image update does not change the toolchain under the tests.
