@@ -6,7 +6,7 @@ use std::{
 };
 
 use alloy_primitives::{Address, B256};
-use outcome_hip4_core::read::Observer;
+use outcome_hip4_core::read::{Endpoint, Observer, internal::Hook};
 use outcome_hip4_deployer::{DeployerActivation, OutcomeDeploy};
 use outcome_hip4_signing::{Chain, Context, Signature};
 use reqwest::Client;
@@ -16,8 +16,8 @@ use serde_json::Value;
 use crate::{
     ExchangeError,
     exchange::{
-        ACTIVATION_KIND, Hook, LIMIT, SignerError, TIMEOUT, call_result, classify, deploy_kind,
-        prepare, unconfirmed,
+        ACTIVATION_KIND, LIMIT, SignerError, TIMEOUT, call_result, classify, deploy_kind, prepare,
+        unconfirmed,
     },
     network,
 };
@@ -170,8 +170,12 @@ impl AsyncExchangeClient {
                 }
             }
         };
-        self.hook
-            .emit(kind, call_result(&result, timed_out), started);
+        self.hook.emit(
+            Endpoint::Exchange,
+            kind,
+            call_result(&result, timed_out),
+            started.elapsed(),
+        );
         result
     }
 }

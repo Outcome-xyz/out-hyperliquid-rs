@@ -12,8 +12,15 @@ use serde_json::{Value, json};
 use super::{Book, Error, SettledOutcome, SpotMeta, Trade};
 use crate::{OutcomeMeta, Template};
 
+mod sealed {
+    pub trait Sealed {}
+}
+
 /// One `/info` request and the decoding of its response.
-pub trait Request {
+///
+/// Sealed: the set of requests, and this trait's shape, may change without a major
+/// version. Send any of them with `InfoClient::request` or `AsyncInfoClient::request`.
+pub trait Request: sealed::Sealed {
     /// The decoded response.
     type Output;
 
@@ -31,7 +38,10 @@ pub trait Request {
 
 /// All live outcomes and questions, across venues.
 #[derive(Debug, Clone, Copy, Default)]
+#[non_exhaustive]
 pub struct OutcomeMetaRequest;
+
+impl sealed::Sealed for OutcomeMetaRequest {}
 
 impl Request for OutcomeMetaRequest {
     type Output = OutcomeMeta;
@@ -55,7 +65,10 @@ impl Request for OutcomeMetaRequest {
 
 /// The current template registry.
 #[derive(Debug, Clone, Copy, Default)]
+#[non_exhaustive]
 pub struct TemplatesRequest;
+
+impl sealed::Sealed for TemplatesRequest {}
 
 impl Request for TemplatesRequest {
     type Output = Vec<Template>;
@@ -72,7 +85,10 @@ impl Request for TemplatesRequest {
 
 /// Native token metadata.
 #[derive(Debug, Clone, Copy, Default)]
+#[non_exhaustive]
 pub struct SpotMetaRequest;
+
+impl sealed::Sealed for SpotMetaRequest {}
 
 impl Request for SpotMetaRequest {
     type Output = SpotMeta;
@@ -102,6 +118,8 @@ impl SettledOutcomeRequest {
         Self { outcome }
     }
 }
+
+impl sealed::Sealed for SettledOutcomeRequest {}
 
 impl Request for SettledOutcomeRequest {
     type Output = Option<SettledOutcome>;
@@ -141,6 +159,8 @@ impl BookRequest {
     }
 }
 
+impl sealed::Sealed for BookRequest {}
+
 impl Request for BookRequest {
     type Output = Option<Book>;
     fn kind(&self) -> &'static str {
@@ -173,6 +193,8 @@ impl TradesRequest {
         Self { coin: coin.into() }
     }
 }
+
+impl sealed::Sealed for TradesRequest {}
 
 impl Request for TradesRequest {
     type Output = Vec<Trade>;
@@ -220,6 +242,8 @@ impl DeployerLimitsRequest {
     }
 }
 
+impl sealed::Sealed for DeployerLimitsRequest {}
+
 impl Request for DeployerLimitsRequest {
     type Output = DeployerLimits;
     fn kind(&self) -> &'static str {
@@ -244,7 +268,10 @@ pub struct ExchangeStatus {
 
 /// The exchange's status and server clock.
 #[derive(Debug, Clone, Copy, Default)]
+#[non_exhaustive]
 pub struct ExchangeStatusRequest;
+
+impl sealed::Sealed for ExchangeStatusRequest {}
 
 impl Request for ExchangeStatusRequest {
     type Output = ExchangeStatus;
@@ -290,6 +317,8 @@ impl UserRateLimitRequest {
     }
 }
 
+impl sealed::Sealed for UserRateLimitRequest {}
+
 impl Request for UserRateLimitRequest {
     type Output = Option<RateBudget>;
     fn kind(&self) -> &'static str {
@@ -303,7 +332,29 @@ impl Request for UserRateLimitRequest {
     }
 }
 
-/// An account's abstraction mode, for example `"default"` or `"disabled"`.
+/// An account's abstraction mode.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AbstractionMode {
+    /// `"default"`.
+    Default,
+    /// `"disabled"`.
+    Disabled,
+    /// Any other published mode, kept verbatim.
+    Other(String),
+}
+
+impl From<String> for AbstractionMode {
+    fn from(mode: String) -> Self {
+        match mode.as_str() {
+            "default" => Self::Default,
+            "disabled" => Self::Disabled,
+            _ => Self::Other(mode),
+        }
+    }
+}
+
+/// An account's abstraction mode. `None` when the exchange returns no mode.
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
 pub struct UserAbstractionRequest {
@@ -319,16 +370,19 @@ impl UserAbstractionRequest {
     }
 }
 
+impl sealed::Sealed for UserAbstractionRequest {}
+
 impl Request for UserAbstractionRequest {
-    type Output = Option<String>;
+    type Output = Option<AbstractionMode>;
     fn kind(&self) -> &'static str {
         "userAbstraction"
     }
     fn payload(&self) -> Value {
         json!({"type": "userAbstraction", "user": format!("{:#x}", self.user)})
     }
-    fn decode(&self, body: Value) -> Result<Option<String>, Error> {
-        Ok(serde_json::from_value(body)?)
+    fn decode(&self, body: Value) -> Result<Option<AbstractionMode>, Error> {
+        let mode: Option<String> = serde_json::from_value(body)?;
+        Ok(mode.map(AbstractionMode::from))
     }
 }
 
@@ -356,8 +410,12 @@ pub struct OutcomeContext {
 }
 
 /// Contexts for every outcome side coin, keyed by coin, from `spotMetaAndAssetCtxs`.
+/// Empty when no outcome is live; a protocol error only when the contexts array is missing.
 #[derive(Debug, Clone, Copy, Default)]
+#[non_exhaustive]
 pub struct OutcomeContextsRequest;
+
+impl sealed::Sealed for OutcomeContextsRequest {}
 
 impl Request for OutcomeContextsRequest {
     type Output = BTreeMap<String, OutcomeContext>;
@@ -391,7 +449,10 @@ impl Request for OutcomeContextsRequest {
 
 /// Mid prices keyed by coin, as the exact decimal text published.
 #[derive(Debug, Clone, Copy, Default)]
+#[non_exhaustive]
 pub struct AllMidsRequest;
+
+impl sealed::Sealed for AllMidsRequest {}
 
 impl Request for AllMidsRequest {
     type Output = BTreeMap<String, String>;
@@ -417,7 +478,10 @@ pub struct PerpDex {
 
 /// Perp dexes in registry order, `None` for the main dex.
 #[derive(Debug, Clone, Copy, Default)]
+#[non_exhaustive]
 pub struct PerpDexsRequest;
+
+impl sealed::Sealed for PerpDexsRequest {}
 
 impl Request for PerpDexsRequest {
     type Output = Vec<Option<PerpDex>>;
@@ -454,7 +518,10 @@ pub struct PerpMeta {
 
 /// Perp universes for every dex, in the same order as `perpDexs`.
 #[derive(Debug, Clone, Copy, Default)]
+#[non_exhaustive]
 pub struct AllPerpMetasRequest;
+
+impl sealed::Sealed for AllPerpMetasRequest {}
 
 impl Request for AllPerpMetasRequest {
     type Output = Vec<PerpMeta>;
@@ -533,8 +600,12 @@ mod tests {
         };
         assert_eq!(mode.decode(Value::Null).unwrap(), None);
         assert_eq!(
-            mode.decode(json!("disabled")).unwrap().as_deref(),
-            Some("disabled")
+            mode.decode(json!("disabled")).unwrap(),
+            Some(AbstractionMode::Disabled)
+        );
+        assert_eq!(
+            mode.decode(json!("unifiedAccount")).unwrap(),
+            Some(AbstractionMode::Other("unifiedAccount".into()))
         );
     }
 

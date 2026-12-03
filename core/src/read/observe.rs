@@ -45,7 +45,9 @@ impl CallResult {
 pub struct Call<'a> {
     /// The endpoint.
     pub endpoint: Endpoint,
-    /// The request `type` tag, for example `outcomeMeta` or `outcomeDeploy`.
+    /// What was called: the `/info` request type (`outcomeMeta`), the deployer operation
+    /// (`settleOutcome`, `registerQuestionFromTemplate`), or the exchange action type
+    /// (`order`, `cancelByCloid`, `activateOutcomeDeployer`).
     pub kind: &'a str,
     /// How it ended.
     pub result: CallResult,
@@ -78,21 +80,19 @@ pub trait Observer: Send + Sync {
 }
 
 /// A shared, optional observer that clients can clone and print.
+#[doc(hidden)]
 #[derive(Clone, Default)]
-pub(crate) struct Hook(Option<Arc<dyn Observer>>);
+pub struct Hook(Option<Arc<dyn Observer>>);
 
 impl Hook {
-    pub(crate) fn new(observer: Arc<dyn Observer>) -> Self {
+    /// Wraps an observer.
+    #[must_use]
+    pub fn new(observer: Arc<dyn Observer>) -> Self {
         Self(Some(observer))
     }
 
-    pub(crate) fn emit(
-        &self,
-        endpoint: Endpoint,
-        kind: &str,
-        result: CallResult,
-        elapsed: Duration,
-    ) {
+    /// Reports one call, if an observer is set.
+    pub fn emit(&self, endpoint: Endpoint, kind: &str, result: CallResult, elapsed: Duration) {
         if let Some(observer) = &self.0 {
             observer.on_call(&Call {
                 endpoint,
@@ -118,6 +118,7 @@ pub(crate) fn read_result<T>(result: &Result<T, super::Error>) -> CallResult {
     match result {
         Ok(_) => CallResult::Success,
         Err(super::Error::Http(error)) if error.is_timeout() => CallResult::Timeout,
+        Err(super::Error::Timeout) => CallResult::Timeout,
         Err(_) => CallResult::Failed,
     }
 }

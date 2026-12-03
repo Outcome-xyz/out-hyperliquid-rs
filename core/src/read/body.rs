@@ -1,0 +1,80 @@
+//! Bounded blocking body reads, shared by every blocking client.
+//!
+//! reqwest's blocking timeout restarts for the headers and for every `read`, so a server
+//! that trickles bytes could hold a call open far past it. Reading here stops once the
+//! caller's deadline passes, which bounds a call to at most twice its timeout.
+
+use std::{
+    io::{self, Read},
+    time::Instant,
+};
+
+/// Why a bounded body read stopped early.
+#[derive(Debug)]
+pub enum BodyFailure {
+    /// The body exceeded the byte limit.
+    TooLarge,
+    /// The deadline passed, or the transport timed out.
+    Timeout,
+    /// The transport failed.
+    Transport(io::Error),
+}
+
+/// Whether an I/O error is a transport timeout.
+#[must_use]
+pub fn io_timed_out(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::TimedOut
+        || error
+            .get_ref()
+            .and_then(|inner| inner.downcast_ref::<reqwest::Error>())
+            .is_some_and(reqwest::Error::is_timeout)
+}
+
+/// Reads `body` to the end, failing past `max` bytes or after `deadline`.
+/// # Errors
+/// Returns the [`BodyFailure`] that stopped the read.
+pub fn read_capped(
+    mut body: impl Read,
+    max: u64,
+    deadline: Instant,
+) -> Result<Vec<u8>, BodyFailure> {
+    let mut bytes = Vec::new();
+    let mut chunk = [0u8; 16 * 1024];
+    loop {
+        if Instant::now() >= deadline {
+            return Err(BodyFailure::Timeout);
+        }
+        match body.read(&mut chunk) {
+            Ok(0) => return Ok(bytes),
+            Ok(n) => {
+                bytes.extend_from_slice(&chunk[..n]);
+                if bytes.len() as u64 > max {
+                    return Err(BodyFailure::TooLarge);
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) if io_timed_out(&error) => return Err(BodyFailure::Timeout),
+            Err(error) => return Err(BodyFailure::Transport(error)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn stops_at_the_limit_and_the_deadline() {
+        let later = Instant::now() + Duration::from_secs(5);
+        assert_eq!(read_capped(&b"abc"[..], 3, later).unwrap(), b"abc");
+        assert!(matches!(
+            read_capped(&b"abcd"[..], 3, later),
+            Err(BodyFailure::TooLarge)
+        ));
+        assert!(matches!(
+            read_capped(&b"abc"[..], 3, Instant::now()),
+            Err(BodyFailure::Timeout)
+        ));
+    }
+}

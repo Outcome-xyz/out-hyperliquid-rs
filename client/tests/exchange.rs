@@ -273,7 +273,7 @@ fn presigned_submission_verifies_before_sending() {
         .unwrap();
     assert_eq!(
         outcome_hip4_client::deploy_acceptance(&response),
-        outcome_hip4_client::DeployAcceptance::Typed(16638)
+        outcome_hip4_client::DeployAcceptance::Assigned(16638)
     );
     let requests = task.join().unwrap();
     assert_eq!(
@@ -327,7 +327,7 @@ async fn async_submission_matches_blocking_classification_and_reports_calls() {
         .unwrap();
     assert_eq!(
         outcome_hip4_client::deploy_acceptance(&accepted),
-        outcome_hip4_client::DeployAcceptance::Untyped
+        outcome_hip4_client::DeployAcceptance::Unassigned
     );
     assert!(matches!(
         client.submit(&register(), ctx, signer, |d| Ok(sign(&key, d))).await,
@@ -485,4 +485,181 @@ async fn an_async_stall_before_headers_is_unconfirmed_and_reported_as_timeout() 
         vec![(KIND.to_owned(), CallResult::Timeout)]
     );
     task.join().unwrap();
+}
+
+/// Accepts one request, sends `head`, then one byte every 100 ms for about 3 s.
+fn trickling(head: &'static str) -> (String, thread::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let task = thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let _ = socket.write_all(head.as_bytes());
+        for _ in 0..30 {
+            thread::sleep(Duration::from_millis(100));
+            if socket
+                .write_all(b" ")
+                .and_then(|()| socket.flush())
+                .is_err()
+            {
+                return;
+            }
+        }
+    });
+    (url, task)
+}
+
+const SLOW_HEAD: &str =
+    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100000\r\n\r\n";
+
+#[test]
+fn a_trickling_blocking_reply_stops_near_the_timeout() {
+    use outcome_hip4_client::read::CallResult;
+    use std::{sync::Arc, time::Instant};
+
+    let (url, _task) = trickling(SLOW_HEAD);
+    let recorder = Arc::new(Recorder::default());
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
+        .unwrap()
+        .with_timeout(Duration::from_millis(300))
+        .unwrap()
+        .with_observer(recorder.clone());
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let started = Instant::now();
+    assert!(matches!(
+        client.submit(&register(), Context::new(8), signer_of(&key), |d| Ok(sign(
+            &key, d
+        ))),
+        Err(ExchangeError::Unconfirmed { nonce: 8, .. })
+    ));
+    assert!(
+        started.elapsed() < Duration::from_millis(1500),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![(KIND.to_owned(), CallResult::Timeout)]
+    );
+}
+
+#[test]
+fn a_blocking_stall_before_headers_is_reported_as_timeout() {
+    use outcome_hip4_client::read::CallResult;
+    use std::sync::Arc;
+
+    let (url, task) = stalling("");
+    let recorder = Arc::new(Recorder::default());
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
+        .unwrap()
+        .with_timeout(Duration::from_millis(300))
+        .unwrap()
+        .with_observer(recorder.clone());
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    assert!(matches!(
+        client.submit(&register(), Context::new(9), signer_of(&key), |d| Ok(sign(
+            &key, d
+        ))),
+        Err(ExchangeError::Unconfirmed { nonce: 9, .. })
+    ));
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![(KIND.to_owned(), CallResult::Timeout)]
+    );
+    task.join().unwrap();
+}
+
+#[test]
+fn failures_before_sending_are_not_reported_as_calls() {
+    use std::sync::Arc;
+
+    let recorder = Arc::new(Recorder::default());
+    // Nothing listens here: any send would fail and be reported.
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, "http://127.0.0.1:9/exchange")
+        .unwrap()
+        .with_observer(recorder.clone());
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer = signer_of(&key);
+    assert!(matches!(
+        client.submit(&register(), Context::new(1), signer, |_| Err(
+            "cancelled".into()
+        )),
+        Err(ExchangeError::Signer(_))
+    ));
+    let other_nonce = sign(
+        &key,
+        outcome_hip4_signing::l1_action_digest(&register(), Context::new(2), Chain::Testnet)
+            .unwrap(),
+    );
+    assert!(matches!(
+        client.submit_signed(&register(), Context::new(1), signer, other_nonce),
+        Err(ExchangeError::Signing(_))
+    ));
+    assert!(recorder.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn order_rejections_and_odd_cancel_statuses_are_labelled() {
+    use alloy_primitives::B128;
+    use outcome_hip4_client::{
+        read::{CallResult, Side},
+        trading::{Direction, LimitOrder, OrderId},
+    };
+    use std::sync::Arc;
+
+    let (url, task) = server(vec![
+        json!({"status":"ok","response":{"type":"order","data":{"statuses":[{"error":"price too far"}]}}}),
+        json!({"status":"ok","response":{"type":"cancel","data":{"statuses":["already canceled"]}}}),
+    ]);
+    let recorder = Arc::new(Recorder::default());
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
+        .unwrap()
+        .with_observer(recorder.clone());
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer = signer_of(&key);
+    let id = OrderId::new(1, Side::First, B128::repeat_byte(6)).unwrap();
+    let order = LimitOrder::new(id, Direction::Buy, "0.5", 1.try_into().unwrap()).unwrap();
+    assert!(matches!(
+        client.place_limit(&order, Context::new(1), signer, |d| Ok(sign(&key, d))),
+        Err(ExchangeError::Rejected(reason)) if reason == "price too far"
+    ));
+    assert!(matches!(
+        client.cancel_order(id, Context::new(2), signer, |d| Ok(sign(&key, d))),
+        Err(ExchangeError::Unconfirmed { nonce: 2, .. })
+    ));
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![
+            ("order".to_owned(), CallResult::Rejected),
+            ("cancelByCloid".to_owned(), CallResult::Failed),
+        ]
+    );
+    task.join().unwrap();
+}
+
+#[cfg(feature = "async")]
+#[tokio::test]
+async fn an_async_stall_mid_body_is_reported_as_timeout() {
+    use outcome_hip4_client::{AsyncExchangeClient, read::CallResult};
+    use std::sync::Arc;
+
+    let (url, _task) = trickling(SLOW_HEAD);
+    let recorder = Arc::new(Recorder::default());
+    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, url)
+        .unwrap()
+        .with_timeout(Duration::from_millis(300))
+        .unwrap()
+        .with_observer(recorder.clone());
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    assert!(matches!(
+        client
+            .submit(&register(), Context::new(10), signer_of(&key), |d| Ok(
+                sign(&key, d)
+            ))
+            .await,
+        Err(ExchangeError::Unconfirmed { nonce: 10, .. })
+    ));
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![(KIND.to_owned(), CallResult::Timeout)]
+    );
 }

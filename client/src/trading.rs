@@ -6,7 +6,7 @@ use outcome_hip4_signing::{Context, Signature};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::{ExchangeClient, ExchangeError, read::Side};
+use crate::{ExchangeClient, ExchangeError, SignerError, read::Side};
 
 /// Side of the trade in the selected outcome token.
 #[derive(Clone, Copy, Debug)]
@@ -121,7 +121,7 @@ impl ExchangeClient {
         order: &LimitOrder,
         context: Context,
         signer: Address,
-        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+        sign: impl FnOnce(B256) -> Result<Signature, SignerError>,
     ) -> Result<OrderReceipt, ExchangeError> {
         // Field order is part of the MessagePack signing preimage.
         let action = json!({"type":"order","orders":[{"a":order.id.asset,"b":matches!(order.direction, Direction::Buy),"p":order.price,"s":order.shares.to_string(),"r":false,"t":{"limit":{"tif":"Gtc"}},"c":format!("{:#x}",order.id.cloid)}],"grouping":"na"});
@@ -143,7 +143,7 @@ impl ExchangeClient {
         id: OrderId,
         context: Context,
         signer: Address,
-        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+        sign: impl FnOnce(B256) -> Result<Signature, SignerError>,
     ) -> Result<(), ExchangeError> {
         let action = json!({"type":"cancelByCloid","cancels":[{"asset":id.asset,"cloid":format!("{:#x}",id.cloid)}]});
         self.send_then("cancelByCloid", &action, context, signer, sign, |reply| {

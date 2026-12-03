@@ -2,6 +2,7 @@
 //! Amounts remain decimal strings; consumers choose their exact arithmetic policy.
 
 mod account;
+mod body;
 #[cfg(feature = "async")]
 mod nonblocking;
 mod observe;
@@ -11,18 +12,24 @@ pub use account::{Balance, Fill, OpenOrder, OrderStatus};
 #[cfg(feature = "async")]
 pub use nonblocking::AsyncInfoClient;
 pub(crate) use observe::Hook;
+
+/// Plumbing shared with `outcome-hip4-client`. Not part of the public API.
+#[doc(hidden)]
+pub mod internal {
+    pub use super::body::{BodyFailure, io_timed_out, read_capped};
+    pub use super::observe::Hook;
+}
 pub use observe::{Call, CallResult, Endpoint, Observer};
 pub use request::{
-    AllMidsRequest, AllPerpMetasRequest, BookRequest, DeployerLimits, DeployerLimitsRequest,
-    ExchangeStatus, ExchangeStatusRequest, OutcomeContext, OutcomeContextsRequest,
-    OutcomeMetaRequest, PerpAsset, PerpDex, PerpDexsRequest, PerpMeta, RateBudget, Request,
-    SettledOutcomeRequest, SpotMetaRequest, TemplatesRequest, TradesRequest,
+    AbstractionMode, AllMidsRequest, AllPerpMetasRequest, BookRequest, DeployerLimits,
+    DeployerLimitsRequest, ExchangeStatus, ExchangeStatusRequest, OutcomeContext,
+    OutcomeContextsRequest, OutcomeMetaRequest, PerpAsset, PerpDex, PerpDexsRequest, PerpMeta,
+    RateBudget, Request, SettledOutcomeRequest, SpotMetaRequest, TemplatesRequest, TradesRequest,
     UserAbstractionRequest, UserRateLimitRequest, live_perps,
 };
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::Read,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -43,7 +50,11 @@ pub const REWARDS_URL: &str = "https://pd-liquidity-rewards-payouts.outcome-e91.
 
 /// Read transport/protocol failure. HTTP status remains available on the source.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
+    /// The call ran past its timeout while the response body was still arriving.
+    #[error("response body timed out")]
+    Timeout,
     /// Request, HTTP status, or response decoding failed.
     #[error(transparent)]
     Http(#[from] reqwest::Error),
@@ -236,6 +247,7 @@ pub struct InfoClient {
     client: Client,
     endpoint: String,
     max_response_bytes: u64,
+    timeout: Duration,
     hook: Hook,
 }
 
@@ -248,6 +260,7 @@ impl InfoClient {
             client: client(TIMEOUT)?,
             endpoint: endpoint.into(),
             max_response_bytes: DEFAULT_RESPONSE_LIMIT,
+            timeout: TIMEOUT,
             hook: Hook::default(),
         })
     }
@@ -259,12 +272,13 @@ impl InfoClient {
         self
     }
 
-    /// Replace the default 15-second timeout, which covers connecting through reading the
-    /// whole response.
+    /// Replace the default 15-second timeout. It bounds connecting and the headers, and
+    /// reading stops once it has passed, so a call takes at most twice this long.
     /// # Errors
     /// Returns a transport error if the client cannot be rebuilt.
     pub fn with_timeout(mut self, timeout: Duration) -> Result<Self, Error> {
         self.client = client(timeout)?;
+        self.timeout = timeout;
         Ok(self)
     }
 
@@ -293,13 +307,14 @@ impl InfoClient {
     }
 
     fn send(&self, payload: &serde_json::Value) -> Result<serde_json::Value, Error> {
+        let deadline = Instant::now() + self.timeout;
         let response = self
             .client
             .post(&self.endpoint)
             .json(payload)
             .send()?
             .error_for_status()?;
-        decode(response, self.max_response_bytes)
+        decode(response, self.max_response_bytes, deadline)
     }
 
     fn post<T: DeserializeOwned>(&self, payload: &serde_json::Value) -> Result<T, Error> {
@@ -397,11 +412,11 @@ typed_reads! {
     /// Read an account's abstraction mode.
     /// # Errors
     /// Returns HTTP/JSON errors.
-    fn user_abstraction(user: Address) -> Option<String> = UserAbstractionRequest { user };
+    fn user_abstraction(user: Address) -> Option<AbstractionMode> = UserAbstractionRequest { user };
 
-    /// Read market contexts for every outcome side coin.
+    /// Read market contexts for every outcome side coin; empty when none are live.
     /// # Errors
-    /// Returns HTTP/JSON errors, or a protocol error if contexts are missing.
+    /// Returns HTTP/JSON errors, or a protocol error if the contexts array is missing.
     fn outcome_contexts() -> BTreeMap<String, OutcomeContext> = OutcomeContextsRequest;
 
     /// Read mid prices keyed by coin, as published text.
@@ -420,16 +435,19 @@ fn client(timeout: Duration) -> Result<Client, reqwest::Error> {
 fn decode<T: DeserializeOwned>(
     response: reqwest::blocking::Response,
     max_bytes: u64,
+    deadline: Instant,
 ) -> Result<T, Error> {
     if response.content_length().is_some_and(|n| n > max_bytes) {
         return Err(Error::Protocol("response exceeds byte limit".into()));
     }
-    let mut bytes = Vec::new();
-    response
-        .take(max_bytes.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(body_error)?;
-    parse_limited(&bytes, max_bytes)
+    match body::read_capped(response, max_bytes, deadline) {
+        Ok(bytes) => parse_limited(&bytes, max_bytes),
+        Err(body::BodyFailure::TooLarge) => {
+            Err(Error::Protocol("response exceeds byte limit".into()))
+        }
+        Err(body::BodyFailure::Timeout) => Err(Error::Timeout),
+        Err(body::BodyFailure::Transport(error)) => Err(body_error(error)),
+    }
 }
 
 /// Keeps the transport error, timeouts included, behind a failed blocking body read.
@@ -484,7 +502,7 @@ impl RewardsClient {
             .get(format!("{}/v1/rewards", self.base))
             .send()?
             .error_for_status()?;
-        decode(response, self.max_response_bytes)
+        decode(response, self.max_response_bytes, Instant::now() + TIMEOUT)
     }
     /// Read the latest 500 finalized periods. This is not a complete history.
     /// # Errors
@@ -495,7 +513,7 @@ impl RewardsClient {
             .get(format!("{}/v1/rewards/periods?limit=500", self.base))
             .send()?
             .error_for_status()?;
-        decode(response, self.max_response_bytes)
+        decode(response, self.max_response_bytes, Instant::now() + TIMEOUT)
     }
 }
 

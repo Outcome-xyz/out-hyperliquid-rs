@@ -1,11 +1,13 @@
 use std::{
-    io::Read,
     sync::Arc,
     time::{Duration, Instant},
 };
 
 use alloy_primitives::{Address, B256};
-use outcome_hip4_core::read::{Call, CallResult, Endpoint, Observer};
+use outcome_hip4_core::read::{
+    CallResult, Endpoint, Observer,
+    internal::{BodyFailure, Hook, read_capped},
+};
 use outcome_hip4_deployer::{DeployerActivation, OutcomeDeploy};
 use outcome_hip4_signing::{Chain, Context, LowerAddress, Signature, l1_action_digest};
 use reqwest::{StatusCode, blocking::Client};
@@ -55,15 +57,15 @@ pub enum ExchangeError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DeployAcceptance {
-    /// The response carried the new outcome's index.
-    Typed(u64),
-    /// Accepted without an identity (`"type":"default"`). Find the outcome in `outcomeMeta`.
-    Untyped,
+    /// The response named the new outcome's index.
+    Assigned(u64),
+    /// Accepted without naming an outcome (`"type":"default"`). Find it in `outcomeMeta`.
+    Unassigned,
 }
 
 /// Reads the identity an accepted deploy response carries, given the payload returned by
 /// [`ExchangeClient::submit`]. Anything without a valid outcome index is
-/// [`DeployAcceptance::Untyped`]: the action was accepted, so reconcile read-only.
+/// [`DeployAcceptance::Unassigned`]: the action was accepted, so reconcile read-only.
 #[must_use]
 pub fn deploy_acceptance(response: &Value) -> DeployAcceptance {
     if response.get("type").and_then(Value::as_str) == Some("outcomeDeploy")
@@ -72,9 +74,9 @@ pub fn deploy_acceptance(response: &Value) -> DeployAcceptance {
             .and_then(Value::as_u64)
             .filter(|outcome| *outcome > 0)
     {
-        return DeployAcceptance::Typed(outcome);
+        return DeployAcceptance::Assigned(outcome);
     }
-    DeployAcceptance::Untyped
+    DeployAcceptance::Unassigned
 }
 
 #[derive(Serialize)]
@@ -160,15 +162,6 @@ pub(crate) fn unconfirmed(nonce: u64, reason: String) -> ExchangeError {
     ExchangeError::Unconfirmed { nonce, reason }
 }
 
-/// Whether a body-read failure was the client timeout.
-pub(crate) fn io_timed_out(error: &std::io::Error) -> bool {
-    error.kind() == std::io::ErrorKind::TimedOut
-        || error
-            .get_ref()
-            .and_then(|inner| inner.downcast_ref::<reqwest::Error>())
-            .is_some_and(reqwest::Error::is_timeout)
-}
-
 /// The metric label for a finished submission.
 pub(crate) fn call_result<T>(result: &Result<T, ExchangeError>, timed_out: bool) -> CallResult {
     match result {
@@ -187,37 +180,6 @@ pub(crate) fn deploy_kind(action: &OutcomeDeploy) -> &'static str {
 /// The observer kind for a venue activation.
 pub(crate) const ACTIVATION_KIND: &str = "activateOutcomeDeployer";
 
-/// A shared optional observer for submissions, printable for `Debug`.
-#[derive(Clone, Default)]
-pub(crate) struct Hook(Option<Arc<dyn Observer>>);
-
-impl Hook {
-    pub(crate) fn new(observer: Arc<dyn Observer>) -> Self {
-        Self(Some(observer))
-    }
-
-    pub(crate) fn emit(&self, kind: &str, result: CallResult, started: Instant) {
-        if let Some(observer) = &self.0 {
-            observer.on_call(&Call::new(
-                Endpoint::Exchange,
-                kind,
-                result,
-                started.elapsed(),
-            ));
-        }
-    }
-}
-
-impl std::fmt::Debug for Hook {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(if self.0.is_some() {
-            "Hook(set)"
-        } else {
-            "Hook(none)"
-        })
-    }
-}
-
 fn http(timeout: Duration) -> Result<Client, ExchangeError> {
     Client::builder()
         .timeout(timeout)
@@ -233,6 +195,7 @@ pub struct ExchangeClient {
     http: Client,
     endpoint: String,
     chain: Chain,
+    timeout: Duration,
     hook: Hook,
 }
 
@@ -252,16 +215,18 @@ impl ExchangeClient {
             http: http(TIMEOUT)?,
             chain,
             endpoint: endpoint.into(),
+            timeout: TIMEOUT,
             hook: Hook::default(),
         })
     }
 
-    /// Replace the default 15-second timeout, which covers connecting through reading the
-    /// whole response.
+    /// Replace the default 15-second timeout. It bounds connecting and the headers, and
+    /// reading stops once it has passed, so a submission takes at most twice this long.
     /// # Errors
     /// Returns an error if the HTTP transport cannot be rebuilt.
     pub fn with_timeout(mut self, timeout: Duration) -> Result<Self, ExchangeError> {
         self.http = http(timeout)?;
+        self.timeout = timeout;
         Ok(self)
     }
 
@@ -337,19 +302,28 @@ impl ExchangeClient {
             }
             Ok(response) => {
                 let status = response.status();
-                let mut bytes = Vec::new();
-                match response.take(LIMIT + 1).read_to_end(&mut bytes) {
-                    Ok(_) => classify(status, &bytes, context.nonce),
-                    Err(error) => {
-                        timed_out = io_timed_out(&error);
+                match read_capped(response, LIMIT, started + self.timeout) {
+                    Ok(bytes) => classify(status, &bytes, context.nonce),
+                    Err(BodyFailure::TooLarge) => {
+                        Err(unconfirmed(context.nonce, "response exceeds 1 MiB".into()))
+                    }
+                    Err(BodyFailure::Timeout) => {
+                        timed_out = true;
+                        Err(unconfirmed(context.nonce, "response body timed out".into()))
+                    }
+                    Err(BodyFailure::Transport(error)) => {
                         Err(unconfirmed(context.nonce, error.to_string()))
                     }
                 }
             }
         }
         .and_then(interpret);
-        self.hook
-            .emit(kind, call_result(&result, timed_out), started);
+        self.hook.emit(
+            Endpoint::Exchange,
+            kind,
+            call_result(&result, timed_out),
+            started.elapsed(),
+        );
         result
     }
 }
@@ -363,27 +337,27 @@ mod tests {
     fn deploy_acceptance_reads_typed_identity_only_when_valid() {
         assert_eq!(
             deploy_acceptance(&json!({"type":"outcomeDeploy","data":{"outcome":16638}})),
-            DeployAcceptance::Typed(16638)
+            DeployAcceptance::Assigned(16638)
         );
         assert_eq!(
             deploy_acceptance(&json!({"type":"default"})),
-            DeployAcceptance::Untyped
+            DeployAcceptance::Unassigned
         );
         assert_eq!(
             deploy_acceptance(&json!({"type":"outcomeDeploy","data":{"outcome":"1"}})),
-            DeployAcceptance::Untyped
+            DeployAcceptance::Unassigned
         );
         assert_eq!(
             deploy_acceptance(&json!({"type":"outcomeDeploy","data":{"outcome":0}})),
-            DeployAcceptance::Untyped
+            DeployAcceptance::Unassigned
         );
         assert_eq!(
             deploy_acceptance(&json!({"type":"outcomeDeploy"})),
-            DeployAcceptance::Untyped
+            DeployAcceptance::Unassigned
         );
         assert_eq!(
             deploy_acceptance(&json!({"type":"outcomeDeploy","data":{"outcome":16638.0}})),
-            DeployAcceptance::Untyped
+            DeployAcceptance::Unassigned
         );
     }
 
