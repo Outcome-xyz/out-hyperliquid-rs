@@ -338,3 +338,86 @@ fn partial_execution_reconciles_after_canceling_remainder() {
         format!("{cloid:#x}")
     );
 }
+
+#[test]
+fn limit_time_in_force_matches_typescript_actions_and_signing_inputs() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, LimitOrder, OrderId, OrderReceipt, TimeInForce},
+    };
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let cloid = fixture["clientId"].as_str().unwrap().parse().unwrap();
+    let ctx = Context::new(fixture["nonce"].as_u64().unwrap());
+    let id = OrderId::new(27_590, Side::First, cloid).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    for vector in fixture["vectors"].as_array().unwrap() {
+        let name = vector["name"].as_str().unwrap();
+        let order = LimitOrder::new(id, Direction::Buy, "0.51", 20.try_into().unwrap()).unwrap();
+        let order = match name {
+            "default" => order,
+            "immediateOrCancel" => order.with_time_in_force(TimeInForce::ImmediateOrCancel),
+            "postOnlyReject" | "postOnlyRest" => order.with_time_in_force(TimeInForce::PostOnly),
+            _ => panic!("unhandled reference case {name}"),
+        };
+        let mut replies = vec![vector["response"].clone()];
+        if name == "immediateOrCancel" {
+            // The exchange cancels the seven unexecuted shares without a second write.
+            replies.push(json!([]));
+        }
+        let (url, task) = server(replies);
+        let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+        let hash = vector["connectionId"].as_str().unwrap().parse().unwrap();
+        let result = client.place_limit(&order, ctx, signer, |digest| {
+            assert_eq!(
+                digest,
+                outcome_hip4_signing::agent_digest(Chain::Testnet, hash),
+                "{name}"
+            );
+            Ok(sign(&key, digest))
+        });
+        let ts = &vector["typescriptResult"];
+        match name {
+            "default" | "immediateOrCancel" => {
+                let OrderReceipt::PartiallyFilled {
+                    oid,
+                    total_sz,
+                    avg_px,
+                } = result.unwrap()
+                else {
+                    panic!("expected partial execution")
+                };
+                assert_eq!(oid.to_string(), ts["orderId"]);
+                assert_eq!(total_sz, ts["shares"]);
+                assert_eq!(avg_px, "0.51");
+            }
+            "postOnlyRest" => {
+                let OrderReceipt::Resting { oid } = result.unwrap() else {
+                    panic!("expected resting receipt")
+                };
+                assert_eq!(oid.to_string(), ts["orderId"]);
+            }
+            _ => assert!(
+                matches!(result,Err(ExchangeError::Rejected(reason)) if reason == ts["error"])
+            ),
+        }
+        if name == "immediateOrCancel" {
+            let open = InfoClient::new(&url)
+                .unwrap()
+                .outcome_open_orders(Address::repeat_byte(2))
+                .unwrap();
+            assert!(open.is_empty());
+        }
+        let requests = task.join().unwrap();
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|r| r.get("action").is_some())
+                .count(),
+            1
+        );
+        assert_eq!(requests[0]["action"], vector["action"], "{name}");
+    }
+}

@@ -47,7 +47,7 @@ only the exchange's recent account-wide window.
 Use a funded testnet trading account and its own signer or an approved API wallet.
 List markets with `cargo run --example browse -- --testnet`. Add an outcome ID to see
 both sides and their best prices. Choose a side, a limit price strictly
-between 0 and 1, and a positive whole number of shares. Orders are good until canceled.
+between 0 and 1, and a positive whole number of shares. Orders default to good until canceled.
 Generate a fresh 16-byte client order ID for each new order and save it.
 
 ```sh
@@ -60,7 +60,11 @@ cargo run --example retail -- status "$ACCOUNT" "$CLOID"
 cargo run --example account -- testnet "$ACCOUNT"
 ```
 
-A placement can execute immediately and leave shares open. For example, buying 20
+Append `ioc` to the placement command to execute available shares at the limit or better
+and cancel any remainder automatically. Append `post-only` to rest on the book; an
+order that would immediately match is rejected. Both use the same client-ID status lookup.
+
+A default GTC placement can execute immediately and leave shares open. For example, buying 20
 shares and executing 13 at 0.51 costs 6.63 before fees. The receipt reports a
 partial fill. Check `status` for the remaining 7. After cancellation those shares
 are unexecuted and the 13 executed shares remain in the account. Match the receipt’s
