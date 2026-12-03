@@ -20,6 +20,7 @@ from eth_account.messages import encode_typed_data
 from eth_utils import keccak
 
 from hyperliquid.utils.signing import (
+    MULTI_SIG_ENVELOPE_SIGN_TYPES,
     action_hash,
     add_multi_sig_fields,
     add_multi_sig_types,
@@ -69,16 +70,28 @@ def inner_envelope(action):
     return "0x" + action_hash([MASTER, LEADER, action], None, NONCE, None).hex()
 
 
-def wrapper_hash(inner):
+def wrapper_hash(inner, chain_id="0x66eee", vault=None, expiry=None):
     wrapper = {
         "type": "multiSig",
-        "signatureChainId": "0x66eee",
+        "signatureChainId": chain_id,
         "signatures": SIGS,
         "payload": {"multiSigUser": MASTER, "outerSigner": LEADER, "action": inner},
     }
     without_tag = wrapper.copy()
     del without_tag["type"]
-    return "0x" + action_hash(without_tag, None, NONCE, None).hex()
+    return "0x" + action_hash(without_tag, vault, NONCE, expiry).hex()
+
+
+def leader_digest(network, chain_id, vault=None, expiry=None):
+    message = {
+        "signatureChainId": chain_id,
+        "hyperliquidChain": network,
+        "multiSigActionHash": wrapper_hash(REGISTER_STANDALONE, chain_id, vault, expiry),
+        "nonce": NONCE,
+    }
+    payload = user_signed_payload("HyperliquidTransaction:SendMultiSig", MULTI_SIG_ENVELOPE_SIGN_TYPES, message)
+    signable = encode_typed_data(full_message=payload)
+    return "0x" + keccak(b"\x19" + signable.version + signable.header + signable.body).hex()
 
 
 def user_signed(action_type, **fields):
@@ -276,8 +289,7 @@ print(
             # One step past l1ActionHash: the phantom-Agent EIP-712 wrapper, which is
             # what a signer signs. Both networks, because they differ only in the
             # `source` discriminant ("a" / "b") and nothing else would catch a swap.
-            # The multi-sig paths reuse this same wrapper over a different connection
-            # id, and those ids are pinned by the two sections below.
+            # Inner L1 signatures also use Agent. The leader uses SendMultiSig.
             "agentDigest": {
                 chain: {
                     "registerStandaloneOutcome": agent_digest(REGISTER_STANDALONE, mainnet),
@@ -300,6 +312,12 @@ print(
                 **{k: wrapper_hash(v) for k, v in USER_ACTIONS.items()},
                 "userSetAbstractionWire": wrapper_hash(abstraction_wire),
                 "registerStandaloneOutcome": wrapper_hash(REGISTER_STANDALONE),
+            },
+            "leaderDigest": {
+                "mainnet": leader_digest("Mainnet", "0xa4b1"),
+                "testnet": leader_digest("Testnet", "0x66eee"),
+                "mainnetSdkDomain": leader_digest("Mainnet", "0x66eee"),
+                "vaultAndExpiry": leader_digest("Testnet", "0x66eee", MASTER, NONCE + 60000),
             },
             "userSignedPayload": {
                 k: {

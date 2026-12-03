@@ -67,6 +67,12 @@
     "userSetAbstractionWire": "0x4aa8cf30a5f4611645ac46441cc2722a4e52d745890a5f6a66bf2e5935ad0d16",
     "registerStandaloneOutcome": "0xb729b2335f85dbb74da2a836f95f989f59e7896061b6a41d41449e173a371dcf"
   },
+  "leaderDigest": {
+    "mainnet": "0xfd63f857f9cc5d86965128926adc606772feaf0793548b4d2c79086d31cf5c2f",
+    "testnet": "0x05ad26e177631bff8f56b5a91f696eb0f75ee03d6a76e6eaaf4eb5c35d6eea7d",
+    "mainnetSdkDomain": "0xb98327ef53dc1267779c6433581fae652dfefe375df8dbab09a4592dedaa7f50",
+    "vaultAndExpiry": "0x929c1d259d146376440aa0d8d988f604c48874c9ca7526f2eb43efdf34e6edc1"
+  },
   "userSignedPayload": {
     "approveAgent": {
       "types": [
