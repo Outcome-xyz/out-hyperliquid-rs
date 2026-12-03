@@ -430,12 +430,6 @@ impl<A: Serialize> MultiSigAction<A> {
             return Err(Error::SignatureChainId);
         }
         let chain_id = U256::from_str_radix(hex, 16).map_err(|_| Error::SignatureChainId)?;
-        let mut domain = eip712_domain! {
-            name: "HyperliquidSignTransaction",
-            version: "1",
-            verifying_contract: Address::ZERO,
-        };
-        domain.chain_id = Some(chain_id);
         // The colon in the protocol's primary type cannot be a Solidity identifier.
         let type_hash = keccak256(b"HyperliquidTransaction:SendMultiSig(string hyperliquidChain,bytes32 multiSigActionHash,uint64 nonce)");
         let message = (
@@ -444,15 +438,7 @@ impl<A: Serialize> MultiSigAction<A> {
             self.connection_id(context)?,
             context.nonce,
         );
-        let struct_hash = keccak256(message.abi_encode());
-        Ok(keccak256(
-            [
-                b"\x19\x01".as_slice(),
-                domain.separator().as_slice(),
-                struct_hash.as_slice(),
-            ]
-            .concat(),
-        ))
+        Ok(user_digest(chain_id, keccak256(message.abi_encode())))
     }
 
     /// Computes the intermediate envelope hash used by [`Self::leader_digest`].
@@ -482,6 +468,42 @@ impl<A: Serialize> MultiSigAction<A> {
             context,
         )
     }
+}
+
+fn user_digest(chain_id: U256, struct_hash: B256) -> B256 {
+    let mut domain = eip712_domain! {
+        name: "HyperliquidSignTransaction",
+        version: "1",
+        verifying_contract: Address::ZERO,
+    };
+    domain.chain_id = Some(chain_id);
+    keccak256(
+        [
+            b"\x19\x01".as_slice(),
+            domain.separator().as_slice(),
+            struct_hash.as_slice(),
+        ]
+        .concat(),
+    )
+}
+
+/// Master-wallet EIP-712 digest for a builder-fee approval. The percentage string
+/// must match the submitted action exactly, including its percent sign.
+#[must_use]
+pub fn builder_fee_digest(chain: Chain, builder: Address, max_fee_rate: &str, nonce: u64) -> B256 {
+    let type_hash = keccak256(b"HyperliquidTransaction:ApproveBuilderFee(string hyperliquidChain,string maxFeeRate,address builder,uint64 nonce)");
+    let message = (
+        type_hash,
+        keccak256(chain.name()),
+        keccak256(max_fee_rate),
+        builder,
+        nonce,
+    );
+    let chain_id: u64 = match chain {
+        Chain::Mainnet => 42_161,
+        Chain::Testnet => 421_614,
+    };
+    user_digest(U256::from(chain_id), keccak256(message.abi_encode()))
 }
 
 #[cfg(test)]

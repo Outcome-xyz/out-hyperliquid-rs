@@ -122,6 +122,21 @@ bypass the local notional check. The exchange determines allowed size precision.
 Pass the builder results to `place_checked_limits` to submit valid entries and
 receive each local error or exchange receipt in input order.
 
+Builder fees are opt-in. The account owner's master wallet signs
+`approve_builder_fee(builder, max_fee, nonce, owner, sign)`; a zero ceiling revokes
+approval. Read the ceiling with `InfoClient::max_builder_fee(owner, builder)`.
+Both the ceiling and the order fee use tenths of a basis point (25 = 0.025%).
+
+```rust
+let fee = BuilderFee::new(builder, 25).with_splits(&[(partner, 50_000)])?;
+let trading = client.clone().with_builder_fee(Some(fee));
+```
+
+This directs half the builder fee to the partner. Each limit order can override
+the client default with `LimitOrder::with_builder_fee`. Market orders use the
+selected client's default. All submitted orders in a batch must resolve to the
+same builder, rate, and splits. [Hyperliquid builder codes](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/builder-codes)
+
 For batches, use `ExchangeClient::place_limits` with distinct client IDs or
 `cancel_orders` with exchange order IDs and their outcome sides. Each call signs
 one request. Inspect every result in input order: some entries can succeed while

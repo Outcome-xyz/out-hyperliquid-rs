@@ -91,6 +91,46 @@ async function sizingVector() {
     accepted: result.results.map(r => r.success) };
 }
 
+async function builderVector() {
+  const builder = "0x" + "AB".repeat(20);
+  let action;
+  const client = { testnet: true, log() {}, placeOrder(request) {
+    action = request;
+    return { status: "ok", response: { type: "order", data: { statuses: [{ resting: { oid } }, { resting: { oid: oid+1 } }] } } };
+  }};
+  const signer = { signTypedData: async () => ({ r: "0x1", s: "0x1", v: 27 }) };
+  const trading = new HIP4TradingAdapter(client, { getSigner: () => signer }, {
+    builderAddress: builder, builderFee: 25, subBuilders: [{ address: "0x" + "CD".repeat(20), share: 50000 }],
+  });
+  const result = await trading.placeOrders([source, { ...source, builderAddress: builder.toLowerCase(), builderFee: 25 }]);
+  if (!result.success) throw Error(JSON.stringify(result));
+  action.orders.forEach((order, i) => { order.c = "0x" + ["01", "02"][i].repeat(16); });
+  return { action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })) };
+}
+
+// Encode the fixed-width EIP-712 fields in the typed data supplied by the TS SDK.
+function approvalVector(isMainnet) {
+  const sdk = require(process.argv[2]);
+  const { keccak256 } = require(require("node:path").join(require("node:path").dirname(require.resolve(process.argv[2])), "adapter/hyperliquid/signing.js"));
+  const hash = data => Buffer.from(keccak256(Buffer.from(data)));
+  const struct = (type, fields, values) => hash(Buffer.concat([
+    hash(type + "(" + fields.map(f => f.type + " " + f.name).join(",") + ")"),
+    ...fields.map(({ name, type }) => {
+      const v = values[name];
+      if (type === "string") return hash(v);
+      const hex = BigInt(v).toString(16);
+      return Buffer.from(hex.padStart(64, "0"), "hex");
+    }),
+  ]));
+  const typed = sdk.getBuilderFeeApprovalTypedData("0x" + "ab".repeat(20), "0.025%", nonce, isMainnet);
+  const domain = struct("EIP712Domain", [
+    { type: "string", name: "name" }, { type: "string", name: "version" },
+    { type: "uint256", name: "chainId" }, { type: "address", name: "verifyingContract" },
+  ], typed.domain);
+  const message = struct(typed.primaryType, typed.types[typed.primaryType], typed.message);
+  return sdk.bytesToHex(hash(Buffer.concat([Buffer.from([25, 1]), domain, message])));
+}
+
 async function main() {
   const vectors = await Promise.all(cases.map(vector));
   const market = await Promise.all([
@@ -99,6 +139,6 @@ async function main() {
     ["unmatched", undefined, { error: "Market order could not immediately match" }, { type: "market", side: "buy", price: undefined }],
   ].map(vector));
   const schedules = await Promise.all([1800000060000, 1800000120000, null].map((time, i) => scheduleVector(time, 1800000000000 + i)));
-  console.log(JSON.stringify({ nonce, clientId, vectors, market, sizing: await sizingVector(), modify: await modifyVector(), batchModify: batchModifyVector(), schedules }, null, 2));
+  console.log(JSON.stringify({ nonce, clientId, vectors, market, sizing: await sizingVector(), builder: await builderVector(), approvals: { mainnet: approvalVector(true), testnet: approvalVector(false) }, modify: await modifyVector(), batchModify: batchModifyVector(), schedules }, null, 2));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
