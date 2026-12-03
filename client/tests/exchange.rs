@@ -1153,3 +1153,108 @@ fn wallet_builder_approval_and_readback_match_reference() {
         assert_eq!(requests[3]["action"]["maxFeeRate"], "0%");
     }
 }
+
+#[test]
+fn share_conversions_match_typescript_wire_and_signatures() {
+    use outcome_hip4_client::trading::{
+        MergeAmount::{All, Exact},
+        ShareConversion::*,
+    };
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let vectors = fixture["conversions"].as_array().unwrap();
+    let conversions = [
+        SplitOutcome {
+            outcome: 5,
+            amount: "12.500",
+        },
+        MergeOutcome {
+            outcome: 5,
+            amount: Exact("10.000"),
+        },
+        MergeOutcome {
+            outcome: 5,
+            amount: All,
+        },
+        MergeQuestion {
+            question: 3,
+            amount: Exact("0.010"),
+        },
+        MergeQuestion {
+            question: 3,
+            amount: All,
+        },
+        NegateOutcome {
+            question: 3,
+            outcome: 5,
+            amount: "20",
+        },
+    ];
+    assert_eq!(vectors.len(), conversions.len());
+    let (url, task) = server(vec![json!({"status":"ok"}); vectors.len()]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    for (action, v) in conversions.into_iter().zip(vectors) {
+        client
+            .convert_shares(action, Context::new(1), signer, |digest| {
+                assert_eq!(
+                    digest,
+                    outcome_hip4_signing::agent_digest(
+                        Chain::Testnet,
+                        v["connectionId"].as_str().unwrap().parse().unwrap()
+                    )
+                );
+                Ok(sign(&key, digest))
+            })
+            .unwrap();
+    }
+    for (req, v) in task.join().unwrap().iter().zip(vectors) {
+        assert_eq!(req["action"], v["action"]);
+    }
+}
+
+#[test]
+fn share_conversions_validate_and_distinguish_rejection_from_uncertainty() {
+    use outcome_hip4_client::trading::{MergeAmount, ShareConversion};
+    let (url, task) = server(vec![
+        json!({"status":"err","response":{"error":"insufficient paired shares"}}),
+        Value::Null,
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    for amount in ["0.000", "-1", "", "1e2", "1.2.3"] {
+        let conversion = ShareConversion::MergeOutcome {
+            outcome: 5,
+            amount: MergeAmount::Exact(amount),
+        };
+        assert!(matches!(
+            client.convert_shares(conversion, Context::new(1), Address::ZERO, |_| panic!(
+                "unexpected signature"
+            )),
+            Err(ExchangeError::InvalidOrder(_))
+        ));
+    }
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let merge = |nonce| {
+        client.convert_shares(
+            ShareConversion::MergeOutcome {
+                outcome: 5,
+                amount: MergeAmount::All,
+            },
+            Context::new(nonce),
+            signer,
+            |d| Ok(sign(&key, d)),
+        )
+    };
+    assert!(
+        matches!(merge(2),Err(ExchangeError::Rejected(message)) if message=="insufficient paired shares")
+    );
+    assert!(matches!(
+        merge(3),
+        Err(ExchangeError::Unconfirmed { nonce: 3, .. })
+    ));
+    assert_eq!(task.join().unwrap().len(), 2);
+}
