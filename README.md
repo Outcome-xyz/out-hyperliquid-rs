@@ -4,75 +4,38 @@ A Rust SDK for [Hyperliquid HIP-4 outcome markets](https://hyperliquid.gitbook.i
 
 Support for [HIP-3 builder-deployed perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals) is planned.
 
-## Quick start
+## Quick start: follow an outcome market
 
-Read a market snapshot and print the underlying asset and threshold for each price market that has both. You’ll need Rust 1.94.1 or later.
-
-```sh
-cargo new hip4-demo
-cd hip4-demo
-cargo add outcome-hip4-core --git https://github.com/Outcome-xyz/out-hyperliquid-rs
-cargo add serde_json
-```
-
-Replace `src/main.rs` with:
-
-```rust
-use outcome_hip4_core::{OutcomeMeta, read_deployed_outcomes};
-use std::io;
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let snapshot: OutcomeMeta = serde_json::from_reader(io::stdin().lock())?;
-    for market in read_deployed_outcomes(&snapshot.outcomes, &snapshot.questions, None) {
-        if let (Some(asset), Some(threshold)) = (market.perp, market.threshold) {
-            println!("#{}: {asset} threshold {threshold}", market.outcome_id);
-        }
-    }
-    Ok(())
-}
-```
-
-Try it with a sample snapshot:
+Browse ten live markets on mainnet with Rust 1.94.1 or later. These public data examples work without a wallet or API key.
 
 ```sh
-echo '{"outcomes":[{"outcome":7,"name":"template:binaryPrice4","description":"perp:BTC|threshold:50000"}],"questions":[]}' | cargo run --quiet
-# Output: #7: BTC threshold 50000
+git clone https://github.com/Outcome-xyz/out-hyperliquid-rs.git
+cd out-hyperliquid-rs
+cargo run -p outcome-hip4-client --example browse
 ```
 
-For live data, pipe the mainnet response into the same program. Hyperliquid documents the `outcomeMeta` and `outcomeTemplates` requests in the [HIP-4 read API](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-4-deployer-actions#read-api).
+Each listing shows the outcome ID and the coin for each side. Enter an ID from the listing to see the best bid and ask on both sides. Then enter one of its side coins (including the leading `#`) to stream that side's books and trades. Press Ctrl-C to stop.
 
 ```sh
-curl -fsS https://api.hyperliquid.xyz/info \
-  -H 'Content-Type: application/json' -d '{"type":"outcomeMeta"}' | cargo run --quiet
+read -r outcome_id
+cargo run -p outcome-hip4-client --example browse -- "$outcome_id"
+read -r side_coin
+cargo run -p outcome-hip4-client --features ws --example stream -- "$side_coin"
 ```
 
-## HTTP and live market data
-
-Use `outcome-hip4-client` for blocking HTTP reads and signed deployer requests. Its
-`read::InfoClient` fetches templates, outcome and token metadata, settlements, books,
-and recent trades. `read::RewardsClient` reads public reward totals and finalized periods.
-In async applications, run the blocking HTTP clients on a blocking thread.
-
-```rust
-use outcome_hip4_client::read::InfoClient;
-
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let info = InfoClient::new("https://api.hyperliquid.xyz/info")?;
-    let snapshot = info.outcome_meta()?;
-    println!("{} live outcomes", snapshot.outcomes.len());
-    Ok(())
-}
-```
-
-Enable the client's `ws` feature to subscribe to books and trades with Tokio. From a checkout:
+## Use it in your app
 
 ```sh
-cargo run -p outcome-hip4-client --features ws --example stream -- BTC
+cargo add outcome-hip4-client --git https://github.com/Outcome-xyz/out-hyperliquid-rs --features ws
 ```
 
-Pass a side coin such as `'#70'` for outcome 7, side 0. A new `Connected` event marks
-each session. Continue polling after `Disconnected` to reconnect and restore your feeds.
-Use a fresh book snapshot after reconnect. Trades may have gaps during an interruption.
+`read::InfoClient` fetches templates, live outcomes, settlements, books, and recent trades.
+HTTP calls are blocking. In a Tokio application, run them on a blocking thread. The optional
+`ws::MarketStream` is async. After a disconnect, continue polling to restore subscriptions.
+Each `Connected` event starts a new session. Refresh the book and account for possible gaps in trades.
+
+Retail order placement, cancellation, open orders, and account fills are outside this release.
+[Market browsing example](client/examples/browse.rs) · [Streaming example](client/examples/stream.rs) · [HIP-4 read API](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-4-deployer-actions#read-api)
 
 ## Choose a crate
 
