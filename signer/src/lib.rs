@@ -57,7 +57,17 @@ pub enum Error {
 }
 
 /// An L1 action's hash and the agent signature over it.
+///
+/// Only this crate builds one, so a field can be added without a breaking release:
+///
+/// ```compile_fail
+/// use outcome_hip4_signer::L1Signature;
+/// fn rebuild(s: L1Signature) -> L1Signature {
+///     L1Signature { action_hash: s.action_hash, signature: s.signature }
+/// }
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct L1Signature {
     /// The action's connection id, the value signed inside the phantom `Agent` struct.
     pub action_hash: B256,

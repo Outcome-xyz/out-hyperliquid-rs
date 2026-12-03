@@ -72,6 +72,7 @@ pub fn asset_id(outcome_id: u32, side_index: u8) -> Result<AssetId, Error> {
 
 /// Time in force of a limit order, as the exchange spells it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Tif {
     /// Good till cancelled: rests on the book.
     Gtc,
@@ -106,6 +107,7 @@ impl Serialize for Tif {
 
 /// The order's `t` field. Only limit orders: trigger orders are not built here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum OrderType {
     /// `{"limit":{"tif":…}}`.
     Limit {

@@ -96,3 +96,83 @@ pub use error::{Error, MAX_ECHO_CHARS, echo};
 pub use order::{AssetId, Cloid, Order, OrderAction, OrderType, Tif, asset_id};
 pub use parse::AgentAction;
 pub use price::{format_outcome_price, strip_zeros};
+
+/// Pins that the public enums may grow without a breaking release: a match outside this
+/// crate needs a wildcard arm. Each block below must fail to compile.
+///
+/// The control block matches each with a wildcard and compiles:
+///
+/// ```
+/// use outcome_hip4_trading::{Abstraction, AgentAction, OrderType, Tif};
+/// fn tif(t: Tif) -> u8 {
+///     match t {
+///         Tif::Gtc => 0,
+///         _ => 1,
+///     }
+/// }
+/// fn abstraction(a: Abstraction) -> u8 {
+///     match a {
+///         Abstraction::Disabled => 0,
+///         _ => 1,
+///     }
+/// }
+/// fn order_type(t: OrderType) -> u8 {
+///     match t {
+///         OrderType::Limit { .. } => 0,
+///         _ => 1,
+///     }
+/// }
+/// fn action(a: &AgentAction) -> u8 {
+///     match a {
+///         AgentAction::Order(_) => 0,
+///         _ => 1,
+///     }
+/// }
+/// ```
+///
+/// ```compile_fail
+/// use outcome_hip4_trading::Tif;
+/// fn tif(t: Tif) -> u8 {
+///     match t {
+///         Tif::Gtc => 0,
+///         Tif::Alo => 1,
+///         Tif::Ioc => 2,
+///         Tif::FrontendMarket => 3,
+///     }
+/// }
+/// ```
+///
+/// ```compile_fail
+/// use outcome_hip4_trading::Abstraction;
+/// fn abstraction(a: Abstraction) -> u8 {
+///     match a {
+///         Abstraction::Disabled => 0,
+///         Abstraction::UnifiedAccount => 1,
+///         Abstraction::PortfolioMargin => 2,
+///     }
+/// }
+/// ```
+///
+/// ```compile_fail
+/// use outcome_hip4_trading::OrderType;
+/// fn order_type(t: OrderType) -> u8 {
+///     match t {
+///         OrderType::Limit { .. } => 0,
+///     }
+/// }
+/// ```
+///
+/// ```compile_fail
+/// use outcome_hip4_trading::AgentAction;
+/// fn action(a: &AgentAction) -> u8 {
+///     match a {
+///         AgentAction::Order(_) => 0,
+///         AgentAction::Cancel(_) => 1,
+///         AgentAction::Modify(_) => 2,
+///         AgentAction::SetReferrer(_) => 3,
+///         AgentAction::AgentSetAbstraction(_) => 4,
+///     }
+/// }
+/// ```
+#[cfg(doctest)]
+pub struct NonExhaustiveEnums;

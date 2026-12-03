@@ -48,6 +48,7 @@ impl SetReferrer {
 
 /// The account abstraction mode, as `agentSetAbstraction` sets it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Abstraction {
     /// `"i"`: no abstraction.
     Disabled,

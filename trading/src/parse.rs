@@ -39,6 +39,7 @@ use crate::{
 
 /// One action an agent key signs, as read from or written to the app's JSON.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AgentAction {
     /// `order`.
     Order(OrderAction),
