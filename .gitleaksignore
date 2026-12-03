@@ -4,3 +4,6 @@ b3b4b2bb85d15caba4ee85cdb7daf6e2706d0a82:crates/outcome-hip4-deployer/tests/pari
 
 # Kotlin lambda parameter named `key` in the Android vector test; no secret.
 b1c204a53932f52d3bfd74fcae6bf7d33ec781ab:bindings/android/src/sharedTest/kotlin/xyz/outcome/hip4/VectorChecks.kt:generic-api-key:50
+
+# The Android emulator cache key in mobile.yml (avd-34-aosp_atd-x86_64); no secret.
+d41f8d380a9a4194600626bb7ea79a4490343fd7:.github/workflows/mobile.yml:generic-api-key:140
