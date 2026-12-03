@@ -7,7 +7,7 @@
 #                                            libraries and the Kotlin file) and
 #                                            dist/outcome-hip4.aar (./gradlew assembleRelease)
 #
-# Needs cargo-ndk, the two Rust targets, and NDK 29.0.14206865 in ANDROID_NDK_HOME; the AAR
+# Needs cargo-ndk 4.1.2, the two Rust targets, and NDK 29.0.14206865 in ANDROID_NDK_HOME; the AAR
 # also needs JAVA_HOME (JDK 17) and ANDROID_HOME.
 #
 # Phone builds are always `-p outcome-hip4-uniffi`: a `--workspace` build would unify the
@@ -35,8 +35,12 @@ if [[ "$found_version" != "$ndk_version" ]]; then
   echo "ANDROID_NDK_HOME holds NDK ${found_version:-of unknown version}; want $ndk_version" >&2
   exit 1
 fi
-if ! cargo ndk --version >/dev/null 2>&1; then
-  echo "cargo-ndk is missing: cargo install --locked cargo-ndk" >&2
+# cargo-ndk adds its own linker flags, so another version can change the libraries' bytes
+# and the release checksums.
+cargo_ndk_version=4.1.2
+found_cargo_ndk=$(cargo ndk --version 2>/dev/null | sed -n 's/^cargo-ndk //p' || true)
+if [[ "$found_cargo_ndk" != "$cargo_ndk_version" ]]; then
+  echo "cargo-ndk ${found_cargo_ndk:-is missing}; want $cargo_ndk_version: cargo install --locked cargo-ndk --version $cargo_ndk_version" >&2
   exit 1
 fi
 
@@ -66,6 +70,11 @@ for lib in "${libs[@]}"; do
   echo "size     $(basename "$(dirname "$lib")") $lib_name: ${kb} KB"
 done
 
+# The checked-in Kotlin bindings were generated from the host library; regenerate them from
+# the Android library and require the same bytes. Before any release file is written, so a
+# stale Kotlin file never lands in dist/.
+scripts/check-bindings.sh --library "$jni_libs/arm64-v8a/$lib_name"
+
 if ((release_zip)); then
   mkdir -p dist
   zip=$root/dist/outcome-hip4-android.zip
@@ -84,13 +93,12 @@ if ((release_zip)); then
   echo "wrote    dist/outcome-hip4-android.zip"
 
   (cd bindings/android && ./gradlew --quiet assembleRelease)
-  cp bindings/android/build/outputs/aar/outcome-hip4-release.aar dist/outcome-hip4.aar
+  aar=bindings/android/build/outputs/aar/outcome-hip4-release.aar
+  scripts/check-16kb.sh "$aar"
+  cp "$aar" dist/outcome-hip4.aar
   echo "wrote    dist/outcome-hip4.aar"
   for file in dist/outcome-hip4-android.zip dist/outcome-hip4.aar; do
     echo "sha256   $(shasum -a 256 "$file" | cut -d' ' -f1)  $file"
   done
 fi
 
-# The checked-in Kotlin bindings were generated from the host library; regenerate them from
-# the Android library and require the same bytes.
-scripts/check-bindings.sh --library "$jni_libs/arm64-v8a/$lib_name"

@@ -127,7 +127,7 @@ ios-test: ios
     cd bindings/swift && swift test
     scripts/test-ios-sim.sh
 
-# Build the Android libraries (arm64-v8a, x86_64) and the host library. Needs cargo-ndk, ANDROID_NDK_HOME.
+# Build the Android libraries (arm64-v8a, x86_64) and the host library. Needs cargo-ndk 4.1.2, ANDROID_NDK_HOME.
 android *args:
     scripts/build-android.sh {{args}}
 
@@ -275,10 +275,12 @@ doctor:
     # Only `just vectors-hip4` needs Node; it installs the pinned packages itself.
     print "note     Node 22 or later and npm are needed only by: just vectors-hip4"
     # Only `just android` and `just android-test` need these; they are notes, not failures.
-    if ndk_version=$(cargo ndk --version 2>/dev/null); then
+    # scripts/build-android.sh requires exactly this version: it shapes the libraries' bytes.
+    ndk_version=$(cargo ndk --version 2>/dev/null || true)
+    if [[ "$ndk_version" == "cargo-ndk 4.1.2" ]]; then
       print "note     ${ndk_version} (just android)"
     else
-      print "note     cargo-ndk is missing; just android needs it (cargo install --locked cargo-ndk)"
+      print "note     cargo-ndk 4.1.2 is needed by just android, found: ${ndk_version:-none} (cargo install --locked cargo-ndk --version 4.1.2)"
     fi
     for var in JAVA_HOME ANDROID_HOME ANDROID_NDK_HOME; do
       if [[ -n "${(P)var:-}" && -d "${(P)var}" ]]; then
