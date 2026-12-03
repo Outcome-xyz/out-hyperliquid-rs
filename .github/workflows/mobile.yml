@@ -137,16 +137,21 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-35-x86_64
+          key: avd-34-aosp_atd-x86_64
 
       # Only to fill the cache; a release run creates the AVD in the test step below.
+      # A private repo gets a 2-core runner, where a full API 35 Google image does not boot within
+      # 10 minutes. The Automated Test Device image (API 34, x86_64) is built for headless CI and
+      # boots in about two; the library's minSdk is 28, so the tests lose nothing.
       - name: Create the AVD and its snapshot
         if: ${{ !inputs.release-artefacts && steps.avd-cache.outputs.cache-hit != 'true' }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 35
+          api-level: 34
           arch: x86_64
-          target: google_apis
+          target: aosp_atd
+          ram-size: 3072M
+          emulator-boot-timeout: 900
           force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
@@ -157,9 +162,11 @@ jobs:
       - name: Kotlin tests on the emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 35
+          api-level: 34
           arch: x86_64
-          target: google_apis
+          target: aosp_atd
+          ram-size: 3072M
+          emulator-boot-timeout: 900
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
