@@ -29,9 +29,17 @@ pairs=(
 )
 
 cargo build --locked -p outcome-hip4-uniffi
+# Cargo's own answer for the target directory, so CARGO_TARGET_DIR and build.target-dir
+# are honoured.
+target_dir=$(cargo metadata --locked --format-version 1 --no-deps \
+  | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
+if [[ -z "$target_dir" ]]; then
+  echo "could not read the target directory from cargo metadata" >&2
+  exit 1
+fi
 case "$(uname -s)" in
-  Darwin) lib=target/debug/liboutcome_hip4_uniffi.dylib ;;
-  *) lib=target/debug/liboutcome_hip4_uniffi.so ;;
+  Darwin) lib=$target_dir/debug/liboutcome_hip4_uniffi.dylib ;;
+  *) lib=$target_dir/debug/liboutcome_hip4_uniffi.so ;;
 esac
 
 tmp=$(mktemp -d)
