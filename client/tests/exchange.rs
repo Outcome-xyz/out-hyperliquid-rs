@@ -421,3 +421,91 @@ fn limit_time_in_force_matches_typescript_actions_and_signing_inputs() {
         assert_eq!(requests[0]["action"], vector["action"], "{name}");
     }
 }
+
+#[test]
+fn modify_order_matches_reference_and_reconciles_ambiguous_responses() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, LimitOrder, OrderId, OrderReceipt, TimeInForce},
+    };
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let reference = &fixture["modify"];
+    let oid = reference["action"]["oid"].as_u64().unwrap();
+    let replacement_id = fixture["clientId"].as_str().unwrap().parse().unwrap();
+    let id = OrderId::new(27_590, Side::First, replacement_id).unwrap();
+    let order = LimitOrder::new(id, Direction::Buy, "0.49", 21.try_into().unwrap())
+        .unwrap()
+        .with_time_in_force(TimeInForce::PostOnly);
+    let status = |tag: &str, sz: &str| json!({"status":"order","order":{"status":tag,"statusTimestamp":3,"order":{"coin":"#275900","side":"B","limitPx":"0.49","sz":sz,"origSz":"21","oid":oid+1,"timestamp":2,"cloid":fixture["clientId"]}}});
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let owner = Address::repeat_byte(2);
+    let (url, task) = server(vec![
+        reference["response"].clone(),
+        status("open", "21"),
+        json!({"status":"ok","response":{"type":"cancel","data":{"statuses":["success"]}}}),
+        status("canceled", "21"),
+        json!({"status":"err","response":"original is no longer open"}),
+        json!({"status":"ok","response":{"type":"order","data":{"statuses":[{"error":"would cross"}]}}}),
+        json!({"status":"ok"}),
+        json!({"status":"ok","response":{"type":"default"}}),
+        json!({"status":"ok","response":{"type":"order","data":{"statuses":[]}}}),
+        Value::Null,
+    ]);
+    let exchange = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let info = InfoClient::new(&url).unwrap();
+    let receipt = exchange
+        .modify_order(
+            oid,
+            &order,
+            Context::new(fixture["nonce"].as_u64().unwrap()),
+            signer,
+            |digest| {
+                assert_eq!(
+                    digest,
+                    outcome_hip4_signing::agent_digest(
+                        Chain::Testnet,
+                        reference["connectionId"].as_str().unwrap().parse().unwrap()
+                    )
+                );
+                Ok(sign(&key, digest))
+            },
+        )
+        .unwrap();
+    assert!(matches!(receipt,Some(OrderReceipt::Resting{oid:actual}) if actual==oid+1));
+    let open = info.order_status(owner, replacement_id).unwrap().unwrap();
+    assert_eq!(
+        (
+            open.status.as_str(),
+            open.order.limit_px.as_str(),
+            open.order.sz.as_str()
+        ),
+        ("open", "0.49", "21")
+    );
+    exchange
+        .cancel_order(id, Context::new(2), signer, |d| Ok(sign(&key, d)))
+        .unwrap();
+    assert_eq!(
+        info.order_status(owner, replacement_id)
+            .unwrap()
+            .unwrap()
+            .status,
+        "canceled"
+    );
+    let modify =
+        |n| exchange.modify_order(oid, &order, Context::new(n), signer, |d| Ok(sign(&key, d)));
+    for (n, message) in [(3, "original is no longer open"), (4, "would cross")] {
+        assert!(matches!(modify(n),Err(ExchangeError::Rejected(reason)) if reason==message));
+    }
+    for n in [5, 6] {
+        assert!(modify(n).unwrap().is_none());
+    }
+    for n in [7, 8] {
+        assert!(matches!(modify(n),Err(ExchangeError::Unconfirmed{nonce,..}) if nonce==n));
+    }
+    let requests = task.join().unwrap();
+    assert_eq!(requests[0]["action"], reference["action"]);
+    assert_eq!(requests.len(), 10);
+}

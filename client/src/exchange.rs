@@ -52,10 +52,10 @@ struct Request<'a, A> {
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "status", content = "response", rename_all = "lowercase")]
+#[serde(tag = "status", rename_all = "lowercase")]
 enum Reply {
-    Ok(Value),
-    Err(String),
+    Ok { response: Option<Value> },
+    Err { response: String },
 }
 
 /// Synchronous exchange client. Signed requests are never automatically retried.
@@ -130,6 +130,22 @@ impl ExchangeClient {
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<Value, ExchangeError> {
+        let reply = self.send_reply(action, context, signer, sign)?;
+        reply
+            .filter(|v| v.get("type").is_some_and(Value::is_string))
+            .ok_or_else(|| ExchangeError::Unconfirmed {
+                nonce: context.nonce,
+                reason: "missing exchange response type".into(),
+            })
+    }
+
+    pub(crate) fn send_reply<A: Serialize>(
+        &self,
+        action: &A,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<Option<Value>, ExchangeError> {
         let digest = l1_action_digest(action, context, self.chain)?;
         let signature = sign(digest).map_err(ExchangeError::Signer)?;
         let (r, s, odd) = signature.scalars()?;
@@ -166,11 +182,10 @@ impl ExchangeClient {
             return Err(unknown("response exceeds 1 MiB".into()));
         }
         match serde_json::from_slice::<Reply>(&bytes) {
-            Ok(Reply::Ok(value))
-                if status.is_success() && value.get("type").is_some_and(Value::is_string) =>
-            {
-                if let Some(message) = value
-                    .pointer("/data/statuses")
+            Ok(Reply::Ok { response }) if status.is_success() => {
+                if let Some(message) = response
+                    .as_ref()
+                    .and_then(|value| value.pointer("/data/statuses"))
                     .and_then(Value::as_array)
                     .and_then(|entries| {
                         entries
@@ -180,9 +195,9 @@ impl ExchangeClient {
                 {
                     return Err(ExchangeError::Rejected(message.to_owned()));
                 }
-                Ok(value)
+                Ok(response)
             }
-            Ok(Reply::Err(message)) => Err(ExchangeError::Rejected(message)),
+            Ok(Reply::Err { response }) => Err(ExchangeError::Rejected(response)),
             _ => Err(unknown(format!(
                 "unexpected exchange response (HTTP {status})"
             ))),

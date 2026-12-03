@@ -28,8 +28,23 @@ async function vector([name, timeInForce, status]) {
   return { name, action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })), response, typescriptResult: result };
 }
 
+async function modifyVector() {
+  const response = { status: "ok", response: { type: "order", data: { statuses: [{ resting: { oid: oid + 1 } }] } } };
+  let action;
+  const client = {
+    testnet: true, log() {},
+    modifyOrder(request) { action = request; return response; },
+  };
+  const signer = { signTypedData: async () => ({ r: "0x1", s: "0x1", v: 27 }) };
+  const trading = new HIP4TradingAdapter(client, { getSigner: () => signer });
+  const result = await trading.modifyOrder({ ...source, orderId: String(oid), price: "0.49", amount: "21", timeInForce: "ALO" });
+  if (!action) throw Error(JSON.stringify(result));
+  action.order.c = clientId;
+  return { action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })), response, typescriptResult: result };
+}
+
 async function main() {
   const vectors = await Promise.all(cases.map(vector));
-  console.log(JSON.stringify({ nonce, clientId, vectors }, null, 2));
+  console.log(JSON.stringify({ nonce, clientId, vectors, modify: await modifyVector() }, null, 2));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

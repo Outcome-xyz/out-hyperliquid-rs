@@ -97,6 +97,49 @@ impl LimitOrder {
         self.time_in_force = time_in_force;
         self
     }
+
+    fn wire(&self) -> Value {
+        // Field order is part of the MessagePack signing preimage.
+        json!({
+            "a": self.id.asset, "b": matches!(self.direction, Direction::Buy),
+            "p": self.price, "s": self.shares.to_string(), "r": false,
+            "t": {"limit": {"tif": self.time_in_force}}, "c": format!("{:#x}", self.id.cloid)
+        })
+    }
+
+    fn receipt(
+        &self,
+        reply: &Value,
+        kind: &str,
+        nonce: u64,
+    ) -> Result<OrderReceipt, ExchangeError> {
+        let unknown = |reason| ExchangeError::Unconfirmed { nonce, reason };
+        let receipt = serde_json::from_value(status(reply, kind, nonce)?)
+            .map_err(|e| unknown(e.to_string()))?;
+        match receipt {
+            WireReceipt::Resting { oid } => Ok(OrderReceipt::Resting { oid }),
+            WireReceipt::Filled {
+                oid,
+                total_sz,
+                avg_px,
+            } => match fully_executed(&total_sz, self.shares) {
+                Some(true) => Ok(OrderReceipt::Filled {
+                    oid,
+                    total_sz,
+                    avg_px,
+                }),
+                Some(false) => Ok(OrderReceipt::PartiallyFilled {
+                    oid,
+                    total_sz,
+                    avg_px,
+                }),
+                None => Err(unknown(format!(
+                    "invalid executed size {total_sz:?} for {} requested shares",
+                    self.shares
+                ))),
+            },
+        }
+    }
 }
 
 /// Placement acknowledgement. A partial execution needs a separate status lookup
@@ -191,37 +234,39 @@ impl ExchangeClient {
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<OrderReceipt, ExchangeError> {
-        // Field order is part of the MessagePack signing preimage.
-        let action = json!({"type":"order","orders":[{"a":order.id.asset,"b":matches!(order.direction, Direction::Buy),"p":order.price,"s":order.shares.to_string(),"r":false,"t":{"limit":{"tif":order.time_in_force}},"c":format!("{:#x}",order.id.cloid)}],"grouping":"na"});
+        let action = json!({"type":"order","orders":[order.wire()],"grouping":"na"});
         let reply = self.send(&action, context, signer, sign)?;
-        let unknown = |reason| ExchangeError::Unconfirmed {
-            nonce: context.nonce,
-            reason,
+        order.receipt(&reply, "order", context.nonce)
+    }
+
+    /// Amend an existing exchange order ID in one signed request. Supply the complete
+    /// replacement terms and persist the replacement client ID before submitting.
+    /// A receipt contains the exchange-reported ID, which can differ from the original.
+    /// An acknowledgement without a receipt returns `Ok(None)`; query the replacement
+    /// client ID and check the original order before deciding on any further action.
+    /// # Errors
+    /// Returns signer, rejection and unconfirmed submission errors. Never retries.
+    pub fn modify_order(
+        &self,
+        oid: u64,
+        replacement: &LimitOrder,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<Option<OrderReceipt>, ExchangeError> {
+        let action = json!({"type":"modify","oid":oid,"order":replacement.wire()});
+        let Some(reply) = self.send_reply(&action, context, signer, sign)? else {
+            return Ok(None);
         };
-        let receipt = serde_json::from_value(status(&reply, "order", context.nonce)?)
-            .map_err(|e| unknown(e.to_string()))?;
-        match receipt {
-            WireReceipt::Resting { oid } => Ok(OrderReceipt::Resting { oid }),
-            WireReceipt::Filled {
-                oid,
-                total_sz,
-                avg_px,
-            } => match fully_executed(&total_sz, order.shares) {
-                Some(true) => Ok(OrderReceipt::Filled {
-                    oid,
-                    total_sz,
-                    avg_px,
-                }),
-                Some(false) => Ok(OrderReceipt::PartiallyFilled {
-                    oid,
-                    total_sz,
-                    avg_px,
-                }),
-                None => Err(unknown(format!(
-                    "invalid executed size {total_sz:?} for {} requested shares",
-                    order.shares
-                ))),
-            },
+        match reply["type"].as_str() {
+            Some("default") if reply.get("data").is_none() => Ok(None),
+            Some(kind @ ("order" | "modify")) => {
+                replacement.receipt(&reply, kind, context.nonce).map(Some)
+            }
+            _ => Err(ExchangeError::Unconfirmed {
+                nonce: context.nonce,
+                reason: "unexpected modify acknowledgement".into(),
+            }),
         }
     }
 
