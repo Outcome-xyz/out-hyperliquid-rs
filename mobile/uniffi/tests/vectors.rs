@@ -16,21 +16,21 @@ const AGENT_KEY: [u8; 32] = [0x22; 32];
 
 fn python() -> Value {
     serde_json::from_str(include_str!(
-        "../../trading/tests/parity/trading-vectors.json"
+        "../../../trading/tests/parity/trading-vectors.json"
     ))
     .unwrap()
 }
 
 fn hip4_l1() -> Value {
     serde_json::from_str(include_str!(
-        "../../trading/tests/parity/hip4/vectors/l1-actions.json"
+        "../../../trading/tests/parity/hip4/vectors/l1-actions.json"
     ))
     .unwrap()
 }
 
 fn hip4_user_signed() -> Value {
     serde_json::from_str(include_str!(
-        "../../trading/tests/parity/hip4/vectors/user-signed.json"
+        "../../../trading/tests/parity/hip4/vectors/user-signed.json"
     ))
     .unwrap()
 }

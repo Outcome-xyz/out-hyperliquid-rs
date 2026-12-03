@@ -1,5 +1,5 @@
 // The Android library of outcome-hip4-uniffi: the generated Kotlin (src/main/kotlin) and the
-// native libraries scripts/build-android.sh puts in src/main/jniLibs (arm64-v8a, x86_64).
+// native libraries mobile/scripts/build-android.sh puts in src/main/jniLibs (arm64-v8a, x86_64).
 //
 //   ./gradlew testDebugUnitTest            vector tests on the JVM, against target/debug
 //   ./gradlew connectedDebugAndroidTest    the same tests on a device or emulator
@@ -25,7 +25,7 @@ val collectVectors by tasks.registering(Sync::class) {
 }
 
 // The host library the JVM tests load, from `cargo build -p outcome-hip4-uniffi`
-// (scripts/build-android.sh): CARGO_TARGET_DIR if set (relative to the repository root, where
+// (mobile/scripts/build-android.sh): CARGO_TARGET_DIR if set (relative to the repository root, where
 // the script runs cargo), else the workspace's target/.
 val repoRoot = rootDir.resolve("../..").normalize()
 val hostLibDir = repoRoot.resolve(System.getenv("CARGO_TARGET_DIR")?.takeIf { it.isNotEmpty() } ?: "target")

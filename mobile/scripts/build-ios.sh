@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds bindings/swift/OutcomeHip4FFI.xcframework (the static library of
+# Builds mobile/swift/OutcomeHip4FFI.xcframework (the static library of
 # outcome-hip4-uniffi for iOS devices, the iOS simulator and Apple-silicon Macs, with the C
 # header and module map of module OutcomeHip4FFI) and copies the vector files the Swift
 # tests read. macOS only; needs Xcode and the three Rust targets.
 #
-#   scripts/build-ios.sh                  build the XCFramework
-#   scripts/build-ios.sh --release-zip    also write dist/OutcomeHip4FFI.xcframework.zip
+#   mobile/scripts/build-ios.sh                  build the XCFramework
+#   mobile/scripts/build-ios.sh --release-zip    also write dist/OutcomeHip4FFI.xcframework.zip
 #
 # Phone builds are always `-p outcome-hip4-uniffi`: a `--workspace` build would unify the
 # binding generator's features into the library (see `just phone-tree-check`).
@@ -15,24 +15,24 @@ release_zip=0
 case "${1:-}" in
   "") ;;
   --release-zip) release_zip=1 ;;
-  *) echo "usage: scripts/build-ios.sh [--release-zip]" >&2; exit 2 ;;
+  *) echo "usage: mobile/scripts/build-ios.sh [--release-zip]" >&2; exit 2 ;;
 esac
 
 if [[ "$(uname -s)" != Darwin ]]; then
-  echo "scripts/build-ios.sh needs macOS and Xcode" >&2
+  echo "mobile/scripts/build-ios.sh needs macOS and Xcode" >&2
   exit 1
 fi
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 root=$(pwd)
 
 name=OutcomeHip4FFI
 targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin)
-xcframework=$root/bindings/swift/$name.xcframework
-vectors=$root/bindings/swift/Tests/OutcomeHip4Tests/Vectors
+xcframework=$root/mobile/swift/$name.xcframework
+vectors=$root/mobile/swift/Tests/OutcomeHip4Tests/Vectors
 
-# shellcheck source=scripts/phone-build-env.sh
-source scripts/phone-build-env.sh
+# shellcheck source=mobile/scripts/phone-build-env.sh
+source mobile/scripts/phone-build-env.sh
 rustflags=$(phone_rustflags)
 for target in "${targets[@]}"; do
   CARGO_ENCODED_RUSTFLAGS=$rustflags IPHONEOS_DEPLOYMENT_TARGET=17.0 MACOSX_DEPLOYMENT_TARGET=14.0 \
@@ -89,7 +89,7 @@ info["AvailableLibraries"].sort(key=lambda lib: lib["LibraryIdentifier"])
 with open(path, "wb") as f:
     plistlib.dump(info, f, sort_keys=True)
 ' "$xcframework/Info.plist"
-echo "built    bindings/swift/$name.xcframework"
+echo "built    mobile/swift/$name.xcframework"
 
 # The vector files the Swift tests read, from where the Rust tests read them.
 rm -rf "$vectors"
@@ -99,7 +99,7 @@ cp trading/tests/parity/trading-vectors.json \
   trading/tests/parity/hip4/vectors/user-signed.json \
   trading/tests/parity/hip4/vectors/price-format.json \
   "$vectors/"
-echo "copied   the vector files to bindings/swift/Tests/OutcomeHip4Tests/Vectors"
+echo "copied   the vector files to mobile/swift/Tests/OutcomeHip4Tests/Vectors"
 
 for target in "${targets[@]}"; do
   kb=$(( ($(stat -f %z "$(lib_of "$target")") + 1023) / 1024 ))
@@ -114,14 +114,14 @@ if ((release_zip)); then
   # Reproducible: fixed mtimes, sorted entries, no extra attributes, so the same libraries
   # always give the same checksum.
   (
-    cd bindings/swift
+    cd mobile/swift
     find "$name.xcframework" -exec env TZ=UTC touch -h -t 200001010000.00 {} +
     find "$name.xcframework" | LC_ALL=C sort | TZ=UTC zip -q -X -y -D "$zip" -@
   )
   echo "wrote    dist/$name.xcframework.zip"
-  echo "checksum $(cd bindings/swift && swift package compute-checksum "$zip")"
+  echo "checksum $(cd mobile/swift && swift package compute-checksum "$zip")"
 fi
 
 # The checked-in Swift bindings were generated from the host library; regenerate them from
 # the iOS library and require the same bytes.
-scripts/check-bindings.sh --library "$ios_lib"
+mobile/scripts/check-bindings.sh --library "$ios_lib"

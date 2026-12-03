@@ -2,9 +2,9 @@
 # Checks native libraries load on Android devices with 16 KB memory pages (required for apps
 # targeting Android 15 on Google Play).
 #
-#   scripts/check-16kb.sh <apk>...   every lib/*/*.so in the APK, the ABI folders, and zipalign
-#   scripts/check-16kb.sh <aar>...   every jni/*/*.so in the AAR, and the ABI folders
-#   scripts/check-16kb.sh <so>...    a library on its own (scripts/build-android.sh uses this)
+#   mobile/scripts/check-16kb.sh <apk>...   every lib/*/*.so in the APK, the ABI folders, and zipalign
+#   mobile/scripts/check-16kb.sh <aar>...   every jni/*/*.so in the AAR, and the ABI folders
+#   mobile/scripts/check-16kb.sh <so>...    a library on its own (mobile/scripts/build-android.sh uses this)
 #
 # A library passes when every ELF LOAD segment is aligned to at least 0x4000. An APK or AAR
 # also needs exactly the arm64-v8a and x86_64 folders, each with at least one library. An APK
@@ -14,7 +14,7 @@
 set -euo pipefail
 
 if (($# == 0)); then
-  echo "usage: scripts/check-16kb.sh <apk|aar|so>..." >&2
+  echo "usage: mobile/scripts/check-16kb.sh <apk|aar|so>..." >&2
   exit 2
 fi
 if [[ -z "${ANDROID_NDK_HOME:-}" || ! -d "$ANDROID_NDK_HOME" ]]; then

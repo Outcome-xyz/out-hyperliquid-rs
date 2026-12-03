@@ -23,10 +23,7 @@ on:
       - "signing/**"
       - "trading/**"
       - "signer/**"
-      - "uniffi/**"
-      - "uniffi-bindgen/**"
-      - "bindings/**"
-      - "scripts/**"
+      - "mobile/**"
       - "Cargo.toml"
       - "Cargo.lock"
       - "rust-toolchain.toml"
@@ -82,10 +79,10 @@ jobs:
           # No cache on a release: everything is downloaded and verified afresh.
           cache: ${{ !inputs.release-artefacts && 'gradle' || '' }}
           cache-dependency-path: |
-            bindings/android/*.gradle.kts
-            bindings/android/gradle.properties
-            bindings/android/gradle/wrapper/gradle-wrapper.properties
-            bindings/android/gradle/verification-metadata.xml
+            mobile/android/*.gradle.kts
+            mobile/android/gradle.properties
+            mobile/android/gradle/wrapper/gradle-wrapper.properties
+            mobile/android/gradle/verification-metadata.xml
 
       # Installs the channel, components and targets that rust-toolchain.toml names.
       - name: Install the pinned toolchain
@@ -101,8 +98,8 @@ jobs:
           tool: just
 
       # install-action has no cargo-ndk manifest (it would fall back to cargo-binstall), so
-      # this builds the pinned version from crates.io with its lockfile; scripts/build-android.sh
-      # refuses any other version.
+      # this builds the pinned version from crates.io with its lockfile;
+      # mobile/scripts/build-android.sh refuses any other version.
       - name: Install cargo-ndk 4.1.2
         run: |
           if [[ "$(cargo ndk --version 2>/dev/null)" != "cargo-ndk 4.1.2" ]]; then
@@ -117,14 +114,14 @@ jobs:
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       - name: Build the Android libraries
-        run: scripts/build-android.sh
+        run: mobile/scripts/build-android.sh
 
       - name: Kotlin tests on the JVM, and the test APK
-        working-directory: bindings/android
+        working-directory: mobile/android
         run: ./gradlew testDebugUnitTest assembleDebugAndroidTest
 
       - name: Check the test APK for 16 KB pages
-        run: scripts/check-16kb.sh bindings/android/build/outputs/apk/androidTest/debug/outcome-hip4-debug-androidTest.apk
+        run: mobile/scripts/check-16kb.sh mobile/android/build/outputs/apk/androidTest/debug/outcome-hip4-debug-androidTest.apk
 
       - name: Enable KVM
         run: |
@@ -166,12 +163,12 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          working-directory: bindings/android
+          working-directory: mobile/android
           script: ./gradlew connectedDebugAndroidTest || ./gradlew connectedDebugAndroidTest
 
       - name: Build the release files
         if: inputs.release-artefacts
-        run: scripts/build-android.sh --release-zip
+        run: mobile/scripts/build-android.sh --release-zip
 
       - name: Upload the release files
         if: inputs.release-artefacts
@@ -215,22 +212,22 @@ jobs:
         if: ${{ !inputs.release-artefacts }}
 
       - name: Build the XCFramework
-        run: scripts/build-ios.sh
+        run: mobile/scripts/build-ios.sh
 
       - name: Swift tests on the host
-        working-directory: bindings/swift
+        working-directory: mobile/swift
         run: swift test
 
       - name: Swift tests on the iOS simulator
-        run: scripts/test-ios-sim.sh
+        run: mobile/scripts/test-ios-sim.sh
 
       # SwiftPM's own checksum of the zip goes next to it, so the release job can check it
       # equals the sha256 it publishes.
       - name: Build the release files
         if: inputs.release-artefacts
         run: |
-          scripts/build-ios.sh --release-zip
-          (cd bindings/swift && swift package compute-checksum ../../dist/OutcomeHip4FFI.xcframework.zip) \
+          mobile/scripts/build-ios.sh --release-zip
+          (cd mobile/swift && swift package compute-checksum ../../dist/OutcomeHip4FFI.xcframework.zip) \
             > dist/OutcomeHip4FFI.xcframework.zip.swiftpm-checksum
 
       - name: Upload the release files

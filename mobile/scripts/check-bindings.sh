@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Generates the Swift and Kotlin bindings from the host build of outcome-hip4-uniffi and
-# compares them with the checked-in copies under bindings/.
+# compares them with the checked-in copies under mobile/.
 #
-#   scripts/check-bindings.sh           fail if the checked-in bindings are stale
-#   scripts/check-bindings.sh --write   replace the checked-in bindings with fresh ones
-#   scripts/check-bindings.sh --library <lib>
+#   mobile/scripts/check-bindings.sh           fail if the checked-in bindings are stale
+#   mobile/scripts/check-bindings.sh --write   replace the checked-in bindings with fresh ones
+#   mobile/scripts/check-bindings.sh --library <lib>
 #                                       generate from an already built library instead, such
-#                                       as the iOS static library scripts/build-ios.sh builds
+#                                       as the iOS static library mobile/scripts/build-ios.sh builds
 #
 # The generators are the vendored `uniffi-bindgen` crate, at the UniFFI version that builds
-# the library. They run from the repository root, where they find uniffi/uniffi.toml.
+# the library. They run from the repository root, where they find mobile/uniffi/uniffi.toml.
 set -euo pipefail
 
-usage() { echo "usage: scripts/check-bindings.sh [--write] [--library <lib>]" >&2; exit 2; }
+usage() { echo "usage: mobile/scripts/check-bindings.sh [--write] [--library <lib>]" >&2; exit 2; }
 write=0
 lib=
 while (($#)); do
@@ -24,11 +24,11 @@ while (($#)); do
   shift
 done
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 # Checked-in file -> generated file (relative to the temporary directory).
-swift_dir=bindings/swift
-kotlin_dir=bindings/android/src/main/kotlin
+swift_dir=mobile/swift
+kotlin_dir=mobile/android/src/main/kotlin
 pairs=(
   "$swift_dir/Sources/OutcomeHip4/OutcomeHip4.swift" swift/OutcomeHip4.swift
   "$swift_dir/Headers/OutcomeHip4FFI.h"              swift/OutcomeHip4FFI.h
@@ -72,7 +72,7 @@ cargo run --quiet --locked -p uniffi-bindgen --bin uniffi-bindgen -- \
 expected=$(for ((i = 1; i < ${#pairs[@]}; i += 2)); do echo "${pairs[i]}"; done | sort)
 generated=$(cd "$tmp" && find swift kotlin -type f | sort)
 if [[ "$expected" != "$generated" ]]; then
-  echo "the generators wrote other files than scripts/check-bindings.sh expects:" >&2
+  echo "the generators wrote other files than mobile/scripts/check-bindings.sh expects:" >&2
   diff <(echo "$expected") <(echo "$generated") >&2 || true
   exit 1
 fi
@@ -96,6 +96,6 @@ for ((i = 0; i < ${#pairs[@]}; i += 2)); do
 done
 
 if ((stale)); then
-  echo "bindings are stale: run scripts/check-bindings.sh --write" >&2
+  echo "bindings are stale: run mobile/scripts/check-bindings.sh --write" >&2
   exit 1
 fi

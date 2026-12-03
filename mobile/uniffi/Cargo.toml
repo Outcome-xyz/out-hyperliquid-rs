@@ -10,7 +10,7 @@ homepage.workspace = true
 authors.workspace = true
 keywords.workspace = true
 categories.workspace = true
-readme = "../README.md"
+readme = "../../README.md"
 publish = false
 
 [lib]
@@ -31,9 +31,9 @@ pedantic = { level = "warn", priority = -1 }
 module_name_repetitions = "allow"
 
 [dependencies]
-outcome-hip4-signing = { version = "0.1.0", path = "../signing" }
-outcome-hip4-trading = { version = "0.1.0", path = "../trading" }
-outcome-hip4-signer = { version = "0.1.0", path = "../signer" }
+outcome-hip4-signing = { version = "0.1.0", path = "../../signing" }
+outcome-hip4-trading = { version = "0.1.0", path = "../../trading" }
+outcome-hip4-signer = { version = "0.1.0", path = "../../signer" }
 alloy-primitives.workspace = true
 serde.workspace = true
 # Not the workspace entry, which turns `preserve_order` on for the HTTP client: no code here

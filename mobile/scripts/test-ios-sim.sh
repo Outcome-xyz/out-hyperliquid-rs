@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Runs the Swift package's tests (bindings/swift) on an iOS simulator: the first available
-# iPhone. Build the XCFramework first with scripts/build-ios.sh.
+# Runs the Swift package's tests (mobile/swift) on an iOS simulator: the first available
+# iPhone. Build the XCFramework first with mobile/scripts/build-ios.sh.
 set -euo pipefail
 
-cd "$(dirname "$0")/../bindings/swift"
+cd "$(dirname "$0")/../swift"
 
 if [[ ! -d OutcomeHip4FFI.xcframework ]]; then
-  echo "no OutcomeHip4FFI.xcframework: run scripts/build-ios.sh first" >&2
+  echo "no OutcomeHip4FFI.xcframework: run mobile/scripts/build-ios.sh first" >&2
   exit 1
 fi
 

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Sourced (bash) by the phone build scripts: scripts/build-ios.sh, and the Android build.
+# Sourced (bash) by the phone build scripts: mobile/scripts/build-ios.sh, and the Android build.
 #
 #   phone_rustflags         prints CARGO_ENCODED_RUSTFLAGS for a phone `cargo build`
 #   assert_no_host_paths    fails if a built library holds a path of the build machine
@@ -18,7 +18,7 @@
 # are overridden rather than appended to.
 phone_rustflags() {
   local root cargo_home rustup_home sysroot
-  root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+  root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
   cargo_home=${CARGO_HOME:-$HOME/.cargo}
   rustup_home=${RUSTUP_HOME:-$HOME/.rustup}
   sysroot=$(rustc --print sysroot)
@@ -27,7 +27,7 @@ phone_rustflags() {
     "--remap-path-prefix=$rustup_home=/rustup"
     "--remap-path-prefix=$sysroot=/rustc-sysroot"
     "--remap-path-prefix=$cargo_home=/cargo"
-    "--remap-path-prefix=$root=/hip4-rs"
+    "--remap-path-prefix=$root=/out-hyperliquid-rs"
   )
   local IFS=$'\x1f'
   printf '%s' "${flags[*]}"

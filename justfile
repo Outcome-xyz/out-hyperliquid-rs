@@ -76,7 +76,7 @@ pins:
 
 # Check no phone target links the binding generator's tooling or an HTTP stack: the
 # `-p outcome-hip4-uniffi` view on every phone target, and a bare root build (the default
-# members, which leave `uniffi-bindgen` out). A `--workspace` phone build is not covered:
+# members, which leave `mobile/uniffi-bindgen` out). A `--workspace` phone build is not covered:
 # phone builds use `-p`.
 phone-tree-check:
     #!/usr/bin/env zsh
@@ -125,30 +125,30 @@ phone-tree-check:
 
 # Regenerate the checked-in Swift and Kotlin bindings from the library.
 bindings:
-    scripts/check-bindings.sh --write
+    mobile/scripts/check-bindings.sh --write
 
 # Fail if the checked-in Swift and Kotlin bindings differ from what the library generates.
 bindings-check:
-    scripts/check-bindings.sh
+    mobile/scripts/check-bindings.sh
 
-# Build bindings/swift/OutcomeHip4FFI.xcframework (iOS device, iOS simulator, macOS). macOS only.
+# Build mobile/swift/OutcomeHip4FFI.xcframework (iOS device, iOS simulator, macOS). macOS only.
 ios *args:
-    scripts/build-ios.sh {{args}}
+    mobile/scripts/build-ios.sh {{args}}
 
 # Build the XCFramework, then run the Swift package's tests on the Mac and on an iOS simulator.
 ios-test: ios
-    cd bindings/swift && swift test
-    scripts/test-ios-sim.sh
+    cd mobile/swift && swift test
+    mobile/scripts/test-ios-sim.sh
 
 # Build the Android libraries (arm64-v8a, x86_64) and the host library. Needs cargo-ndk 4.1.2, ANDROID_NDK_HOME.
 android *args:
-    scripts/build-android.sh {{args}}
+    mobile/scripts/build-android.sh {{args}}
 
 # Kotlin tests on the JVM, 16 KB page check of the test APK, then tests on a running device or emulator.
 android-test: android
-    cd bindings/android && ./gradlew testDebugUnitTest assembleDebugAndroidTest
-    scripts/check-16kb.sh bindings/android/build/outputs/apk/androidTest/debug/outcome-hip4-debug-androidTest.apk
-    cd bindings/android && ./gradlew connectedDebugAndroidTest
+    cd mobile/android && ./gradlew testDebugUnitTest assembleDebugAndroidTest
+    mobile/scripts/check-16kb.sh mobile/android/build/outputs/apk/androidTest/debug/outcome-hip4-debug-androidTest.apk
+    cd mobile/android && ./gradlew connectedDebugAndroidTest
 
 # Format the workspace in place.
 fmt:
@@ -288,7 +288,7 @@ doctor:
     # Only `just vectors-hip4` needs Node; it installs the pinned packages itself.
     print "note     Node 22 or later and npm are needed only by: just vectors-hip4"
     # Only `just android` and `just android-test` need these; they are notes, not failures.
-    # scripts/build-android.sh requires exactly this version: it shapes the libraries' bytes.
+    # mobile/scripts/build-android.sh requires exactly this version: it shapes the libraries' bytes.
     ndk_version=$(cargo ndk --version 2>/dev/null || true)
     if [[ "$ndk_version" == "cargo-ndk 4.1.2" ]]; then
       print "note     ${ndk_version} (just android)"

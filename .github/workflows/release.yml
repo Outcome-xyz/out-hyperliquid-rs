@@ -123,8 +123,8 @@ jobs:
           cp artefacts/ios/OutcomeHip4FFI.xcframework.zip \
             artefacts/android/outcome-hip4-android.zip \
             artefacts/android/outcome-hip4.aar \
-            bindings/swift/Sources/OutcomeHip4/OutcomeHip4.swift \
-            bindings/android/src/main/kotlin/xyz/outcome/hip4/outcome_hip4_uniffi.kt \
+            mobile/swift/Sources/OutcomeHip4/OutcomeHip4.swift \
+            mobile/android/src/main/kotlin/xyz/outcome/hip4/outcome_hip4_uniffi.kt \
             release/
           # The vectors both test suites run, flat and reproducible (fixed mtimes, sorted
           # entries, no extra attributes).

@@ -1,7 +1,7 @@
 // The generated Swift API, run against both reference vector sets (the Hyperliquid Python
 // SDK's and `@outcome.xyz/hip4` 1.4.0's), on the Mac and on an iOS simulator.
 //
-// The vector files are copied into `Vectors/` by scripts/build-ios.sh; nothing here is a
+// The vector files are copied into `Vectors/` by mobile/scripts/build-ios.sh; nothing here is a
 // hand-copied expected value. The agent key is the throwaway test key the vector files
 // name. Never fund it.
 
@@ -15,7 +15,7 @@ final class VectorTests: XCTestCase {
     private func vectorFile(_ name: String) throws -> [String: Any] {
         let directory = try XCTUnwrap(
             Bundle.module.url(forResource: "Vectors", withExtension: nil),
-            "Vectors/ is missing: run scripts/build-ios.sh"
+            "Vectors/ is missing: run mobile/scripts/build-ios.sh"
         )
         let data = try Data(contentsOf: directory.appendingPathComponent(name))
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])

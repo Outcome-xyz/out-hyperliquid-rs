@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Builds the Android libraries of outcome-hip4-uniffi into bindings/android/src/main/jniLibs
+# Builds the Android libraries of outcome-hip4-uniffi into mobile/android/src/main/jniLibs
 # (arm64-v8a, x86_64; API 28 and up) and the host library the JVM tests load (target/debug).
 #
-#   scripts/build-android.sh                 build the libraries
-#   scripts/build-android.sh --release-zip   also write dist/outcome-hip4-android.zip (both
+#   mobile/scripts/build-android.sh                 build the libraries
+#   mobile/scripts/build-android.sh --release-zip   also write dist/outcome-hip4-android.zip (both
 #                                            libraries and the Kotlin file) and
 #                                            dist/outcome-hip4.aar (./gradlew assembleRelease)
 #
@@ -18,7 +18,7 @@ release_zip=0
 case "${1:-}" in
   "") ;;
   --release-zip) release_zip=1 ;;
-  *) echo "usage: scripts/build-android.sh [--release-zip]" >&2; exit 2 ;;
+  *) echo "usage: mobile/scripts/build-android.sh [--release-zip]" >&2; exit 2 ;;
 esac
 
 ndk_version=29.0.14206865
@@ -44,14 +44,14 @@ if [[ "$found_cargo_ndk" != "$cargo_ndk_version" ]]; then
   exit 1
 fi
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 root=$(pwd)
-jni_libs=bindings/android/src/main/jniLibs
+jni_libs=mobile/android/src/main/jniLibs
 abis=(arm64-v8a x86_64)
 lib_name=liboutcome_hip4_uniffi.so
 
-# shellcheck source=scripts/phone-build-env.sh
-source scripts/phone-build-env.sh
+# shellcheck source=mobile/scripts/phone-build-env.sh
+source mobile/scripts/phone-build-env.sh
 rm -rf "$jni_libs"
 CARGO_ENCODED_RUSTFLAGS=$(phone_rustflags) \
   cargo ndk --platform 28 -t arm64-v8a -t x86_64 -o "$jni_libs" \
@@ -63,7 +63,7 @@ cargo build --locked -p outcome-hip4-uniffi
 libs=()
 for abi in "${abis[@]}"; do libs+=("$jni_libs/$abi/$lib_name"); done
 assert_no_host_paths "${libs[@]}"
-scripts/check-16kb.sh "${libs[@]}"
+mobile/scripts/check-16kb.sh "${libs[@]}"
 
 for lib in "${libs[@]}"; do
   kb=$(( ($(wc -c <"$lib") + 1023) / 1024 ))
@@ -73,15 +73,15 @@ done
 # The checked-in Kotlin bindings were generated from the host library; regenerate them from
 # the Android library and require the same bytes. Before any release file is written, so a
 # stale Kotlin file never lands in dist/.
-scripts/check-bindings.sh --library "$jni_libs/arm64-v8a/$lib_name"
+mobile/scripts/check-bindings.sh --library "$jni_libs/arm64-v8a/$lib_name"
 
 if ((release_zip)); then
   # Everything is built and checked before dist/ is touched: the AAR first, then both files
   # in a staging folder next to dist/, moved in only when both exist. A failed build or
   # check leaves dist/ as it was.
-  (cd bindings/android && ./gradlew --quiet assembleRelease)
-  aar=bindings/android/build/outputs/aar/outcome-hip4-release.aar
-  scripts/check-16kb.sh "$aar"
+  (cd mobile/android && ./gradlew --quiet assembleRelease)
+  aar=mobile/android/build/outputs/aar/outcome-hip4-release.aar
+  mobile/scripts/check-16kb.sh "$aar"
 
   # The trap is set before either folder exists, so a failure between the two mktemp calls
   # still removes the first.
@@ -93,7 +93,7 @@ if ((release_zip)); then
   # Reproducible: fixed mtimes, sorted entries, no extra attributes.
   mkdir -p "$stage/kotlin/xyz/outcome/hip4"
   cp -R "$jni_libs" "$stage/jniLibs"
-  cp bindings/android/src/main/kotlin/xyz/outcome/hip4/outcome_hip4_uniffi.kt "$stage/kotlin/xyz/outcome/hip4/"
+  cp mobile/android/src/main/kotlin/xyz/outcome/hip4/outcome_hip4_uniffi.kt "$stage/kotlin/xyz/outcome/hip4/"
   (
     cd "$stage"
     find . -exec env TZ=UTC touch -h -t 200001010000.00 {} +

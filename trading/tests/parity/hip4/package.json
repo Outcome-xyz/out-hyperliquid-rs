@@ -1,5 +1,5 @@
 {
-  "name": "hip4-rs-hip4-vectors",
+  "name": "out-hyperliquid-rs-hip4-vectors",
   "private": true,
   "description": "Generates the hip4 parity vectors offline from @outcome.xyz/hip4. Regeneration only; nothing at test time needs Node.",
   "type": "module",

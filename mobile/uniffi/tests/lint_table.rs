@@ -15,7 +15,7 @@ fn manifest(path: &Path) -> Value {
 #[test]
 fn lint_table_matches_workspace_except_unsafe_code() {
     let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let workspace = manifest(&crate_dir.join("../Cargo.toml"));
+    let workspace = manifest(&crate_dir.join("../../Cargo.toml"));
     let own = manifest(&crate_dir.join("Cargo.toml"));
 
     let mut expected = workspace["workspace"]["lints"].clone();
