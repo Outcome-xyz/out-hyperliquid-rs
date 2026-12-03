@@ -113,7 +113,7 @@ fn invalid_keys_are_refused() {
         let action = AgentAction::from_json(r#"{"type":"setReferrer","code":"OUTCOME"}"#).unwrap();
         assert!(
             matches!(
-                sign_l1_action(&action, Context::new(1), Chain::Mainnet, key),
+                sign_l1_action(&action, 1, Chain::Mainnet, key),
                 Err(Error::InvalidKey)
             ),
             "sign_l1_action, {len} bytes"
@@ -157,9 +157,8 @@ fn sign_l1_action_hash_matches_connection_id() {
     let agent = address_of(&AGENT_KEY).unwrap();
     for chain in [Chain::Mainnet, Chain::Testnet] {
         for nonce in [0, 1_794_400_000_010, u64::MAX] {
-            let context = Context::new(nonce);
-            let signed = sign_l1_action(&action, context, chain, &AGENT_KEY).unwrap();
-            let hash = connection_id(&action, context).unwrap();
+            let signed = sign_l1_action(&action, nonce, chain, &AGENT_KEY).unwrap();
+            let hash = connection_id(&action, Context::new(nonce)).unwrap();
             assert_eq!(signed.action_hash, hash);
             let digest = agent_digest(chain, hash);
             assert_eq!(signed.signature, sign_digest(&AGENT_KEY, digest).unwrap());
@@ -244,13 +243,7 @@ fn hip4_agent_signatures_are_reproduced() {
     let agent: Address = address_of(&AGENT_KEY).unwrap();
     for vector in vectors {
         let action = AgentAction::from_json(vector.action).unwrap();
-        let signed = sign_l1_action(
-            &action,
-            Context::new(vector.nonce),
-            vector.chain,
-            &AGENT_KEY,
-        )
-        .unwrap();
+        let signed = sign_l1_action(&action, vector.nonce, vector.chain, &AGENT_KEY).unwrap();
         assert_eq!(signed.action_hash, vector.hash, "{}", vector.action);
         assert_eq!(
             signed.signature,

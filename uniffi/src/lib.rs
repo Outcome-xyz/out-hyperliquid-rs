@@ -24,7 +24,7 @@
 use std::str::FromStr;
 
 use alloy_primitives::{Address, hex};
-use outcome_hip4_signing::{Chain, Context};
+use outcome_hip4_signing::Chain;
 use outcome_hip4_trading as trading;
 use trading::{
     Abstraction, AgentAction, AgentSetAbstraction, ApproveAgent, ApproveBuilderFee, AssetId,
@@ -444,8 +444,7 @@ pub fn sign_agent_action(
     // A bad key is reported as such, whatever the JSON holds.
     outcome_hip4_signer::address_of(key)?;
     let action = AgentAction::from_json(action_json)?;
-    let signed =
-        outcome_hip4_signer::sign_l1_action(&action, Context::new(nonce), network.into(), key)?;
+    let signed = outcome_hip4_signer::sign_l1_action(&action, nonce, network.into(), key)?;
     Ok(SignedAgentAction {
         action_hash: hex::encode_prefixed(signed.action_hash),
         signature: WireSignature {

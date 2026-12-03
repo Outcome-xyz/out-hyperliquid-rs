@@ -127,13 +127,12 @@ pub fn sign_digest(key: &[u8], digest: B256) -> Result<Signature, Error> {
     sign_with(&signing_key(key)?, digest)
 }
 
-/// Hashes an L1 action and signs it as an agent.
+/// Hashes an L1 action and signs it as an agent, under `nonce` alone.
 ///
-/// The hash is the action's connection id under `context`; the signed digest is the
-/// phantom `Agent` struct for `chain`. The nonce, and any vault or expiry, come from the
-/// caller's `context`. Callers must not set a vault or an expiry: no action in this
-/// workspace is signed with either, and the exchange checks the hash against the fields it
-/// is posted.
+/// The hash is the action's connection id under `nonce` with no vault and no expiry; the
+/// signed digest is the phantom `Agent` struct for `chain`. A vault or an expiry cannot be
+/// passed: no action in this workspace is signed with either, and the exchange checks the
+/// hash against the fields it is posted.
 ///
 /// # Errors
 ///
@@ -142,12 +141,12 @@ pub fn sign_digest(key: &[u8], digest: B256) -> Result<Signature, Error> {
 /// [`Error::Signing`] as for [`sign_digest`].
 pub fn sign_l1_action<T: Serialize>(
     action: &T,
-    context: Context,
+    nonce: u64,
     chain: Chain,
     key: &[u8],
 ) -> Result<L1Signature, Error> {
     let signing_key = signing_key(key)?;
-    let action_hash = connection_id(action, context)?;
+    let action_hash = connection_id(action, Context::new(nonce))?;
     let signature = sign_with(&signing_key, agent_digest(chain, action_hash))?;
     Ok(L1Signature {
         action_hash,

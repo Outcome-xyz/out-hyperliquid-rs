@@ -7,7 +7,7 @@
 //! each approval digest, signed with the user key, gives the signature hip4 posted.
 
 use outcome_hip4_signer::{address_of, sign_digest, sign_l1_action};
-use outcome_hip4_signing::{Context, agent_digest};
+use outcome_hip4_signing::agent_digest;
 use outcome_hip4_trading::AgentAction;
 use serde_json::Value;
 
@@ -58,13 +58,7 @@ fn hip4_l1_signatures_match() {
         let parsed =
             AgentAction::from_json(&reference).unwrap_or_else(|e| panic!("{name}: from_json: {e}"));
 
-        let signed = sign_l1_action(
-            &parsed,
-            Context::new(u64_of(vector, "nonce")),
-            chain,
-            &AGENT_KEY,
-        )
-        .unwrap();
+        let signed = sign_l1_action(&parsed, u64_of(vector, "nonce"), chain, &AGENT_KEY).unwrap();
         assert_eq!(
             signed.action_hash,
             b256(vector, "actionHash"),
