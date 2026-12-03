@@ -4,17 +4,25 @@
 #
 #   scripts/check-bindings.sh           fail if the checked-in bindings are stale
 #   scripts/check-bindings.sh --write   replace the checked-in bindings with fresh ones
+#   scripts/check-bindings.sh --library <lib>
+#                                       generate from an already built library instead, such
+#                                       as the iOS static library scripts/build-ios.sh builds
 #
 # The generators are the vendored `uniffi-bindgen` crate, at the UniFFI version that builds
 # the library. They run from the repository root, where they find uniffi/uniffi.toml.
 set -euo pipefail
 
+usage() { echo "usage: scripts/check-bindings.sh [--write] [--library <lib>]" >&2; exit 2; }
 write=0
-case "${1:-}" in
-  "") ;;
-  --write) write=1 ;;
-  *) echo "usage: scripts/check-bindings.sh [--write]" >&2; exit 2 ;;
-esac
+lib=
+while (($#)); do
+  case "$1" in
+    --write) write=1 ;;
+    --library) [[ $# -ge 2 && -n "$2" ]] || usage; lib=$(cd "$(dirname "$2")" && pwd)/$(basename "$2"); shift ;;
+    *) usage ;;
+  esac
+  shift
+done
 
 cd "$(dirname "$0")/.."
 
@@ -28,19 +36,25 @@ pairs=(
   "$kotlin_dir/xyz/outcome/hip4/outcome_hip4_uniffi.kt" kotlin/xyz/outcome/hip4/outcome_hip4_uniffi.kt
 )
 
-cargo build --locked -p outcome-hip4-uniffi
-# Cargo's own answer for the target directory, so CARGO_TARGET_DIR and build.target-dir
-# are honoured.
-target_dir=$(cargo metadata --locked --format-version 1 --no-deps \
-  | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
-if [[ -z "$target_dir" ]]; then
-  echo "could not read the target directory from cargo metadata" >&2
+if [[ -z "$lib" ]]; then
+  cargo build --locked -p outcome-hip4-uniffi
+  # Cargo's own answer for the target directory, so CARGO_TARGET_DIR and build.target-dir
+  # are honoured.
+  target_dir=$(cargo metadata --locked --format-version 1 --no-deps \
+    | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
+  if [[ -z "$target_dir" ]]; then
+    echo "could not read the target directory from cargo metadata" >&2
+    exit 1
+  fi
+  case "$(uname -s)" in
+    Darwin) lib=$target_dir/debug/liboutcome_hip4_uniffi.dylib ;;
+    *) lib=$target_dir/debug/liboutcome_hip4_uniffi.so ;;
+  esac
+elif [[ ! -f "$lib" ]]; then
+  echo "no library at $lib" >&2
   exit 1
 fi
-case "$(uname -s)" in
-  Darwin) lib=$target_dir/debug/liboutcome_hip4_uniffi.dylib ;;
-  *) lib=$target_dir/debug/liboutcome_hip4_uniffi.so ;;
-esac
+echo "from     $lib"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
