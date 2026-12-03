@@ -10,3 +10,4 @@ bindings/android/.gradle/
 bindings/android/local.properties
 trading/tests/parity/hip4/node_modules/
 bindings/android/.kotlin/
+.dist-android.*/

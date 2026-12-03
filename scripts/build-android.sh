@@ -76,29 +76,32 @@ done
 scripts/check-bindings.sh --library "$jni_libs/arm64-v8a/$lib_name"
 
 if ((release_zip)); then
-  mkdir -p dist
-  zip=$root/dist/outcome-hip4-android.zip
-  rm -f "$zip"
-  # Reproducible: fixed mtimes, sorted entries, no extra attributes.
+  # Everything is built and checked before dist/ is touched: the AAR first, then both files
+  # in a staging folder next to dist/, moved in only when both exist. A failed build or
+  # check leaves dist/ as it was.
+  (cd bindings/android && ./gradlew --quiet assembleRelease)
+  aar=bindings/android/build/outputs/aar/outcome-hip4-release.aar
+  scripts/check-16kb.sh "$aar"
+
+  out=$(mktemp -d "$root/.dist-android.XXXXXX")
   stage=$(mktemp -d)
-  trap 'rm -rf "$stage"' EXIT
+  trap 'rm -rf "$stage" "$out"' EXIT
+  # Reproducible: fixed mtimes, sorted entries, no extra attributes.
   mkdir -p "$stage/kotlin/xyz/outcome/hip4"
   cp -R "$jni_libs" "$stage/jniLibs"
   cp bindings/android/src/main/kotlin/xyz/outcome/hip4/outcome_hip4_uniffi.kt "$stage/kotlin/xyz/outcome/hip4/"
   (
     cd "$stage"
     find . -exec env TZ=UTC touch -h -t 200001010000.00 {} +
-    find jniLibs kotlin -type f | LC_ALL=C sort | TZ=UTC zip -q -X -D "$zip" -@
+    find jniLibs kotlin -type f | LC_ALL=C sort | TZ=UTC zip -q -X -D "$out/outcome-hip4-android.zip" -@
   )
-  echo "wrote    dist/outcome-hip4-android.zip"
+  cp "$aar" "$out/outcome-hip4.aar"
 
-  (cd bindings/android && ./gradlew --quiet assembleRelease)
-  aar=bindings/android/build/outputs/aar/outcome-hip4-release.aar
-  scripts/check-16kb.sh "$aar"
-  cp "$aar" dist/outcome-hip4.aar
+  mkdir -p dist
+  mv -f "$out/outcome-hip4-android.zip" "$out/outcome-hip4.aar" dist/
+  echo "wrote    dist/outcome-hip4-android.zip"
   echo "wrote    dist/outcome-hip4.aar"
   for file in dist/outcome-hip4-android.zip dist/outcome-hip4.aar; do
     echo "sha256   $(shasum -a 256 "$file" | cut -d' ' -f1)  $file"
   done
 fi
-
