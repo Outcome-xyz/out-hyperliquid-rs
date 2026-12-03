@@ -14,6 +14,40 @@ let positions = info.positions(account)?;            // named, marked outcome po
 
 In an async application, run blocking calls on a blocking thread.
 
+## Before you trade
+
+Signed requests need three things.
+
+1. **A funded account.** This is the address that holds balances and positions. Fund it in the Hyperliquid app: the SDK has no deposit, transfer or withdrawal actions yet.
+2. **A key that signs for it.** Use either the account's own key or an API wallet (agent) the account has approved. Approve agents in the Hyperliquid app, once per network; the SDK can't approve them yet. Agents suit automation because they only sign trading actions. Transfers, withdrawals and builder-fee approvals need the account's own key.
+3. **A signing callback.** For a key held in the process, use `LocalSigner`. For a hardware wallet, HSM or custodian, write a closure that returns `Signature::from_parts(r, s, v)`. Either way, the client recovers the signer before posting.
+
+```rust
+use outcome_hip4_signing::{Chain, Context, LocalSigner, NonceCounter};
+
+let signer = LocalSigner::from_hex(&std::fs::read_to_string(&key_file)?)?; // agent key
+let nonces = NonceCounter::new();                                         // one per signer
+let client = ExchangeClient::new(Chain::Testnet)?;
+client.place_limit(&order, Context::new(nonces.next()), signer.address(), signer.callback())?;
+```
+
+Use the right address in each place:
+
+| Where | Address |
+| --- | --- |
+| Reads: balances, orders, positions, `order_status` | The account. An agent's address returns empty results. |
+| The `signer` argument | The key that signs: the account or its agent |
+| `Context::vault` | The subaccount or vault you trade for, if any |
+
+**Nonces.** Hyperliquid tracks nonces per signer. A nonce must be within two days before and one day after the current time in milliseconds, must be higher than the smallest of that signer's 100 highest nonces, and can never be reused. In practice:
+
+- Keep one `NonceCounter` per signer and share it across threads.
+- Use a separate agent for each process and each subaccount. Subaccounts signed by one agent share its nonces.
+- Don't reuse an agent's address after it is removed or expires. Its old signed requests could be replayed.
+- If you send more than one request per millisecond, save `nonces.last()` and resume with `NonceCounter::after`.
+
+The network is part of the signature. If `Chain` doesn't match the endpoint, the exchange recovers a different signer and rejects the request.
+
 ## Trading
 
 `ExchangeClient::new(Chain)` targets the official exchange. `with_endpoint` takes any trusted URL. Every write takes a `Context` (nonce, plus an optional vault and expiry), the expected signer address and a `sign` callback. The client builds the action, computes the digest, calls `sign`, recovers the signer and checks it, then POSTs once.
@@ -69,7 +103,7 @@ Subscriptions cover books, trades, candles, all mids, two-sided outcome prices, 
 ## Design
 
 - **Small, explicit transport.** 15-second timeouts, a 1 MiB limit on write responses, no redirects, no automatic retries.
-- **The caller owns keys and nonces.** The client never stores a key, and it signs only through the callback. Concurrent writers on one signer must coordinate nonces.
+- **The caller owns keys and nonces.** The client never stores a key and signs only through the callback. `LocalSigner` and `NonceCounter` are conveniences from `outcome-hip4-signing`, not requirements.
 - **Validate before signing.** Prices, sizes, builder splits and deployer actions are checked before `sign` is called.
 
 ## Features

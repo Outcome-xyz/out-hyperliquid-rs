@@ -3,14 +3,14 @@
 use std::{
     collections::{BTreeMap, HashSet},
     io,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::Duration,
 };
 
 use alloy_primitives::{Address, B256};
 use outcome_hip4_client::{ExchangeClient, read::InfoClient};
 use outcome_hip4_core::{RoleKind, assert_instance, instance_description, require};
 use outcome_hip4_deployer::{OutcomeDeploy, SettleableOutcome, Venue, fee_scale, settle_fraction};
-use outcome_hip4_signing::{Chain, Context, Signature};
+use outcome_hip4_signing::{Chain, Context, NonceCounter, Signature};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -24,10 +24,7 @@ fn sign(digest: B256) -> Result<Signature, Error> {
 }
 
 fn submit(action: &OutcomeDeploy, signer: Address) -> Result<(), Error> {
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)?
-        .as_millis()
-        .try_into()?;
+    let nonce = NonceCounter::new().next();
     eprintln!(
         "Action for review (nonce {nonce}): {}",
         serde_json::to_string_pretty(action)?

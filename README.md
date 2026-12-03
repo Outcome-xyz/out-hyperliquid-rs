@@ -11,7 +11,7 @@ It is the Rust counterpart of the TypeScript SDK [`@outcome.xyz/hip4`](https://g
 | [`outcome-hip4-client`](client) | Read markets and accounts, trade, submit deployer actions, stream market data | HTTP (blocking), WebSocket (Tokio, `ws` feature) |
 | [`outcome-hip4-core`](core) | Decode outcomes and questions, validate and render market templates, browse events | None by default; `http` adds read clients |
 | [`outcome-hip4-deployer`](deployer) | Build venue activation, registration, settlement and sub-deployer actions | None |
-| [`outcome-hip4-signing`](signing) | Compute L1 and multisig signing digests, recover and verify signers | None |
+| [`outcome-hip4-signing`](signing) | Compute L1 and multisig signing digests, sign with a local key, issue nonces, recover and verify signers | None |
 
 `client` depends on the other three and re-exports the read API. Most applications only need it.
 
@@ -43,23 +43,27 @@ For discovery, `info.event_catalog()` returns a snapshot you can filter with `li
 
 ## Place an order
 
-Every write takes a nonce, the expected signer address and a signing callback. The SDK never holds a key: the callback receives a digest and can call a local key, a remote signer or a hardware wallet. The client recovers the address from the returned signature and refuses to submit if it is not the expected signer.
+You need a funded account and a key that signs for it: the account's own key, or an API wallet the account approved in the Hyperliquid app. [Before you trade](client/README.md#before-you-trade) covers the setup, which address goes where, and the nonce rules.
+
+Every write takes a nonce, the expected signer address and a signing callback. `LocalSigner` covers a key held in the process. A closure can call a remote signer or hardware wallet instead. Either way, the client recovers the address from the signature and refuses to submit if it isn't the expected signer.
 
 ```rust
 use outcome_hip4_client::{ExchangeClient, read::Side, trading::{Direction, LimitOrder, OrderId}};
-use outcome_hip4_signing::{Chain, Context};
+use outcome_hip4_signing::{Chain, Context, LocalSigner, NonceCounter};
 
+let signer = LocalSigner::from_hex(&std::fs::read_to_string(&key_file)?)?;
+let nonces = NonceCounter::new();
 let client = ExchangeClient::new(Chain::Testnet)?;
 let id = OrderId::new(outcome, Side::First, cloid)?;          // cloid: a fresh 16-byte client order ID
 let order = LimitOrder::new(id, Direction::Buy, "0.51", shares)?;
-let receipt = client.place_limit(&order, Context::new(nonce), signer, |digest| sign(digest))?;
+let receipt = client.place_limit(&order, Context::new(nonces.next()), signer.address(), signer.callback())?;
 ```
 
 Three rules keep writes safe:
 
 - **Signed requests are posted once and never retried.** `ExchangeError::Unconfirmed` means the write may have landed. Check order status by client order ID, or the account, before sending anything else.
 - **Save the client order ID before signing.** It is how you find an order after a timeout.
-- **Nonces belong to the caller.** Concurrent writers using one signer must coordinate them.
+- **One nonce sequence per signer.** Share one `NonceCounter` per signer, and give each process its own agent.
 
 The client also covers IOC, post-only, price-protected and native market orders, decimal sizing with a minimum-notional check, mixed batches, amendments, cancellations, scheduled cancel-all, builder fees and share conversions. See the [client README](client).
 
