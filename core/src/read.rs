@@ -245,7 +245,7 @@ impl InfoClient {
     /// Returns a transport error if TLS/client setup fails.
     pub fn new(endpoint: impl Into<String>) -> Result<Self, Error> {
         Ok(Self {
-            client: client()?,
+            client: client(TIMEOUT)?,
             endpoint: endpoint.into(),
             max_response_bytes: DEFAULT_RESPONSE_LIMIT,
             hook: Hook::default(),
@@ -257,6 +257,15 @@ impl InfoClient {
     pub fn with_response_limit(mut self, max_bytes: u64) -> Self {
         self.max_response_bytes = max_bytes;
         self
+    }
+
+    /// Replace the default 15-second timeout, which covers connecting through reading the
+    /// whole response.
+    /// # Errors
+    /// Returns a transport error if the client cannot be rebuilt.
+    pub fn with_timeout(mut self, timeout: Duration) -> Result<Self, Error> {
+        self.client = client(timeout)?;
+        Ok(self)
     }
 
     /// Report every call to `observer`, for metrics or tracing.
@@ -401,9 +410,9 @@ typed_reads! {
     fn all_mids() -> BTreeMap<String, String> = AllMidsRequest;
 }
 
-fn client() -> Result<Client, reqwest::Error> {
+fn client(timeout: Duration) -> Result<Client, reqwest::Error> {
     Client::builder()
-        .timeout(TIMEOUT)
+        .timeout(timeout)
         .redirect(reqwest::redirect::Policy::none())
         .build()
 }
@@ -419,8 +428,19 @@ fn decode<T: DeserializeOwned>(
     response
         .take(max_bytes.saturating_add(1))
         .read_to_end(&mut bytes)
-        .map_err(|_| Error::Protocol("response body read failed".into()))?;
+        .map_err(body_error)?;
     parse_limited(&bytes, max_bytes)
+}
+
+/// Keeps the transport error, timeouts included, behind a failed blocking body read.
+fn body_error(error: std::io::Error) -> Error {
+    let transport = error
+        .into_inner()
+        .and_then(|inner| inner.downcast::<reqwest::Error>().ok());
+    match transport {
+        Some(error) => Error::Http(*error),
+        None => Error::Protocol("response body read failed".into()),
+    }
 }
 
 pub(crate) fn parse_limited<T: DeserializeOwned>(bytes: &[u8], max_bytes: u64) -> Result<T, Error> {
@@ -444,7 +464,7 @@ impl RewardsClient {
     /// Returns an error if client setup fails.
     pub fn new(base: impl Into<String>) -> Result<Self, Error> {
         Ok(Self {
-            client: client()?,
+            client: client(TIMEOUT)?,
             base: base.into().trim_end_matches('/').into(),
             max_response_bytes: DEFAULT_RESPONSE_LIMIT,
         })

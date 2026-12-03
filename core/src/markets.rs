@@ -6,6 +6,7 @@ use crate::{Outcome, OutcomeMeta, Question};
 
 /// A question and its live outcomes: the fallback first, then the named outcomes in order.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct QuestionGroup<'a> {
     /// The question.
     pub question: &'a Question,
@@ -15,6 +16,7 @@ pub struct QuestionGroup<'a> {
 
 /// Live outcomes split by role.
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct Classified<'a> {
     /// Outcomes that belong to no question.
     pub standalone: Vec<&'a Outcome>,
@@ -25,6 +27,7 @@ pub struct Classified<'a> {
 /// How many live outcomes each role holds. Every live outcome occupies one deployer slot,
 /// and question outcomes include the protocol-created fallback.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RoleCounts {
     /// Standalone outcomes.
     pub standalone: usize,
@@ -46,7 +49,8 @@ impl Classified<'_> {
 /// Splits `outcomes` into standalones and question groups.
 ///
 /// An outcome is a question member when it is a question's fallback or one of its named
-/// outcomes. Questions none of whose outcomes are in `outcomes` are omitted, so passing one
+/// outcomes. Each live outcome is counted once: duplicate ids collapse, and an outcome
+/// claimed by two questions stays with the first. Questions none of whose outcomes are in `outcomes` are omitted, so passing one
 /// venue's outcomes yields that venue's questions only.
 pub fn classify<'a>(
     outcomes: impl IntoIterator<Item = &'a Outcome>,
@@ -56,16 +60,18 @@ pub fn classify<'a>(
     let mut grouped = BTreeSet::new();
     let mut groups = Vec::new();
     for question in questions {
+        // `insert` doubles as the dedup: an id listed twice, or claimed by an earlier
+        // question, occupies one deployer slot and is counted once.
         let members: Vec<&Outcome> = question
             .fallback_outcome
             .iter()
             .chain(&question.named_outcomes)
             .filter_map(|id| by_id.get(id).copied())
+            .filter(|outcome| grouped.insert(outcome.outcome))
             .collect();
         if members.is_empty() {
             continue;
         }
-        grouped.extend(members.iter().map(|o| o.outcome));
         groups.push(QuestionGroup { question, members });
     }
     let standalone = by_id
@@ -217,5 +223,74 @@ mod tests {
         );
         assert!(entry.permissions_of("0xccc").is_empty());
         assert!(meta.deployer_of_venue("nope").is_none());
+    }
+
+    #[test]
+    fn duplicate_ids_occupy_one_slot() {
+        let mut meta = meta();
+        meta.outcomes.push(outcome(2, "out"));
+        meta.questions[0].named_outcomes = vec![2, 3, 3];
+        meta.questions.push(Question {
+            question: 11,
+            name: String::new(),
+            description: String::new(),
+            fallback_outcome: None,
+            named_outcomes: vec![3],
+            settled_named_outcomes: vec![],
+        });
+        let classified = meta.classify_venue("out");
+        assert_eq!(
+            classified.questions.len(),
+            1,
+            "a question with only claimed ids drops"
+        );
+        assert_eq!(
+            classified.questions[0]
+                .members
+                .iter()
+                .map(|o| o.outcome)
+                .collect::<Vec<_>>(),
+            vec![4, 2, 3]
+        );
+        assert_eq!(
+            classified.role_counts(),
+            RoleCounts {
+                standalone: 1,
+                question: 3
+            }
+        );
+    }
+
+    #[test]
+    fn a_question_split_across_venues_keeps_each_venue_to_its_own_outcomes() {
+        let mut meta = meta();
+        meta.questions[1].fallback_outcome = Some(1);
+        let out = meta.classify_venue("out");
+        assert!(
+            out.standalone.is_empty(),
+            "outcome 1 is now the fallback of question 8"
+        );
+        let split = out
+            .questions
+            .iter()
+            .find(|g| g.question.question == 8)
+            .unwrap();
+        assert_eq!(
+            split.members.iter().map(|o| o.outcome).collect::<Vec<_>>(),
+            vec![1]
+        );
+        let zzz = meta.classify_venue("zzz");
+        assert_eq!(
+            zzz.standalone.iter().map(|o| o.outcome).collect::<Vec<_>>(),
+            vec![10]
+        );
+        assert_eq!(
+            zzz.questions[0]
+                .members
+                .iter()
+                .map(|o| o.outcome)
+                .collect::<Vec<_>>(),
+            vec![9]
+        );
     }
 }

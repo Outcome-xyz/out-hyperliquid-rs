@@ -1,6 +1,10 @@
 //! The async `/info` client, for Tokio applications.
 
-use std::{collections::BTreeSet, sync::Arc, time::Instant};
+use std::{
+    collections::BTreeSet,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use reqwest::Client;
 use serde_json::Value;
@@ -26,10 +30,7 @@ impl AsyncInfoClient {
     /// Returns a transport error if TLS/client setup fails.
     pub fn new(endpoint: impl Into<String>) -> Result<Self, Error> {
         Ok(Self {
-            client: Client::builder()
-                .timeout(TIMEOUT)
-                .redirect(reqwest::redirect::Policy::none())
-                .build()?,
+            client: client(TIMEOUT)?,
             endpoint: endpoint.into(),
             max_response_bytes: DEFAULT_RESPONSE_LIMIT,
             hook: Hook::default(),
@@ -41,6 +42,15 @@ impl AsyncInfoClient {
     pub fn with_response_limit(mut self, max_bytes: u64) -> Self {
         self.max_response_bytes = max_bytes;
         self
+    }
+
+    /// Replace the default 15-second timeout, which covers connecting through reading the
+    /// whole response.
+    /// # Errors
+    /// Returns a transport error if the client cannot be rebuilt.
+    pub fn with_timeout(mut self, timeout: Duration) -> Result<Self, Error> {
+        self.client = client(timeout)?;
+        Ok(self)
     }
 
     /// Report every call to `observer`, for metrics or tracing.
@@ -100,4 +110,11 @@ impl AsyncInfoClient {
         }
         parse_limited(&bytes, self.max_response_bytes)
     }
+}
+
+fn client(timeout: Duration) -> Result<Client, reqwest::Error> {
+    Client::builder()
+        .timeout(timeout)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
 }

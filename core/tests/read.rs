@@ -370,3 +370,103 @@ async fn async_client_shares_the_blocking_wire_contract() {
     );
     task.join().unwrap();
 }
+
+/// Accepts one request, then sends `head` (headers and part of a body, or nothing) and stalls.
+fn stalling(head: &'static str) -> (String, thread::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let task = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream.write_all(head.as_bytes()).unwrap();
+        stream.flush().unwrap();
+        thread::sleep(Duration::from_secs(2));
+    });
+    (url, task)
+}
+
+#[test]
+fn a_blocking_body_timeout_keeps_its_cause_and_reports_timeout() {
+    use outcome_hip4_core::read::{CallResult, Error};
+    use std::sync::Arc;
+
+    let recorder = Arc::new(Recorder::default());
+    let (url, task) = stalling(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{\"BTC\":",
+    );
+    let result = InfoClient::new(url)
+        .unwrap()
+        .with_timeout(Duration::from_millis(300))
+        .unwrap()
+        .with_observer(recorder.clone())
+        .all_mids();
+    assert!(
+        matches!(result, Err(Error::Http(ref e)) if e.is_timeout()),
+        "{result:?}"
+    );
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![("allMids".to_owned(), CallResult::Timeout)]
+    );
+    task.join().unwrap();
+}
+
+#[test]
+fn account_reads_report_to_the_observer() {
+    use outcome_hip4_core::read::CallResult;
+    use std::sync::Arc;
+
+    let recorder = Arc::new(Recorder::default());
+    let (url, task) = response(
+        r##"{"balances":[{"coin":"#70","total":"3","hold":"0","entryNtl":"1.5"},{"coin":"USDC","total":"9","hold":"0","entryNtl":"0"}]}"##,
+        200,
+    );
+    let balances = InfoClient::new(url)
+        .unwrap()
+        .with_observer(recorder.clone())
+        .outcome_balances(alloy_primitives::Address::ZERO)
+        .unwrap();
+    assert_eq!(balances.len(), 1);
+    task.join().unwrap();
+
+    let (url, task) = response("[1]", 200);
+    assert!(
+        InfoClient::new(url)
+            .unwrap()
+            .with_observer(recorder.clone())
+            .recent_outcome_fills(alloy_primitives::Address::ZERO)
+            .is_err()
+    );
+    task.join().unwrap();
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![
+            ("spotClearinghouseState".to_owned(), CallResult::Success),
+            ("userFills".to_owned(), CallResult::Failed),
+        ]
+    );
+}
+
+#[cfg(feature = "async")]
+#[tokio::test]
+async fn an_async_stall_before_headers_reports_timeout() {
+    use outcome_hip4_core::read::{AsyncInfoClient, CallResult};
+    use std::sync::Arc;
+
+    let recorder = Arc::new(Recorder::default());
+    let (url, task) = stalling("");
+    assert!(
+        AsyncInfoClient::new(url)
+            .unwrap()
+            .with_timeout(Duration::from_millis(300))
+            .unwrap()
+            .with_observer(recorder.clone())
+            .exchange_status()
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![("exchangeStatus".to_owned(), CallResult::Timeout)]
+    );
+    task.join().unwrap();
+}

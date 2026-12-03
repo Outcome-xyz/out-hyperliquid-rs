@@ -125,12 +125,13 @@ impl ExchangeClient {
     ) -> Result<OrderReceipt, ExchangeError> {
         // Field order is part of the MessagePack signing preimage.
         let action = json!({"type":"order","orders":[{"a":order.id.asset,"b":matches!(order.direction, Direction::Buy),"p":order.price,"s":order.shares.to_string(),"r":false,"t":{"limit":{"tif":"Gtc"}},"c":format!("{:#x}",order.id.cloid)}],"grouping":"na"});
-        let reply = self.send(&action, context, signer, sign)?;
-        serde_json::from_value(status(&reply, "order", context.nonce)?).map_err(|e| {
-            ExchangeError::Unconfirmed {
-                nonce: context.nonce,
-                reason: e.to_string(),
-            }
+        self.send_then("order", &action, context, signer, sign, |reply| {
+            serde_json::from_value(status(&reply, "order", context.nonce)?).map_err(|e| {
+                ExchangeError::Unconfirmed {
+                    nonce: context.nonce,
+                    reason: e.to_string(),
+                }
+            })
         })
     }
 
@@ -145,13 +146,14 @@ impl ExchangeClient {
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<(), ExchangeError> {
         let action = json!({"type":"cancelByCloid","cancels":[{"asset":id.asset,"cloid":format!("{:#x}",id.cloid)}]});
-        let reply = self.send(&action, context, signer, sign)?;
-        if status(&reply, "cancel", context.nonce)? == "success" {
-            return Ok(());
-        }
-        Err(ExchangeError::Unconfirmed {
-            nonce: context.nonce,
-            reason: "unexpected cancel status".into(),
+        self.send_then("cancelByCloid", &action, context, signer, sign, |reply| {
+            if status(&reply, "cancel", context.nonce)? == "success" {
+                return Ok(());
+            }
+            Err(ExchangeError::Unconfirmed {
+                nonce: context.nonce,
+                reason: "unexpected cancel status".into(),
+            })
         })
     }
 }

@@ -4,6 +4,7 @@ use std::{fmt, sync::Arc, time::Duration};
 
 /// Which Hyperliquid endpoint a call went to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Endpoint {
     /// Read-only `/info`.
     Info,

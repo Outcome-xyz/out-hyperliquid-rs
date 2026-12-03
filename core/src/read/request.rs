@@ -89,9 +89,18 @@ impl Request for SpotMetaRequest {
 
 /// An authoritative settled outcome. `None` means unknown or unsettled.
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct SettledOutcomeRequest {
     /// The outcome index.
     pub outcome: u64,
+}
+
+impl SettledOutcomeRequest {
+    /// The settlement of `outcome`.
+    #[must_use]
+    pub fn new(outcome: u64) -> Self {
+        Self { outcome }
+    }
 }
 
 impl Request for SettledOutcomeRequest {
@@ -118,9 +127,18 @@ impl Request for SettledOutcomeRequest {
 
 /// A per-side book. `None` means no snapshot is available.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct BookRequest {
     /// The per-side coin, for example `#1230`.
     pub coin: String,
+}
+
+impl BookRequest {
+    /// The book of one side coin.
+    #[must_use]
+    pub fn new(coin: impl Into<String>) -> Self {
+        Self { coin: coin.into() }
+    }
 }
 
 impl Request for BookRequest {
@@ -142,9 +160,18 @@ impl Request for BookRequest {
 
 /// The exchange's bounded recent-trade sample.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct TradesRequest {
     /// The per-side coin.
     pub coin: String,
+}
+
+impl TradesRequest {
+    /// Recent trades of one side coin.
+    #[must_use]
+    pub fn new(coin: impl Into<String>) -> Self {
+        Self { coin: coin.into() }
+    }
 }
 
 impl Request for TradesRequest {
@@ -167,6 +194,7 @@ impl Request for TradesRequest {
 /// A deployer's remaining outcome allowance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct DeployerLimits {
     /// Outcomes the venue may still register today.
     pub n_daily_outcomes_remaining: u64,
@@ -176,9 +204,20 @@ pub struct DeployerLimits {
 
 /// The remaining allowance of one venue. Negative values are refused by decoding.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct DeployerLimitsRequest {
     /// The venue name.
     pub venue: String,
+}
+
+impl DeployerLimitsRequest {
+    /// The allowance of `venue`.
+    #[must_use]
+    pub fn new(venue: impl Into<String>) -> Self {
+        Self {
+            venue: venue.into(),
+        }
+    }
 }
 
 impl Request for DeployerLimitsRequest {
@@ -197,6 +236,7 @@ impl Request for DeployerLimitsRequest {
 /// Exchange status, read for its server clock.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct ExchangeStatus {
     /// Server time in Unix milliseconds.
     pub time: u64,
@@ -222,6 +262,7 @@ impl Request for ExchangeStatusRequest {
 /// One address's request budget.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct RateBudget {
     /// Cumulative traded volume, as a decimal string.
     pub cum_vlm: String,
@@ -235,9 +276,18 @@ pub struct RateBudget {
 
 /// An address's request budget. `None` when the address has no record.
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct UserRateLimitRequest {
     /// The address.
     pub user: Address,
+}
+
+impl UserRateLimitRequest {
+    /// The request budget of `user`.
+    #[must_use]
+    pub fn new(user: Address) -> Self {
+        Self { user }
+    }
 }
 
 impl Request for UserRateLimitRequest {
@@ -255,9 +305,18 @@ impl Request for UserRateLimitRequest {
 
 /// An account's abstraction mode, for example `"default"` or `"disabled"`.
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct UserAbstractionRequest {
     /// The address.
     pub user: Address,
+}
+
+impl UserAbstractionRequest {
+    /// The abstraction mode of `user`.
+    #[must_use]
+    pub fn new(user: Address) -> Self {
+        Self { user }
+    }
 }
 
 impl Request for UserAbstractionRequest {
@@ -276,6 +335,7 @@ impl Request for UserAbstractionRequest {
 /// Market context for one outcome side coin. Amounts stay decimal strings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct OutcomeContext {
     /// Per-side coin, for example `#1230`.
     pub coin: String,
@@ -349,6 +409,7 @@ impl Request for AllMidsRequest {
 /// A builder-deployed perp dex. The first entry of `perpDexs` is `null`, the main dex.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct PerpDex {
     /// Dex name, the prefix of its asset names.
     pub name: String,
@@ -374,6 +435,7 @@ impl Request for PerpDexsRequest {
 /// One perp asset.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct PerpAsset {
     /// Asset name, prefixed `dex:` outside the main dex.
     pub name: String,
@@ -384,6 +446,7 @@ pub struct PerpAsset {
 
 /// One dex's perp universe.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct PerpMeta {
     /// Assets in index order.
     pub universe: Vec<PerpAsset>,

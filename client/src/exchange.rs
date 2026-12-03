@@ -1,4 +1,8 @@
-use std::{io::Read, sync::Arc, time::Instant};
+use std::{
+    io::Read,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use alloy_primitives::{Address, B256};
 use outcome_hip4_core::read::{Call, CallResult, Endpoint, Observer};
@@ -11,7 +15,7 @@ use serde_json::Value;
 use crate::network;
 
 pub(crate) const LIMIT: u64 = 1024 * 1024;
-pub(crate) const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+pub(crate) const TIMEOUT: Duration = Duration::from_secs(15);
 
 /// A boxed signing callback error.
 pub type SignerError = Box<dyn std::error::Error + Send + Sync>;
@@ -49,6 +53,7 @@ pub enum ExchangeError {
 
 /// How an accepted deploy names the new outcome.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DeployAcceptance {
     /// The response carried the new outcome's index.
     Typed(u64),
@@ -155,6 +160,33 @@ pub(crate) fn unconfirmed(nonce: u64, reason: String) -> ExchangeError {
     ExchangeError::Unconfirmed { nonce, reason }
 }
 
+/// Whether a body-read failure was the client timeout.
+pub(crate) fn io_timed_out(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::TimedOut
+        || error
+            .get_ref()
+            .and_then(|inner| inner.downcast_ref::<reqwest::Error>())
+            .is_some_and(reqwest::Error::is_timeout)
+}
+
+/// The metric label for a finished submission.
+pub(crate) fn call_result<T>(result: &Result<T, ExchangeError>, timed_out: bool) -> CallResult {
+    match result {
+        Ok(_) => CallResult::Success,
+        Err(ExchangeError::Rejected(_)) => CallResult::Rejected,
+        Err(_) if timed_out => CallResult::Timeout,
+        Err(_) => CallResult::Failed,
+    }
+}
+
+/// The observer kind for a deployer action: its operation, so register and settle differ.
+pub(crate) fn deploy_kind(action: &OutcomeDeploy) -> &'static str {
+    action.operation.name()
+}
+
+/// The observer kind for a venue activation.
+pub(crate) const ACTIVATION_KIND: &str = "activateOutcomeDeployer";
+
 /// A shared optional observer for submissions, printable for `Debug`.
 #[derive(Clone, Default)]
 pub(crate) struct Hook(Option<Arc<dyn Observer>>);
@@ -164,30 +196,15 @@ impl Hook {
         Self(Some(observer))
     }
 
-    pub(crate) fn emit<A: Serialize>(
-        &self,
-        action: &A,
-        result: &Result<Value, ExchangeError>,
-        timed_out: bool,
-        started: Instant,
-    ) {
-        let Some(observer) = &self.0 else { return };
-        let kind = serde_json::to_value(action)
-            .ok()
-            .and_then(|v| v.get("type").and_then(Value::as_str).map(str::to_owned))
-            .unwrap_or_else(|| "unknown".into());
-        let result = match result {
-            Ok(_) => CallResult::Success,
-            Err(ExchangeError::Rejected(_)) => CallResult::Rejected,
-            Err(_) if timed_out => CallResult::Timeout,
-            Err(_) => CallResult::Failed,
-        };
-        observer.on_call(&Call::new(
-            Endpoint::Exchange,
-            &kind,
-            result,
-            started.elapsed(),
-        ));
+    pub(crate) fn emit(&self, kind: &str, result: CallResult, started: Instant) {
+        if let Some(observer) = &self.0 {
+            observer.on_call(&Call::new(
+                Endpoint::Exchange,
+                kind,
+                result,
+                started.elapsed(),
+            ));
+        }
     }
 }
 
@@ -199,6 +216,15 @@ impl std::fmt::Debug for Hook {
             "Hook(none)"
         })
     }
+}
+
+fn http(timeout: Duration) -> Result<Client, ExchangeError> {
+    Client::builder()
+        .timeout(timeout)
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+        .build()
+        .map_err(ExchangeError::Setup)
 }
 
 /// Synchronous exchange client. Signed requests are never automatically retried.
@@ -222,18 +248,21 @@ impl ExchangeClient {
     /// # Errors
     /// Returns an error if the HTTP transport cannot be initialized.
     pub fn with_endpoint(chain: Chain, endpoint: impl Into<String>) -> Result<Self, ExchangeError> {
-        let http = Client::builder()
-            .timeout(TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
-            .retry(reqwest::retry::never())
-            .build()
-            .map_err(ExchangeError::Setup)?;
         Ok(Self {
-            http,
+            http: http(TIMEOUT)?,
             chain,
             endpoint: endpoint.into(),
             hook: Hook::default(),
         })
+    }
+
+    /// Replace the default 15-second timeout, which covers connecting through reading the
+    /// whole response.
+    /// # Errors
+    /// Returns an error if the HTTP transport cannot be rebuilt.
+    pub fn with_timeout(mut self, timeout: Duration) -> Result<Self, ExchangeError> {
+        self.http = http(timeout)?;
+        Ok(self)
     }
 
     /// Report every submission to `observer`, for metrics or tracing.
@@ -256,7 +285,7 @@ impl ExchangeClient {
         sign: impl FnOnce(B256) -> Result<Signature, SignerError>,
     ) -> Result<Value, ExchangeError> {
         action.revalidate()?;
-        self.send(action, context, signer, sign)
+        self.send_then(deploy_kind(action), action, context, signer, sign, Ok)
     }
 
     /// Submit a deployer action whose signature was produced earlier, for example by a
@@ -284,16 +313,20 @@ impl ExchangeClient {
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, SignerError>,
     ) -> Result<Value, ExchangeError> {
-        self.send(action, context, signer, sign)
+        self.send_then(ACTIVATION_KIND, action, context, signer, sign, Ok)
     }
 
-    pub(crate) fn send<A: Serialize>(
+    /// Signs, POSTs once, then lets `interpret` check the accepted reply. The observer sees
+    /// the final result, so a reply that fails interpretation is not counted as a success.
+    pub(crate) fn send_then<A: Serialize, T>(
         &self,
+        kind: &str,
         action: &A,
         context: Context,
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, SignerError>,
-    ) -> Result<Value, ExchangeError> {
+        interpret: impl FnOnce(Value) -> Result<T, ExchangeError>,
+    ) -> Result<T, ExchangeError> {
         let request = prepare(action, context, self.chain, signer, sign)?;
         let started = Instant::now();
         let mut timed_out = false;
@@ -307,11 +340,16 @@ impl ExchangeClient {
                 let mut bytes = Vec::new();
                 match response.take(LIMIT + 1).read_to_end(&mut bytes) {
                     Ok(_) => classify(status, &bytes, context.nonce),
-                    Err(error) => Err(unconfirmed(context.nonce, error.to_string())),
+                    Err(error) => {
+                        timed_out = io_timed_out(&error);
+                        Err(unconfirmed(context.nonce, error.to_string()))
+                    }
                 }
             }
-        };
-        self.hook.emit(action, &result, timed_out, started);
+        }
+        .and_then(interpret);
+        self.hook
+            .emit(kind, call_result(&result, timed_out), started);
         result
     }
 }
@@ -337,6 +375,14 @@ mod tests {
         );
         assert_eq!(
             deploy_acceptance(&json!({"type":"outcomeDeploy","data":{"outcome":0}})),
+            DeployAcceptance::Untyped
+        );
+        assert_eq!(
+            deploy_acceptance(&json!({"type":"outcomeDeploy"})),
+            DeployAcceptance::Untyped
+        );
+        assert_eq!(
+            deploy_acceptance(&json!({"type":"outcomeDeploy","data":{"outcome":16638.0}})),
             DeployAcceptance::Untyped
         );
     }

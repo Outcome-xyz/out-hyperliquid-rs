@@ -1,6 +1,9 @@
 //! The async exchange client, for Tokio applications.
 
-use std::{sync::Arc, time::Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use alloy_primitives::{Address, B256};
 use outcome_hip4_core::read::Observer;
@@ -12,12 +15,31 @@ use serde_json::Value;
 
 use crate::{
     ExchangeError,
-    exchange::{Hook, LIMIT, SignerError, TIMEOUT, classify, prepare, unconfirmed},
+    exchange::{
+        ACTIVATION_KIND, Hook, LIMIT, SignerError, TIMEOUT, call_result, classify, deploy_kind,
+        prepare, unconfirmed,
+    },
     network,
 };
 
+fn http(timeout: Duration) -> Result<Client, ExchangeError> {
+    Client::builder()
+        .timeout(timeout)
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+        .build()
+        .map_err(ExchangeError::Setup)
+}
+
 /// Async exchange client. Shares signing, signer verification and reply classification
 /// with [`ExchangeClient`](crate::ExchangeClient). Signed requests are never retried.
+///
+/// # Cancellation
+///
+/// Dropping a submission future (for example under `tokio::time::timeout` or `select!`)
+/// after the request has been written leaves its outcome unknown, and no
+/// [`ExchangeError::Unconfirmed`] is returned. Treat a dropped submission exactly like an
+/// unconfirmed one: reconcile read-only before signing anything new for the same intent.
 #[derive(Debug)]
 pub struct AsyncExchangeClient {
     http: Client,
@@ -38,18 +60,21 @@ impl AsyncExchangeClient {
     /// # Errors
     /// Returns an error if the HTTP transport cannot be initialized.
     pub fn with_endpoint(chain: Chain, endpoint: impl Into<String>) -> Result<Self, ExchangeError> {
-        let http = Client::builder()
-            .timeout(TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
-            .retry(reqwest::retry::never())
-            .build()
-            .map_err(ExchangeError::Setup)?;
         Ok(Self {
-            http,
+            http: http(TIMEOUT)?,
             chain,
             endpoint: endpoint.into(),
             hook: Hook::default(),
         })
+    }
+
+    /// Replace the default 15-second timeout, which covers connecting through reading the
+    /// whole response.
+    /// # Errors
+    /// Returns an error if the HTTP transport cannot be rebuilt.
+    pub fn with_timeout(mut self, timeout: Duration) -> Result<Self, ExchangeError> {
+        self.http = http(timeout)?;
+        Ok(self)
     }
 
     /// Report every submission to `observer`, for metrics or tracing.
@@ -70,7 +95,8 @@ impl AsyncExchangeClient {
         sign: impl FnOnce(B256) -> Result<Signature, SignerError>,
     ) -> Result<Value, ExchangeError> {
         action.revalidate()?;
-        self.send(action, context, signer, sign).await
+        self.send(deploy_kind(action), action, context, signer, sign)
+            .await
     }
 
     /// Submit a deployer action whose signature was produced earlier. The signature must
@@ -98,11 +124,13 @@ impl AsyncExchangeClient {
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, SignerError>,
     ) -> Result<Value, ExchangeError> {
-        self.send(action, context, signer, sign).await
+        self.send(ACTIVATION_KIND, action, context, signer, sign)
+            .await
     }
 
     async fn send<A: Serialize>(
         &self,
+        kind: &str,
         action: &A,
         context: Context,
         signer: Address,
@@ -119,6 +147,7 @@ impl AsyncExchangeClient {
             Ok(mut response) => {
                 let status = response.status();
                 let mut bytes = Vec::new();
+                let mut failed = None;
                 loop {
                     match response.chunk().await {
                         Ok(Some(chunk)) => {
@@ -130,15 +159,19 @@ impl AsyncExchangeClient {
                         Ok(None) => break,
                         Err(error) => {
                             timed_out = error.is_timeout();
-                            bytes.clear();
+                            failed = Some(error);
                             break;
                         }
                     }
                 }
-                classify(status, &bytes, context.nonce)
+                match failed {
+                    Some(error) => Err(unconfirmed(context.nonce, error.to_string())),
+                    None => classify(status, &bytes, context.nonce),
+                }
             }
         };
-        self.hook.emit(action, &result, timed_out, started);
+        self.hook
+            .emit(kind, call_result(&result, timed_out), started);
         result
     }
 }
