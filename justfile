@@ -127,6 +127,16 @@ ios-test: ios
     cd bindings/swift && swift test
     scripts/test-ios-sim.sh
 
+# Build the Android libraries (arm64-v8a, x86_64) and the host library. Needs cargo-ndk, ANDROID_NDK_HOME.
+android *args:
+    scripts/build-android.sh {{args}}
+
+# Kotlin tests on the JVM, 16 KB page check of the test APK, then tests on a running device or emulator.
+android-test: android
+    cd bindings/android && ./gradlew testDebugUnitTest assembleDebugAndroidTest
+    scripts/check-16kb.sh bindings/android/build/outputs/apk/androidTest/debug/outcome-hip4-debug-androidTest.apk
+    cd bindings/android && ./gradlew connectedDebugAndroidTest
+
 # Format the workspace in place.
 fmt:
     cargo fmt --all
@@ -264,4 +274,17 @@ doctor:
     print "note     the reference SDK is installed on demand by: just vectors"
     # Only `just vectors-hip4` needs Node; it installs the pinned packages itself.
     print "note     Node 22 or later and npm are needed only by: just vectors-hip4"
+    # Only `just android` and `just android-test` need these; they are notes, not failures.
+    if ndk_version=$(cargo ndk --version 2>/dev/null); then
+      print "note     ${ndk_version} (just android)"
+    else
+      print "note     cargo-ndk is missing; just android needs it (cargo install --locked cargo-ndk)"
+    fi
+    for var in JAVA_HOME ANDROID_HOME ANDROID_NDK_HOME; do
+      if [[ -n "${(P)var:-}" && -d "${(P)var}" ]]; then
+        print "note     ${var}=${(P)var}"
+      else
+        print "note     ${var} is unset or not a folder; just android / android-test need it"
+      fi
+    done
     exit "$failed"
