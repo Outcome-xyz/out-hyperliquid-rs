@@ -7,7 +7,7 @@
 
 use std::fmt;
 
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Serialize, Serializer};
 
 use crate::Error;
 
@@ -125,14 +125,6 @@ macro_rules! string_serde {
                 serializer.serialize_str(&self.0)
             }
         }
-
-        /// Reads only a JSON string, and only one that [`Self::parse`] accepts.
-        impl<'de> Deserialize<'de> for $ty {
-            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-                let text = String::deserialize(deserializer)?;
-                Self::parse(&text).map_err(serde::de::Error::custom)
-            }
-        }
     };
 }
 
@@ -178,22 +170,13 @@ mod tests {
         }
     }
 
+    /// Written as the JSON string. Not readable on its own: only `AgentAction::from_json`
+    /// reads these, behind its no-normalising guard (pinned by doctests in `parse`).
     #[test]
-    fn serde_is_the_string_and_strict() {
+    fn serialize_is_the_string() {
         let price = WirePrice::parse("0.5").unwrap();
         assert_eq!(serde_json::to_string(&price).unwrap(), r#""0.5""#);
-        assert_eq!(
-            serde_json::from_str::<WirePrice>(r#""0.5""#).unwrap(),
-            price
-        );
-        for bad in [r#""0.50""#, r#""0""#, "0.5", "null"] {
-            assert!(serde_json::from_str::<WirePrice>(bad).is_err(), "{bad}");
-        }
         let size = WireSize::parse("25").unwrap();
         assert_eq!(serde_json::to_string(&size).unwrap(), r#""25""#);
-        assert_eq!(serde_json::from_str::<WireSize>(r#""25""#).unwrap(), size);
-        for bad in [r#""25.0""#, "25", r#""0""#] {
-            assert!(serde_json::from_str::<WireSize>(bad).is_err(), "{bad}");
-        }
     }
 }

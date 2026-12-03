@@ -19,11 +19,11 @@
 //!    hash mismatch on the app's side.
 //!
 //! [`AgentAction::from_json`] is the only way in: neither the action types nor the values
-//! inside them (`Order`, `Builder`, `OrderType`, `AssetId`, `Cloid`, `Tif`, …) implement
-//! `Deserialize`, so no reader can skip step 3. serde's derive would read a struct from a
-//! JSON array, and a `Deserialize` impl cannot see escapes; both are only caught here. The
-//! raw forms below are private and exist only for `from_json`. `NoActionDeserialize`
-//! (doctests only) pins this.
+//! inside them (`Order`, `Builder`, `OrderType`, `AssetId`, `Cloid`, `Tif`, `WirePrice`,
+//! `WireSize`, …) implement `Deserialize`, so no reader can skip step 3. serde's derive
+//! would read a struct from a JSON array, and a `Deserialize` impl cannot see escapes; both
+//! are only caught here. The raw forms below are private and exist only for `from_json`.
+//! `NoActionDeserialize` (doctests only) pins this.
 
 use alloy_primitives::Address;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -458,9 +458,9 @@ impl From<RawOrderType> for OrderType {
 /// use outcome_hip4_trading::{
 ///     Abstraction, AgentAction, AgentSetAbstraction, AssetId, Builder, Cancel, CancelAction,
 ///     Cloid, ModifyAction, Order, OrderAction, OrderType, SetReferrer, SubBuilder, Tif,
-///     WirePrice,
+///     WirePrice, WireSize,
 /// };
-/// let _ = serde_json::from_str::<WirePrice>("\"0.5\"").unwrap();
+/// let _ = serde_json::from_str::<String>("\"0.5\"").unwrap();
 /// assert!(AgentAction::from_json(r#"{"type":"cancel","cancels":[[100014800,1]]}"#).is_err());
 /// ```
 ///
@@ -522,6 +522,14 @@ impl From<RawOrderType> for OrderType {
 ///
 /// ```compile_fail
 /// let _ = serde_json::from_str::<outcome_hip4_trading::Abstraction>("{}");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::WirePrice>("\"0.5\"");
+/// ```
+///
+/// ```compile_fail
+/// let _ = serde_json::from_str::<outcome_hip4_trading::WireSize>("\"25\"");
 /// ```
 #[cfg(doctest)]
 pub struct NoActionDeserialize;
