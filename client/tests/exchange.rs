@@ -999,3 +999,157 @@ fn market_decimal_preserves_fractional_sizes() {
         "0.00000002"
     );
 }
+
+#[test]
+fn builder_batch_matches_typescript_and_rejects_mixed_fees_before_signing() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{BuilderFee, Direction, LimitOrder, OrderId},
+    };
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let v = &fixture["builder"];
+    let builder = Address::repeat_byte(0xab);
+    let sub = Address::repeat_byte(0xcd);
+    let fee = BuilderFee::new(builder, 25)
+        .with_splits(&[(sub, 50_000)])
+        .unwrap();
+    for invalid in [
+        vec![(sub, 0)],
+        vec![(sub, 1); 6],
+        vec![(sub, 100_000), (builder, 1)],
+    ] {
+        assert!(fee.clone().with_splits(&invalid).is_err());
+    }
+    let reply =
+        |statuses| json!({"status":"ok","response":{"type":"order","data":{"statuses":statuses}}});
+    let (url, task) = server(vec![
+        reply(json!([{"resting":{"oid":1}},{"resting":{"oid":2}}])),
+        reply(json!([{"resting":{"oid":3}}])),
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url)
+        .unwrap()
+        .with_builder_fee(Some(fee.clone()));
+    let order = |byte| {
+        LimitOrder::new(
+            OrderId::new(
+                27_590,
+                Side::First,
+                alloy_primitives::B128::repeat_byte(byte),
+            )
+            .unwrap(),
+            Direction::Buy,
+            "0.51",
+            20.try_into().unwrap(),
+        )
+        .unwrap()
+    };
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let invalid = fee
+        .clone()
+        .with_splits(&[(sub, 0)])
+        .map(|config| order(2).with_builder_fee(config));
+    assert!(matches!(
+        client.place_checked_limits(
+            [Ok(order(1)), invalid],
+            Context::new(1),
+            signer,
+            |_| panic!("unexpected signature")
+        ),
+        Err(ExchangeError::InvalidBuilder(_))
+    ));
+    let mixed = [
+        order(1),
+        order(2).with_builder_fee(fee.clone().with_rate(26)),
+    ];
+    assert!(matches!(
+        client.place_limits(&mixed, Context::new(1), signer, |_| panic!(
+            "unexpected signature"
+        )),
+        Err(ExchangeError::InvalidOrder(_))
+    ));
+    let orders = [order(1), order(2).with_builder_fee(fee.clone())];
+    let receipts = client
+        .place_limits(&orders, Context::new(1), signer, |digest| {
+            assert_eq!(
+                digest,
+                outcome_hip4_signing::agent_digest(
+                    Chain::Testnet,
+                    v["connectionId"].as_str().unwrap().parse().unwrap()
+                )
+            );
+            Ok(sign(&key, digest))
+        })
+        .unwrap();
+    assert!(receipts.iter().all(Result::is_ok));
+    let override_fee = fee.with_rate(7).with_splits(&[]).unwrap();
+    client
+        .place_limit(
+            &order(3).with_builder_fee(override_fee),
+            Context::new(2),
+            signer,
+            |d| Ok(sign(&key, d)),
+        )
+        .unwrap();
+    let requests = task.join().unwrap();
+    assert_eq!(requests[0]["action"], v["action"]);
+    assert_eq!(
+        requests[1]["action"]["builder"],
+        json!({"b":format!("{builder:#x}"),"f":7})
+    );
+}
+
+#[test]
+fn wallet_builder_approval_and_readback_match_reference() {
+    let v: Value = serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let builder = Address::repeat_byte(0xab);
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let owner =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    for (chain, name) in [(Chain::Testnet, "testnet"), (Chain::Mainnet, "mainnet")] {
+        let expected: B256 = v["approvals"][name].as_str().unwrap().parse().unwrap();
+        let (url, task) = server(vec![
+            json!({"status":"ok","response":{"type":"default"}}),
+            json!("25"),
+            json!([format!("{builder:#x}")]),
+            json!({"status":"ok"}),
+            json!(0),
+        ]);
+        let exchange = ExchangeClient::with_endpoint(chain, &url).unwrap();
+        let info = InfoClient::new(&url).unwrap();
+        assert!(matches!(
+            exchange.approve_builder_fee(builder, 25, 1, Address::ZERO, |d| Ok(sign(&key, d))),
+            Err(ExchangeError::Signing(_))
+        ));
+        exchange
+            .approve_builder_fee(builder, 25, 1, owner, |d| {
+                assert_eq!(d, expected);
+                Ok(sign(&key, d))
+            })
+            .unwrap();
+        assert_eq!(info.max_builder_fee(owner, builder).unwrap(), 25);
+        assert_eq!(info.approved_builders(owner).unwrap(), vec![builder]);
+        exchange
+            .approve_builder_fee(builder, 0, 2, owner, |d| Ok(sign(&key, d)))
+            .unwrap();
+        assert_eq!(info.max_builder_fee(owner, builder).unwrap(), 0);
+        let requests = task.join().unwrap();
+        assert_eq!(
+            requests[0]["action"],
+            json!({"type":"approveBuilderFee","signatureChainId":chain.signature_chain_id(),"hyperliquidChain":chain.name(),"maxFeeRate":"0.025%","builder":format!("{builder:#x}"),"nonce":1})
+        );
+        assert_eq!(requests[0]["nonce"], 1);
+        assert!(requests[0].get("vaultAddress").is_none());
+        assert_eq!(
+            requests[1],
+            json!({"type":"maxBuilderFee","user":format!("{owner:#x}"),"builder":format!("{builder:#x}")})
+        );
+        assert_eq!(
+            requests[2],
+            json!({"type":"approvedBuilders","user":format!("{owner:#x}")})
+        );
+        assert_eq!(requests[3]["action"]["maxFeeRate"], "0%");
+    }
+}

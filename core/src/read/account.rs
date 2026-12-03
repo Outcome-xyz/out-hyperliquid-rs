@@ -70,6 +70,33 @@ fn outcome_coin(coin: &str) -> bool {
 }
 
 impl InfoClient {
+    /// Read the approved fee ceiling in tenths of a basis point (zero means no approval).
+    /// # Errors
+    /// Returns transport and response decoding errors.
+    pub fn max_builder_fee(&self, user: Address, builder: Address) -> Result<u32, Error> {
+        let value: serde_json::Value = self.post(&json!({"type":"maxBuilderFee","user":format!("{user:#x}"),"builder":format!("{builder:#x}")}))?;
+        value
+            .as_u64()
+            .and_then(|n| n.try_into().ok())
+            .or_else(|| value.as_str()?.parse().ok())
+            .ok_or_else(|| Error::Protocol("invalid maxBuilderFee response".into()))
+    }
+
+    /// List builder addresses approved by the account.
+    /// # Errors
+    /// Returns transport and response decoding errors.
+    pub fn approved_builders(&self, user: Address) -> Result<Vec<Address>, Error> {
+        let addresses: Vec<String> =
+            self.post(&json!({"type":"approvedBuilders","user":format!("{user:#x}")}))?;
+        addresses
+            .iter()
+            .map(|s| {
+                s.parse()
+                    .map_err(|_| Error::Protocol("invalid approved builder address".into()))
+            })
+            .collect()
+    }
+
     /// Fetch an account's outcome-side balances, excluding spot assets and quote tokens.
     /// Use the master, subaccount or vault address that holds the position.
     /// # Errors

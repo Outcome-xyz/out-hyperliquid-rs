@@ -1,6 +1,8 @@
 //! Retail outcome orders, amendments and cancellations.
 use std::num::NonZeroU64;
 
+mod builder;
+pub use builder::BuilderFee;
 mod sizing;
 use bigdecimal::BigDecimal;
 pub use sizing::{NotionalCheck, OrderSizing};
@@ -93,6 +95,7 @@ pub struct LimitOrder {
     price: String,
     shares: BigDecimal,
     time_in_force: TimeInForce,
+    builder: Option<BuilderFee>,
 }
 
 impl LimitOrder {
@@ -120,6 +123,7 @@ impl LimitOrder {
             price: format!("0.{fraction}"),
             shares: shares.get().into(),
             time_in_force: TimeInForce::default(),
+            builder: None,
         })
     }
 
@@ -149,6 +153,13 @@ impl LimitOrder {
     ) -> Result<Self, ExchangeError> {
         Ok(Self::new(id, Direction::Sell, min_price, shares)?
             .with_time_in_force(TimeInForce::ImmediateOrCancel))
+    }
+
+    /// Override the client builder for placement of this order.
+    #[must_use]
+    pub fn with_builder_fee(mut self, builder: BuilderFee) -> Self {
+        self.builder = Some(builder);
+        self
     }
 
     /// Set the time in force. New orders default to good-til-canceled.
@@ -331,7 +342,16 @@ impl ExchangeClient {
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<OrderReceipt, ExchangeError> {
-        self.place_one(&order.wire(), &order.shares, context, signer, sign)
+        self.place_one(
+            &builder::placement(
+                vec![order.wire()],
+                order.builder.as_ref().or(self.builder.as_ref()),
+            ),
+            &order.shares,
+            context,
+            signer,
+            sign,
+        )
     }
 
     /// Submit a native outcome market order with the exchange's `FrontendMarket` time in force.
@@ -386,7 +406,10 @@ impl ExchangeClient {
             Direction::Sell => "0.00001",
         };
         self.place_one(
-            &order_wire(id, direction, price, shares, "FrontendMarket"),
+            &builder::placement(
+                vec![order_wire(id, direction, price, shares, "FrontendMarket")],
+                self.builder.as_ref(),
+            ),
             shares,
             context,
             signer,
@@ -396,14 +419,13 @@ impl ExchangeClient {
 
     fn place_one(
         &self,
-        wire: &Value,
+        action: &Value,
         shares: &BigDecimal,
         context: Context,
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<OrderReceipt, ExchangeError> {
-        let action = json!({"type":"order","orders":[wire],"grouping":"na"});
-        let reply = self.send(&action, context, signer, sign)?;
+        let reply = self.send(action, context, signer, sign)?;
         entry_receipt(
             shares,
             status(&reply, "order", context.nonce)?,
@@ -431,13 +453,18 @@ impl ExchangeClient {
                 "duplicate client order ID in batch",
             ));
         }
+        let builder = orders[0].builder.as_ref().or(self.builder.as_ref());
+        if orders
+            .iter()
+            .any(|o| o.builder.as_ref().or(self.builder.as_ref()) != builder)
+        {
+            return Err(ExchangeError::InvalidOrder(
+                "batch orders must share one builder, rate and split configuration",
+            ));
+        }
         let wires: Vec<_> = orders.iter().map(LimitOrder::wire).collect();
-        let reply = self.send_envelope(
-            &json!({"type":"order","orders":wires,"grouping":"na"}),
-            context,
-            signer,
-            sign,
-        )?;
+        let reply =
+            self.send_envelope(&builder::placement(wires, builder), context, signer, sign)?;
         let entries = batch_entries(reply, "order", orders.len(), context.nonce)?;
         Ok(orders
             .iter()
@@ -450,7 +477,7 @@ impl ExchangeClient {
     /// Local errors and exchange receipts retain their input positions. If all
     /// entries failed validation the signer is never called.
     /// # Errors
-    /// Duplicate valid client IDs and request-level failures fail the submission.
+    /// Invalid builder configurations, duplicate valid client IDs and request-level failures fail the submission.
     pub fn place_checked_limits(
         &self,
         orders: impl IntoIterator<Item = Result<LimitOrder, ExchangeError>>,
@@ -467,6 +494,7 @@ impl ExchangeClient {
                     positions.push(index);
                     valid.push(order);
                 }
+                Err(error @ ExchangeError::InvalidBuilder(_)) => return Err(error),
                 Err(error) => results.push((index, Err(error))),
             }
         }
@@ -553,6 +581,11 @@ impl ExchangeClient {
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<Option<OrderReceipt>, ExchangeError> {
+        if replacement.builder.is_some() {
+            return Err(ExchangeError::InvalidOrder(
+                "builder fees apply only to placement",
+            ));
+        }
         let action = json!({"type":"modify","oid":oid,"order":replacement.wire()});
         let Some(reply) = self.send_reply(&action, context, signer, sign)? else {
             return Ok(None);
@@ -591,6 +624,11 @@ impl ExchangeClient {
         let mut replacements = std::collections::HashSet::with_capacity(amendments.len());
         let mut modifies = Vec::with_capacity(amendments.len());
         for (oid, order) in amendments {
+            if order.builder.is_some() {
+                return Err(ExchangeError::InvalidOrder(
+                    "builder fees apply only to placement",
+                ));
+            }
             if !originals.insert(*oid) {
                 return Err(ExchangeError::InvalidOrder(
                     "duplicate original exchange order ID in batch",

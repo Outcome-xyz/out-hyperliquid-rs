@@ -15,6 +15,9 @@ pub enum ExchangeError {
     /// Retail order inputs failed local validation.
     #[error("invalid order: {0}")]
     InvalidOrder(&'static str),
+    /// An invalid builder configuration aborts placement of the entire batch.
+    #[error("invalid builder: {0}")]
+    InvalidBuilder(&'static str),
     /// HTTP client setup failed before any submission.
     #[error("client setup: {0}")]
     Setup(reqwest::Error),
@@ -59,7 +62,9 @@ enum Reply {
 }
 
 /// Synchronous exchange client. Signed requests are never automatically retried.
+#[derive(Clone)]
 pub struct ExchangeClient {
+    pub(crate) builder: Option<crate::trading::BuilderFee>,
     http: Client,
     endpoint: String,
     chain: Chain,
@@ -88,6 +93,7 @@ impl ExchangeClient {
             .build()
             .map_err(ExchangeError::Setup)?;
         Ok(Self {
+            builder: None,
             http,
             chain,
             endpoint: endpoint.into(),
@@ -170,14 +176,7 @@ impl ExchangeClient {
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<Option<Value>, ExchangeError> {
         let digest = l1_action_digest(action, context, self.chain)?;
-        let signature = sign(digest).map_err(ExchangeError::Signer)?;
-        let (r, s, odd) = signature.scalars()?;
-        let signature = Signature::from_parts(
-            &r.to_be_bytes::<32>(),
-            &s.to_be_bytes::<32>(),
-            u8::from(odd),
-        )?;
-        signature.verify(digest, signer)?;
+        let signature = verified_signature(digest, signer, sign)?;
         let request = Request {
             action,
             nonce: context.nonce,
@@ -185,14 +184,58 @@ impl ExchangeClient {
             vault_address: context.vault.map(LowerAddress),
             expires_after: context.expires_after,
         };
-        let unknown = |reason| ExchangeError::Unconfirmed {
-            nonce: context.nonce,
-            reason,
+        self.post_envelope(&request, context.nonce)
+    }
+
+    /// Approve a builder fee ceiling in tenths of a basis point using the master wallet.
+    /// Zero revokes approval. Reconcile uncertain submissions with `InfoClient::max_builder_fee`.
+    /// # Errors
+    /// Returns signer, exchange rejection or unconfirmed submission errors.
+    pub fn approve_builder_fee(
+        &self,
+        builder: Address,
+        max_fee: u32,
+        nonce: u64,
+        owner: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<(), ExchangeError> {
+        let rate = if max_fee.is_multiple_of(1000) {
+            format!("{}%", max_fee / 1000)
+        } else {
+            let percent = format!("{}.{:03}", max_fee / 1000, max_fee % 1000);
+            format!("{}%", percent.trim_end_matches('0'))
         };
+        let digest = outcome_hip4_signing::builder_fee_digest(self.chain, builder, &rate, nonce);
+        let signature = verified_signature(digest, owner, sign)?;
+        let action = serde_json::json!({"type":"approveBuilderFee","signatureChainId":self.chain.signature_chain_id(),
+            "hyperliquidChain":self.chain.name(),"maxFeeRate":rate,"builder":LowerAddress(builder),"nonce":nonce});
+        let reply = self.post_envelope(
+            &serde_json::json!({"action":action,"nonce":nonce,"signature":signature}),
+            nonce,
+        )?;
+        if reply
+            .as_ref()
+            .is_none_or(|v| v["type"] == "default" && v.get("data").is_none())
+        {
+            Ok(())
+        } else {
+            Err(ExchangeError::Unconfirmed {
+                nonce,
+                reason: "unexpected builder approval acknowledgement".into(),
+            })
+        }
+    }
+
+    fn post_envelope(
+        &self,
+        request: &impl Serialize,
+        nonce: u64,
+    ) -> Result<Option<Value>, ExchangeError> {
+        let unknown = |reason| ExchangeError::Unconfirmed { nonce, reason };
         let response = self
             .http
             .post(&self.endpoint)
-            .json(&request)
+            .json(request)
             .send()
             .map_err(|e| unknown(e.to_string()))?;
         let status = response.status();
@@ -212,4 +255,20 @@ impl ExchangeClient {
             ))),
         }
     }
+}
+
+fn verified_signature(
+    digest: B256,
+    signer: Address,
+    sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+) -> Result<Signature, ExchangeError> {
+    let signature = sign(digest).map_err(ExchangeError::Signer)?;
+    let (r, s, odd) = signature.scalars()?;
+    let signature = Signature::from_parts(
+        &r.to_be_bytes::<32>(),
+        &s.to_be_bytes::<32>(),
+        u8::from(odd),
+    )?;
+    signature.verify(digest, signer)?;
+    Ok(signature)
 }

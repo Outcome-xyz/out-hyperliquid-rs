@@ -106,6 +106,7 @@ impl OrderSizing {
             price: price.to_plain_string(),
             shares,
             time_in_force: TimeInForce::default(),
+            builder: None,
         })
     }
 }
