@@ -640,3 +640,57 @@ fn schedule_refresh_clear_and_uncertain_refresh() {
     }
     assert!(requests[2]["action"].get("time").is_none());
 }
+
+#[test]
+fn protected_orders_send_one_ioc_at_the_callers_bound() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{LimitOrder, OrderId, OrderReceipt},
+    };
+    let response =
+        |status| json!({"status":"ok","response":{"type":"order","data":{"statuses":[status]}}});
+    let (url, task) = server(vec![
+        response(json!({"filled":{"oid":31,"totalSz":"20","avgPx":"0.50"}})),
+        response(json!({"filled":{"oid":32,"totalSz":"7","avgPx":"0.50"}})),
+        response(json!({"error":"IOC order could not immediately match"})),
+        Value::Null,
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let size = 20.try_into().unwrap();
+    let id = |n| OrderId::new(27_590, Side::First, alloy_primitives::B128::repeat_byte(n)).unwrap();
+    assert!(LimitOrder::protected_buy(id(1), "0.501234", size).is_err());
+    assert!(LimitOrder::protected_sell(id(2), "0.491234", size).is_err());
+    let place =
+        |order, n| client.place_limit(&order, Context::new(n), signer, |d| Ok(sign(&key, d)));
+    assert!(
+        matches!(place(LimitOrder::protected_buy(id(1),"0.51000",size).unwrap(),1),
+        Ok(OrderReceipt::Filled {oid:31,total_sz,avg_px}) if total_sz=="20" && avg_px=="0.50")
+    );
+    assert!(
+        matches!(place(LimitOrder::protected_sell(id(2),"0.49000",size).unwrap(),2),
+        Ok(OrderReceipt::PartiallyFilled {oid:32,total_sz,avg_px}) if total_sz=="7" && avg_px=="0.50")
+    );
+    assert!(
+        matches!(place(LimitOrder::protected_buy(id(3),"0.40",size).unwrap(),3),Err(ExchangeError::Rejected(reason)) if reason=="IOC order could not immediately match")
+    );
+    assert!(matches!(
+        place(LimitOrder::protected_sell(id(4), "0.60", size).unwrap(), 4),
+        Err(ExchangeError::Unconfirmed { nonce: 4, .. })
+    ));
+    let requests = task.join().unwrap();
+    assert_eq!(requests.len(), 4);
+    for (req, (n, buy, price)) in requests.iter().zip([
+        (1, true, "0.51"),
+        (2, false, "0.49"),
+        (3, true, "0.4"),
+        (4, false, "0.6"),
+    ]) {
+        assert_eq!(
+            req["action"],
+            json!({"type":"order","orders":[{"a":100_275_900,"b":buy,"p":price,"s":"20","r":false,"t":{"limit":{"tif":"Ioc"}},"c":format!("{:#x}",alloy_primitives::B128::repeat_byte(n))}],"grouping":"na"})
+        );
+    }
+}

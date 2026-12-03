@@ -119,6 +119,34 @@ impl LimitOrder {
         })
     }
 
+    /// Buy available shares immediately, paying at most `max_price` per share before fees.
+    /// Any quantity that cannot execute at this price or better expires.
+    /// Submit with [`ExchangeClient::place_limit`] or [`ExchangeClient::place_limits`].
+    /// # Errors
+    /// Uses the exact price validation of [`Self::new`]. Never rounds the cap.
+    pub fn protected_buy(
+        id: OrderId,
+        max_price: &str,
+        shares: NonZeroU64,
+    ) -> Result<Self, ExchangeError> {
+        Ok(Self::new(id, Direction::Buy, max_price, shares)?
+            .with_time_in_force(TimeInForce::ImmediateOrCancel))
+    }
+
+    /// Sell available shares immediately, receiving at least `min_price` per share before fees.
+    /// Any quantity that cannot execute at this price or better expires.
+    /// Submit with [`ExchangeClient::place_limit`] or [`ExchangeClient::place_limits`].
+    /// # Errors
+    /// Uses the exact price validation of [`Self::new`]. Never rounds the floor.
+    pub fn protected_sell(
+        id: OrderId,
+        min_price: &str,
+        shares: NonZeroU64,
+    ) -> Result<Self, ExchangeError> {
+        Ok(Self::new(id, Direction::Sell, min_price, shares)?
+            .with_time_in_force(TimeInForce::ImmediateOrCancel))
+    }
+
     /// Set the time in force. New orders default to good-til-canceled.
     #[must_use]
     pub const fn with_time_in_force(mut self, time_in_force: TimeInForce) -> Self {
