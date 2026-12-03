@@ -47,8 +47,8 @@
 #[cfg(feature = "recovery")]
 mod recover;
 
-use alloy_primitives::{Address, B256, keccak256};
-use alloy_sol_types::{Eip712Domain, SolStruct, eip712_domain, sol};
+use alloy_primitives::{Address, B256, U256, keccak256};
+use alloy_sol_types::{Eip712Domain, SolStruct, SolValue, eip712_domain, sol};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Failures encoding an action or reading a signature.
@@ -69,6 +69,10 @@ pub enum Error {
         /// What is wrong with it.
         problem: &'static str,
     },
+
+    /// The envelope's EIP-712 domain chain ID must be a hexadecimal uint256.
+    #[error("invalid hexadecimal signatureChainId")]
+    SignatureChainId,
 
     /// No public key could be recovered from the signature.
     #[cfg(feature = "recovery")]
@@ -411,7 +415,47 @@ impl<A: Serialize> MultiSigAction<A> {
         }
     }
 
-    /// Computes the connection id the **leader** signs.
+    /// Computes the final EIP-712 digest for the leader's signature.
+    /// The envelope's wallet chain ID selects the domain, while `chain` selects
+    /// the Hyperliquid network in the signed message.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid wallet chain ID or an unencodable action.
+    pub fn leader_digest(&self, chain: Chain, context: Context) -> Result<B256> {
+        let hex = self
+            .signature_chain_id
+            .strip_prefix("0x")
+            .ok_or(Error::SignatureChainId)?;
+        if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(Error::SignatureChainId);
+        }
+        let chain_id = U256::from_str_radix(hex, 16).map_err(|_| Error::SignatureChainId)?;
+        let mut domain = eip712_domain! {
+            name: "HyperliquidSignTransaction",
+            version: "1",
+            verifying_contract: Address::ZERO,
+        };
+        domain.chain_id = Some(chain_id);
+        // The colon in the protocol's primary type cannot be a Solidity identifier.
+        let type_hash = keccak256(b"HyperliquidTransaction:SendMultiSig(string hyperliquidChain,bytes32 multiSigActionHash,uint64 nonce)");
+        let message = (
+            type_hash,
+            keccak256(chain.name()),
+            self.connection_id(context)?,
+            context.nonce,
+        );
+        let struct_hash = keccak256(message.abi_encode());
+        Ok(keccak256(
+            [
+                b"\x19\x01".as_slice(),
+                domain.separator().as_slice(),
+                struct_hash.as_slice(),
+            ]
+            .concat(),
+        ))
+    }
+
+    /// Computes the intermediate envelope hash used by [`Self::leader_digest`].
     ///
     /// The `type` tag is omitted from the hashed form even though it is present in the
     /// submitted action.

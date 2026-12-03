@@ -416,3 +416,36 @@ fn addresses_serialize_lowercase_in_the_payload() {
     let encoded = serde_json::to_string(&LowerAddress(addr(checksummed))).unwrap();
     assert_eq!(encoded, format!("\"{}\"", checksummed.to_lowercase()));
 }
+
+#[test]
+fn leader_digest_matches_python_typed_data() {
+    let vectors = vectors();
+    for (case, chain, domain, context) in [
+        ("mainnet", Chain::Mainnet, "0xa4b1", context()),
+        ("testnet", Chain::Testnet, "0x66eee", context()),
+        ("mainnetSdkDomain", Chain::Mainnet, "0x66eee", context()),
+        (
+            "vaultAndExpiry",
+            Chain::Testnet,
+            "0x66eee",
+            context().vault(addr(MASTER)).expires_after(NONCE + 60_000),
+        ),
+    ] {
+        let mut envelope = MultiSigAction::new(
+            chain,
+            addr(MASTER),
+            addr(LEADER),
+            &sigs(),
+            register_standalone(),
+        );
+        envelope.signature_chain_id = domain.into();
+        let digest = envelope.leader_digest(chain, context).unwrap();
+        assert_eq!(
+            format!("0x{digest:x}"),
+            vectors["leaderDigest"][case],
+            "{case}"
+        );
+        envelope.signature_chain_id = "0x".into();
+        assert!(envelope.leader_digest(chain, context).is_err());
+    }
+}
