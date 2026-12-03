@@ -16,7 +16,9 @@ const SIGNIFICANT_DIGITS: usize = 5;
 /// is involved, so `"0.21600000000000003"` gives `"0.216"`.
 ///
 /// Rounding can reach either edge: `"0.000004"` gives `"0"` and `"0.999996"` gives `"1"`.
-/// Neither is a valid order price, and [`crate::WirePrice::parse`] refuses `"0"`.
+/// [`crate::WirePrice::parse`] refuses `"0"`, so an order is never built at a zero price.
+/// `"1"` is accepted: an order at that price is built and signed exactly as hip4 `1.4.0`
+/// does.
 ///
 /// Stricter than hip4 on purpose: the input must be a plain unsigned decimal, digits with
 /// an optional fraction (`"0.5"`, `"00.5"`, `".5"`; leading and trailing zeros are fine).

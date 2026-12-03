@@ -938,7 +938,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_core_version() and 0xFFFF) != 6314) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_format_outcome_price() and 0xFFFF) != 26088) {
+    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_format_outcome_price() and 0xFFFF) != 14174) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_sign_agent_action() and 0xFFFF) != 35872) {
@@ -2253,7 +2253,8 @@ public object FfiConverterSequenceTypeSubBuilderInput: FfiConverterRustBuffer<Li
          * Turns price text into outcome wire form, as hip4 `1.4.0`'s `formatOutcomePrice` does:
          * five decimals below 1, five significant digits at 1 or above, rounded half-up, trailing
          * zeros dropped. A price that rounds to `"0"` is returned as `"0"`, and refused when an
-         * order is built.
+         * order is built. A price that rounds to `"1"` is returned as `"1"`, and an order at that
+         * price is built and signed exactly as hip4 `1.4.0` does.
          *
          * # Errors
          *

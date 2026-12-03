@@ -514,7 +514,8 @@ pub fn approve_builder_fee_typed_data(
 /// Turns price text into outcome wire form, as hip4 `1.4.0`'s `formatOutcomePrice` does:
 /// five decimals below 1, five significant digits at 1 or above, rounded half-up, trailing
 /// zeros dropped. A price that rounds to `"0"` is returned as `"0"`, and refused when an
-/// order is built.
+/// order is built. A price that rounds to `"1"` is returned as `"1"`, and an order at that
+/// price is built and signed exactly as hip4 `1.4.0` does.
 ///
 /// # Errors
 ///

@@ -1856,7 +1856,8 @@ public func coreVersion() -> String  {
  * Turns price text into outcome wire form, as hip4 `1.4.0`'s `formatOutcomePrice` does:
  * five decimals below 1, five significant digits at 1 or above, rounded half-up, trailing
  * zeros dropped. A price that rounds to `"0"` is returned as `"0"`, and refused when an
- * order is built.
+ * order is built. A price that rounds to `"1"` is returned as `"1"`, and an order at that
+ * price is built and signed exactly as hip4 `1.4.0` does.
  *
  * # Errors
  *
@@ -1945,7 +1946,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_outcome_hip4_uniffi_checksum_func_core_version() != 6314) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_outcome_hip4_uniffi_checksum_func_format_outcome_price() != 26088) {
+    if (uniffi_outcome_hip4_uniffi_checksum_func_format_outcome_price() != 14174) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_outcome_hip4_uniffi_checksum_func_sign_agent_action() != 35872) {
