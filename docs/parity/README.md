@@ -1,0 +1,35 @@
+# TypeScript SDK parity
+
+Baseline: [TypeScript 1.4.0 at 2b08a86](https://github.com/Outcome-xyz/hip4/tree/2b08a86c1c84cedb609056e0a38925f46b2be0f5) and [Rust at 276153d](https://github.com/Outcome-xyz/out-hyperliquid-rs/tree/276153d97e83bc9fcda3c3fd138a1c9fdd8ba995). Compare observable behavior, including errors, signing inputs, defaults, and recovery. Update this document and the relevant fixtures when a gap closes.
+
+## Workflows
+
+| Surface | Rust implementation and limits | Verification |
+| --- | --- | --- |
+| Single limit orders | Whole shares, GTC, client order ID, place, status and cancel by client ID. The TS adapter also offers market, IOC, post-only, configurable notional checks and builder fees. Its high-level order omits the client ID. | GTC placement, open status, partial fill, cancellation, fees and balances verified on testnet. Partial fill and uncertain writes replayed offline. |
+| Batch and order management | Batch placement, ID-based batch cancellation, modification, and scheduled cancellation missing. | Pending |
+| Outcome share conversions | Split, merge, merge question, and negate missing. | Pending |
+| Discovery and market data | Metadata, templates, settlement, books and trades in InfoClient. MarketStream reconnects and restores book/trade subscriptions. Category/search APIs, candle histories, midprice and context subscriptions missing. | Read and stream fixtures; read-only testnet discovery |
+| Accounts | Outcome balances, open orders, recent fills and status lookup by client ID. Missing all-asset balances, time-range activity and named position polling. | Fixtures and testnet |
+| Authentication and funding | Rust accepts a signer callback per write; the example can use an already approved agent key. Approval, transfers, withdrawals and bridge helpers missing. | Agent-signed retail writes on testnet |
+| Venue operators | Typed builders for activation, registration, settlement and sub-deployers; offline multisig hashes. Missing the end-to-end account setup, staking, multisig submission and operator dashboards. | Deployer loopback tests and Python signing vectors; live deployment and settlement outstanding |
+| Rewards | Programme totals and periods; wallet summaries and leaderboard missing. | Read fixtures |
+| Configuration and examples | TS adapter defaults to testnet and exposes builder/sub-builder, notional, log and connection options. Rust clients select network/URL explicitly; browse defaults to mainnet and retail trades to testnet. Rust HTTP is blocking, WS async. Browser wallet prompts and DOM examples need host-specific equivalents. | Rust CLI browse, account, retail, stream and deployer examples; browser/provider integration outstanding |
+
+[Export and method inventory](inventory.md) covers both package entry points. Treat implementation, fixture verification and live verification as separate milestones. A typed equivalent alone establishes no wire or signing parity. The ramp source exists in this revision but is absent from both entry points and the composed adapter; track it as a provider integration if exposed upstream.
+
+## Reference fixtures
+
+[orders.json](orders.json) runs the pinned TS trading adapter against an in-memory exchange. The GTC reply reproduces the observed 13-of-20 execution at 0.51. IOC and post-only replies are simulated. The generator captures the action, TS result and connection ID with a fixed nonce. It adds Rust's required client ID before computing the hash. TS labels the partial execution `filled`; Rust classifies it against the requested size. The Rust exchange test also follows the GTC order through status, cancellation, fills and balance.
+
+To regenerate, point `TS_SDK` to a checkout of the pinned commit with TypeScript installed. Run from the Rust checkout:
+
+```sh
+out=$(mktemp -d)
+"$TS_SDK/node_modules/.bin/tsc" "$TS_SDK/src/index.ts" --target ES2022 --module commonjs --moduleResolution node --outDir "$out" --skipLibCheck --esModuleInterop --strict
+node docs/parity/generate-orders.cjs "$out/index.js" > "$out/orders.json"
+diff -u docs/parity/orders.json "$out/orders.json"
+cargo test -p outcome-hip4-client --test exchange
+```
+
+[Signing vectors](../../signing/tests/parity) separately verify the connection-ID-to-EIP-712-digest step against the Python SDK.

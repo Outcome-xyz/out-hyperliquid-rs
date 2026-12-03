@@ -4,6 +4,8 @@ A Rust SDK for [Hyperliquid HIP-4 outcome markets](https://hyperliquid.gitbook.i
 
 Support for [HIP-3 builder-deployed perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals) is planned.
 
+[TypeScript feature parity and verification](docs/parity/README.md)
+
 ## Quick start: follow an outcome market
 
 Browse ten live markets on mainnet with Rust 1.94.1 or later. These public data examples work without a wallet or API key.

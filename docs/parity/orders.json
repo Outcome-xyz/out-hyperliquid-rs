@@ -1,0 +1,182 @@
+{
+  "nonce": 1,
+  "clientId": "0x03030303030303030303030303030303",
+  "vectors": [
+    {
+      "name": "default",
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100275900,
+            "b": true,
+            "p": "0.51",
+            "s": "20",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            },
+            "c": "0x03030303030303030303030303030303"
+          }
+        ],
+        "grouping": "na"
+      },
+      "connectionId": "0x9613b86782c718e584579e91484258510588dc78ba8d845a7e5525736711768a",
+      "response": {
+        "status": "ok",
+        "response": {
+          "type": "order",
+          "data": {
+            "statuses": [
+              {
+                "filled": {
+                  "oid": 66405125062,
+                  "totalSz": "13.0",
+                  "avgPx": "0.51"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "typescriptResult": {
+        "success": true,
+        "orderId": "66405125062",
+        "status": "filled",
+        "shares": "13.0"
+      }
+    },
+    {
+      "name": "immediateOrCancel",
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100275900,
+            "b": true,
+            "p": "0.51",
+            "s": "20",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            },
+            "c": "0x03030303030303030303030303030303"
+          }
+        ],
+        "grouping": "na"
+      },
+      "connectionId": "0x01888e54dadbff100e6b09531639221b445445121a6781bc7886fc5a84caee56",
+      "response": {
+        "status": "ok",
+        "response": {
+          "type": "order",
+          "data": {
+            "statuses": [
+              {
+                "filled": {
+                  "oid": 66405125062,
+                  "totalSz": "13.0",
+                  "avgPx": "0.51"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "typescriptResult": {
+        "success": true,
+        "orderId": "66405125062",
+        "status": "filled",
+        "shares": "13.0"
+      }
+    },
+    {
+      "name": "postOnlyReject",
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100275900,
+            "b": true,
+            "p": "0.51",
+            "s": "20",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Alo"
+              }
+            },
+            "c": "0x03030303030303030303030303030303"
+          }
+        ],
+        "grouping": "na"
+      },
+      "connectionId": "0xa6654bf2865abf549239afbffd5a7836f12f5a9aeb7048c7f3a96b67b2ac77ac",
+      "response": {
+        "status": "ok",
+        "response": {
+          "type": "order",
+          "data": {
+            "statuses": [
+              {
+                "error": "Post only order would have immediately matched"
+              }
+            ]
+          }
+        }
+      },
+      "typescriptResult": {
+        "success": false,
+        "error": "Post only order would have immediately matched",
+        "status": "error"
+      }
+    },
+    {
+      "name": "postOnlyRest",
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100275900,
+            "b": true,
+            "p": "0.51",
+            "s": "20",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Alo"
+              }
+            },
+            "c": "0x03030303030303030303030303030303"
+          }
+        ],
+        "grouping": "na"
+      },
+      "connectionId": "0xa6654bf2865abf549239afbffd5a7836f12f5a9aeb7048c7f3a96b67b2ac77ac",
+      "response": {
+        "status": "ok",
+        "response": {
+          "type": "order",
+          "data": {
+            "statuses": [
+              {
+                "resting": {
+                  "oid": 66405125062
+                }
+              }
+            ]
+          }
+        }
+      },
+      "typescriptResult": {
+        "success": true,
+        "orderId": "66405125062",
+        "status": "resting"
+      }
+    }
+  ]
+}

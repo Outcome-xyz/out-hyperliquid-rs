@@ -257,7 +257,11 @@ fn partial_execution_reconciles_after_canceling_remainder() {
         read::Side,
         trading::{Direction, LimitOrder, OrderId, OrderReceipt},
     };
-    let cloid = alloy_primitives::B128::repeat_byte(3);
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let default = &fixture["vectors"][0];
+    assert_eq!(default["name"], "default");
+    let cloid = fixture["clientId"].as_str().unwrap().parse().unwrap();
     let oid = 66_405_125_062_u64;
     let snapshot = |status| {
         json!({"status":"order","order":{"status":status,"statusTimestamp":3,
@@ -265,7 +269,7 @@ fn partial_execution_reconciles_after_canceling_remainder() {
         "oid":oid,"timestamp":1,"cloid":format!("{cloid:#x}")}}})
     };
     let (url, task) = server(vec![
-        json!({"status":"ok","response":{"type":"order","data":{"statuses":[{"filled":{"oid":oid,"totalSz":"13.0","avgPx":"0.51"}}]}}}),
+        default["response"].clone(),
         snapshot("open"),
         json!({"status":"ok","response":{"type":"cancel","data":{"statuses":["success"]}}}),
         snapshot("canceled"),
@@ -281,7 +285,21 @@ fn partial_execution_reconciles_after_canceling_remainder() {
     let id = OrderId::new(27_590, Side::First, cloid).unwrap();
     let order = LimitOrder::new(id, Direction::Buy, "0.51", 20.try_into().unwrap()).unwrap();
     let receipt = client
-        .place_limit(&order, Context::new(1), signer, |d| Ok(sign(&key, d)))
+        .place_limit(
+            &order,
+            Context::new(fixture["nonce"].as_u64().unwrap()),
+            signer,
+            |d| {
+                assert_eq!(
+                    d,
+                    outcome_hip4_signing::agent_digest(
+                        Chain::Testnet,
+                        default["connectionId"].as_str().unwrap().parse().unwrap()
+                    )
+                );
+                Ok(sign(&key, d))
+            },
+        )
         .unwrap();
     assert!(
         matches!(receipt,OrderReceipt::PartiallyFilled{oid:actual,total_sz,avg_px} if actual==oid && total_sz=="13.0" && avg_px=="0.51")
@@ -314,7 +332,7 @@ fn partial_execution_reconciles_after_canceling_remainder() {
     assert_eq!(shares.total, fill.sz);
     assert_eq!(shares.entry_ntl, "6.63");
     let requests = task.join().unwrap();
-    assert_eq!(requests[0]["action"]["orders"][0]["s"], "20");
+    assert_eq!(requests[0]["action"], default["action"]);
     assert_eq!(
         requests[2]["action"]["cancels"][0]["cloid"],
         format!("{cloid:#x}")
