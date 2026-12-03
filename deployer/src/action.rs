@@ -260,6 +260,28 @@ pub struct SettleQuestion {
     pub name_and_description: [String; 2],
 }
 
+impl SettleQuestion {
+    pub(crate) fn validate(&self) -> Result<(), Error> {
+        let mut outcomes = std::collections::HashSet::new();
+        let mut winners = 0;
+        for settlement in &self.outcome_settlements {
+            let outcome = settlement.outcome;
+            if !outcomes.insert(outcome) {
+                return Err(Error::DuplicateSettlement { outcome });
+            }
+            match settlement.settle_fraction.as_str() {
+                "0" => (),
+                "1" => winners += 1,
+                _ => return Err(Error::NonBinarySettlement { outcome }),
+            }
+        }
+        if winners != 1 {
+            return Err(Error::SettlementWinnerCount { winners });
+        }
+        Ok(())
+    }
+}
+
 /// An operation a sub-deployer may be granted.
 ///
 /// `SettleQuestion` authorises the `settleQuestion2` action.
@@ -462,8 +484,8 @@ impl OutcomeDeploy {
     /// Re-checks the constraints that reading an action back cannot verify on its own.
     ///
     /// Deserialization validates every value it can judge in isolation: the venue, and that
-    /// each decimal is canonical so it re-serialises to the bytes it was stored as. Three
-    /// things are outside its reach, because they depend on which field a value sits in or
+    /// each decimal is canonical so it re-serialises to the bytes it was stored as. Some
+    /// checks are outside its reach, because they depend on which field a value sits in or
     /// on more than one field at once.
     ///
     /// - A fee scale is a decimal in `[0, 10]` and a settlement fraction one in `[0, 1]`;
@@ -472,6 +494,9 @@ impl OutcomeDeploy {
     ///   point of reading an action back is to reproduce the exact bytes that were
     ///   reviewed, and quietly reordering them would defeat that.
     /// - A question carries 1 to [`MAX_QUESTION_OUTCOMES`] named outcomes.
+    ///
+    /// - A question settlement must contain distinct outcomes and exactly one winner.
+    ///   Confirm coverage of the remaining outcomes against current question metadata.
     ///
     /// Call this after loading an action and before signing it. A freshly built action
     /// always passes; it is loaded ones that are worth checking.
@@ -497,10 +522,7 @@ impl OutcomeDeploy {
                 check_instance(&associate.named_outcome_template_instance)
             }
             Operation::SettleOutcome(settlement) => check_settlement(settlement),
-            Operation::SettleQuestion2(settle) => settle
-                .outcome_settlements
-                .iter()
-                .try_for_each(check_settlement),
+            Operation::SettleQuestion2(settle) => settle.validate(),
             Operation::SetSubDeployers(entries) => {
                 if entries.is_empty() {
                     return Err(Error::NoSubDeployerEntries);

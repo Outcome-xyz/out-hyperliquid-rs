@@ -301,3 +301,30 @@ fn a_stored_action_still_matches_its_reference_vector() {
     assert_eq!(hash(&action), reference);
     assert_eq!(hash(&survives_storage(&action)), reference);
 }
+
+#[test]
+fn stored_question_settlements_require_distinct_binary_outcomes_and_one_winner() {
+    for (entries, valid) in [
+        (vec![(1, "1"), (2, "0")], true),
+        (vec![(1, "1"), (1, "0")], false),
+        (vec![(1, "1"), (2, "0.5")], false),
+        (vec![(1, "1"), (2, "1")], false),
+        (vec![(1, "0")], false),
+        (vec![], false),
+    ] {
+        let settlements: Vec<_> = entries
+            .iter()
+            .map(|(id, fraction)| {
+                json!({
+                    "outcome": id, "settleFraction": fraction, "details": "",
+                    "nameAndDescription": ["name", "description"], "sideNames": ["Yes", "No"]
+                })
+            })
+            .collect();
+        let stored = json!({"type":"outcomeDeploy","venue":"abc","operation":{"settleQuestion2":{
+            "question":7, "nameAndDescription":["q","d"], "outcomeSettlements":settlements
+        }}});
+        let action: OutcomeDeploy = serde_json::from_value(stored).unwrap();
+        assert_eq!(action.revalidate().is_ok(), valid, "{entries:?}");
+    }
+}
