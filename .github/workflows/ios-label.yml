@@ -1,0 +1,35 @@
+name: ios-label
+
+# Adding the `ios-ci` label to a pull request runs the iOS job of mobile.yml once on the
+# current head; later pushes run it from mobile.yml itself while the label stays. It is a
+# workflow of its own so that a label run reports under its own check names and never
+# replaces mobile.yml's `android` result on the same commit with a skipped one.
+
+on:
+  pull_request:
+    types: [labeled]
+    # The same paths as mobile.yml: on a pull request that touches none of them, the label
+    # has nothing to test.
+    paths:
+      - "signing/**"
+      - "trading/**"
+      - "signer/**"
+      - "uniffi/**"
+      - "uniffi-bindgen/**"
+      - "bindings/**"
+      - "scripts/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/mobile.yml"
+      - ".github/workflows/ios-label.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  mobile:
+    if: github.event.label.name == 'ios-ci'
+    uses: ./.github/workflows/mobile.yml
+    with:
+      ios-only: true

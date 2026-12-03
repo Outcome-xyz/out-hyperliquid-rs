@@ -4,15 +4,20 @@ name: mobile
 # libraries, runs the Kotlin vector tests on the JVM and on an x86_64 emulator, and checks
 # 16 KB page alignment; the iOS job builds the XCFramework and runs the Swift vector tests on
 # the host and on an iOS simulator. The iOS job needs a macOS runner, so on a pull request it
-# runs only once the `ios-ci` label is on it.
+# runs only when the `ios-ci` label is on it. Adding the label is handled by ios-label.yml,
+# which calls this workflow for the iOS job only: a label run here would re-report `android`
+# as skipped on the same commit and hide its real result.
 #
-# A release calls this workflow with `release-artefacts: true`; it then also uploads dist/
-# as `android-artefacts` and `ios-artefacts`.
+# A push to main seeds the caches that pull requests then restore.
+#
+# The release workflow calls this one with `release-artefacts: true`; it then builds without
+# any cache (Rust, Gradle, cargo-ndk, AVD) and also uploads dist/ as `android-artefacts` and
+# `ios-artefacts`.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
-    paths:
+    types: [opened, synchronize, reopened]
+    paths: &paths
       - "signing/**"
       - "trading/**"
       - "signer/**"
@@ -24,6 +29,9 @@ on:
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - ".github/workflows/mobile.yml"
+  push:
+    branches: [main]
+    paths: *paths
   workflow_dispatch:
     inputs:
       release-artefacts:
@@ -36,20 +44,23 @@ on:
         description: Also build the release files and upload dist/
         type: boolean
         default: false
+      ios-only:
+        description: Run the iOS job only (ios-label.yml)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-# One run per ref; a newer push cancels an older pull request run. A label run has a group of
-# its own (per label), so adding `ios-ci` does not cancel the Android job of the push before it.
+# One run per ref; a newer push cancels an older pull request run. A call from ios-label.yml
+# has a group of its own, so adding `ios-ci` does not cancel the run of the push before it.
 concurrency:
-  group: mobile-${{ github.ref }}-${{ github.event.action == 'labeled' && github.event.label.name || 'code' }}
+  group: mobile-${{ github.ref }}-${{ inputs.ios-only && 'ios' || 'all' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   android:
-    # A label run is for the iOS job only; the emulator ran on the push.
-    if: github.event.action != 'labeled'
+    if: ${{ !inputs.ios-only }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -59,7 +70,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
+          # No cache on a release: everything is downloaded and verified afresh.
+          cache: ${{ !inputs.release-artefacts && 'gradle' || '' }}
           cache-dependency-path: |
             bindings/android/*.gradle.kts
             bindings/android/gradle.properties
@@ -71,8 +83,9 @@ jobs:
         run: rustup toolchain install
 
       # The default cache key already hashes Cargo.lock and rust-toolchain.toml; installed
-      # binaries (cargo-ndk) are cached too.
+      # binaries (cargo-ndk) are cached too. Not on a release, which builds from scratch.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.release-artefacts }}
 
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
@@ -111,6 +124,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Cache the AVD
+        if: ${{ !inputs.release-artefacts }}
         id: avd-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -119,8 +133,9 @@ jobs:
             ~/.android/adb*
           key: avd-35-x86_64
 
+      # Only to fill the cache; a release run creates the AVD in the test step below.
       - name: Create the AVD and its snapshot
-        if: steps.avd-cache.outputs.cache-hit != 'true'
+        if: ${{ !inputs.release-artefacts && steps.avd-cache.outputs.cache-hit != 'true' }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
@@ -158,12 +173,11 @@ jobs:
           if-no-files-found: error
 
   ios:
-    # On a pull request only with the `ios-ci` label, and on a label run only when that label
-    # was the one added.
+    # On a pull request only with the `ios-ci` label (on every push to it, and once when
+    # ios-label.yml sees the label added).
     if: >-
       github.event_name != 'pull_request' ||
-      (contains(github.event.pull_request.labels.*.name, 'ios-ci') &&
-      (github.event.action != 'labeled' || github.event.label.name == 'ios-ci'))
+      contains(github.event.pull_request.labels.*.name, 'ios-ci')
     # macos-26 is the newest GA arm64 macOS label in actions/runner-images (2026-12-03; image
     # 20261123, default Xcode 26.6, iOS 26.5 simulators). Xcode is selected explicitly below so
     # an image update does not change the toolchain under the tests.
@@ -181,7 +195,9 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup toolchain install
 
+      # Not on a release, which builds from scratch.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.release-artefacts }}
 
       - name: Build the XCFramework
         run: scripts/build-ios.sh
@@ -193,9 +209,14 @@ jobs:
       - name: Swift tests on the iOS simulator
         run: scripts/test-ios-sim.sh
 
+      # SwiftPM's own checksum of the zip goes next to it, so the release job can check it
+      # equals the sha256 it publishes.
       - name: Build the release files
         if: inputs.release-artefacts
-        run: scripts/build-ios.sh --release-zip
+        run: |
+          scripts/build-ios.sh --release-zip
+          (cd bindings/swift && swift package compute-checksum ../../dist/OutcomeHip4FFI.xcframework.zip) \
+            > dist/OutcomeHip4FFI.xcframework.zip.swiftpm-checksum
 
       - name: Upload the release files
         if: inputs.release-artefacts
