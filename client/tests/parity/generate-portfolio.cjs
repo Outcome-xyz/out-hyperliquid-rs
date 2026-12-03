@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const sdk = require(process.argv[2]);
 const { HIP4AccountAdapter } = require(path.join(path.dirname(require.resolve(process.argv[2])), "adapter/hyperliquid/account.js"));
-const { meta, templates } = require("./events.json");
+const { meta, templates } = require("../../../core/tests/parity/events.json");
 const bal = (coin, total, entryNtl) => ({ coin, total, hold: "0", entryNtl });
 const fill = (coin, tid, side) => ({coin, tid, side, oid: 20, time: 100, px: "0.68", sz: "2.5", fee: "0.01", feeToken:"USDC"});
 async function main() {

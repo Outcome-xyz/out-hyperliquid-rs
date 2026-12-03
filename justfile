@@ -86,6 +86,31 @@ vectors-update:
     cp signing/tests/parity/deployer-vectors.json deployer/tests/parity/deployer-vectors.json
     print "updated  both crates; review with: git diff"
 
+# Check the TypeScript fixtures still match the SDK checkout at TS_SDK (see PARITY.md).
+parity-ts:
+    #!/usr/bin/env zsh
+    set -euo pipefail
+    : ${TS_SDK:?set TS_SDK to a checkout of @outcome.xyz/hip4 with dependencies installed}
+    print "comparing against @outcome.xyz/hip4 at $(git -C "$TS_SDK" rev-parse --short HEAD)"
+    out=$(mktemp -d)
+    trap 'rm -rf "$out"' EXIT
+    "$TS_SDK/node_modules/.bin/tsc" "$TS_SDK/src/index.ts" --target ES2022 --module commonjs \
+      --moduleResolution node --outDir "$out" --skipLibCheck --esModuleInterop --strict
+    drifted=0
+    for fixture in core/tests/parity/events core/tests/parity/market-data \
+                   client/tests/parity/orders client/tests/parity/portfolio; do
+      name=${fixture:t}
+      node "${fixture:h}/generate-$name.cjs" "$out/index.js" > "$out/$name.json"
+      if diff -q "$fixture.json" "$out/$name.json" >/dev/null; then
+        print "ok       $name"
+      else
+        print -u2 "drifted  $name:"
+        diff "$fixture.json" "$out/$name.json" >&2 || true
+        drifted=1
+      fi
+    done
+    exit "$drifted"
+
 # Dry-run publishing the crates that can be checked. Uploads nothing.
 publish-check:
     #!/usr/bin/env zsh

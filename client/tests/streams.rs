@@ -90,7 +90,7 @@ async fn shared_mids_subscription_survives_reconnect_and_unsubscribes_once() {
 async fn typed_context_and_catalog_events_use_ts_wire_channels() {
     use outcome_hip4_client::ws::CatalogUpdate;
     let f: Value =
-        serde_json::from_str(include_str!("../../docs/parity/market-data.json")).unwrap();
+        serde_json::from_str(include_str!("../../core/tests/parity/market-data.json")).unwrap();
     let subs = [
         Subscription::Price { outcome: 7 },
         Subscription::AllMids,
