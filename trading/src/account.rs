@@ -1,6 +1,6 @@
 //! Account actions an agent key may sign: `setReferrer` and `agentSetAbstraction`.
 
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::Error;
 
@@ -16,7 +16,8 @@ wire_tag!(
 );
 
 /// The `setReferrer` action: `{type, code}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "crate::parse::RawSetReferrer")]
 pub struct SetReferrer {
     #[serde(rename = "type")]
     kind: SetReferrerTag,
@@ -77,7 +78,8 @@ impl Serialize for Abstraction {
 }
 
 /// The `agentSetAbstraction` action: `{type, abstraction}`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "crate::parse::RawAgentSetAbstraction")]
 pub struct AgentSetAbstraction {
     #[serde(rename = "type")]
     kind: AgentSetAbstractionTag,

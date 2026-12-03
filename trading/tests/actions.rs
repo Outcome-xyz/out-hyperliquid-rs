@@ -4,9 +4,9 @@
 use alloy_primitives::{Address, address};
 use outcome_hip4_signing::encode;
 use outcome_hip4_trading::{
-    Abstraction, AgentSetAbstraction, AssetId, Builder, Cancel, CancelAction, Cloid, Error,
-    MAX_SUB_BUILDERS, ModifyAction, Order, OrderAction, SUB_BUILDER_SHARE_TOTAL, SetReferrer,
-    SubBuilder, Tif, WirePrice, WireSize, asset_id,
+    Abstraction, AgentAction, AgentSetAbstraction, AssetId, Builder, Cancel, CancelAction, Cloid,
+    Error, MAX_SUB_BUILDERS, ModifyAction, Order, OrderAction, SUB_BUILDER_SHARE_TOTAL,
+    SetReferrer, SubBuilder, Tif, WirePrice, WireSize, asset_id,
 };
 use serde::Serialize;
 
@@ -270,6 +270,17 @@ fn builder_rules() {
 #[test]
 fn order_refuses_zero_price() {
     assert!(matches!(WirePrice::parse("0"), Err(Error::Price { .. })));
+    // The same price arriving as app JSON is refused before anything is built or signed.
+    let zero = ORDER_JSON.replace(r#""p":"0.2484""#, r#""p":"0""#);
+    assert!(matches!(
+        AgentAction::from_json(&zero),
+        Err(Error::Price { .. })
+    ));
+    let zero = MODIFY_JSON.replace(r#""p":"0.2484""#, r#""p":"0""#);
+    assert!(matches!(
+        AgentAction::from_json(&zero),
+        Err(Error::Price { .. })
+    ));
 }
 
 #[test]
@@ -405,4 +416,536 @@ fn integers_take_the_smallest_msgpack_width() {
     // Builder fee 10 is a positive fixint.
     let fee = encode(&Builder::new(BUILDER, 10, vec![]).unwrap()).unwrap();
     assert!(fee.ends_with(&[0xa1, b'f', 0x0a]), "{fee:02x?}");
+}
+
+/// An order action with a builder, two sub-builders and a cloid: every optional field set.
+const ORDER_JSON: &str = r#"{"type":"order","orders":[{"a":100014800,"b":true,"p":"0.2484","s":"25","r":false,"t":{"limit":{"tif":"Ioc"}},"c":"0x0123456789abcdef0123456789abcdef"}],"grouping":"na","builder":{"b":"0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704","f":10,"s":[{"b":"0x1563915e194d8cfba1943570603f7606a3115508","s":25000},{"b":"0x00000000000000000000000000000000000000aa","s":75000}]}}"#;
+const NO_BUILDER_JSON: &str = r#"{"type":"order","orders":[{"a":100014800,"b":true,"p":"0.2484","s":"25","r":false,"t":{"limit":{"tif":"Ioc"}}}],"grouping":"na"}"#;
+const CANCEL_JSON: &str = r#"{"type":"cancel","cancels":[{"a":100014800,"o":5000000123}]}"#;
+const MODIFY_JSON: &str = r#"{"type":"modify","oid":5000000123,"order":{"a":100014800,"b":true,"p":"0.2484","s":"25","r":false,"t":{"limit":{"tif":"Ioc"}}}}"#;
+const REFERRER_JSON: &str = r#"{"type":"setReferrer","code":"OUTCOME"}"#;
+const ABSTRACTION_JSON: &str = r#"{"type":"agentSetAbstraction","abstraction":"u"}"#;
+
+/// The variant name, so a refusal is checked by what it is called and not only that it
+/// happened.
+fn kind(error: &Error) -> &'static str {
+    match error {
+        Error::Decimal { .. } => "Decimal",
+        Error::Price { .. } => "Price",
+        Error::AssetId(_) => "AssetId",
+        Error::SideIndex(_) => "SideIndex",
+        Error::SubBuilders(_) => "SubBuilders",
+        Error::Address(_) => "Address",
+        Error::Cloid(_) => "Cloid",
+        Error::MaxFeeRate(_) => "MaxFeeRate",
+        Error::EmptyList(_) => "EmptyList",
+        Error::EmptyReferrerCode => "EmptyReferrerCode",
+        Error::Json(_) => "Json",
+        Error::UnsupportedAction(_) => "UnsupportedAction",
+        _ => "other",
+    }
+}
+
+#[test]
+fn from_json_round_trips_every_action() {
+    let order = Order::limit(
+        asset_id(1480, 0).unwrap(),
+        true,
+        price("0.2484"),
+        size("25"),
+        false,
+        Tif::Ioc,
+        Some(Cloid::parse(CLOID).unwrap()),
+    )
+    .unwrap();
+    let builder = Builder::new(
+        BUILDER,
+        10,
+        vec![
+            SubBuilder::new(SUB_ONE, 25_000).unwrap(),
+            SubBuilder::new(SUB_TWO, 75_000).unwrap(),
+        ],
+    )
+    .unwrap();
+    let mut actions = vec![
+        AgentAction::Order(OrderAction::new(vec![order], Some(builder)).unwrap()),
+        AgentAction::Order(OrderAction::new(vec![ioc_buy()], None).unwrap()),
+        AgentAction::Order(
+            OrderAction::new(
+                vec![ioc_buy(), ioc_buy()],
+                Some(Builder::new(BUILDER, 0, vec![]).unwrap()),
+            )
+            .unwrap(),
+        ),
+        AgentAction::Cancel(
+            CancelAction::new(vec![
+                Cancel {
+                    a: asset_id(1480, 0).unwrap(),
+                    o: BIG_OID,
+                },
+                Cancel {
+                    a: asset_id(7, 1).unwrap(),
+                    o: 0,
+                },
+            ])
+            .unwrap(),
+        ),
+        AgentAction::Modify(ModifyAction::new(BIG_OID, ioc_buy()).unwrap()),
+        // Codes the wire writes with an escape, or with text outside ASCII.
+        AgentAction::SetReferrer(SetReferrer::new("OUTCOME").unwrap()),
+        AgentAction::SetReferrer(SetReferrer::new("a\"b\\c\nd\u{1}é").unwrap()),
+    ];
+    for tif in [Tif::Gtc, Tif::Alo, Tif::FrontendMarket] {
+        let order = Order::limit(
+            asset_id(1, 1).unwrap(),
+            false,
+            price("0.00001"),
+            size("0.5"),
+            true,
+            tif,
+            None,
+        )
+        .unwrap();
+        actions.push(AgentAction::Order(
+            OrderAction::new(vec![order], None).unwrap(),
+        ));
+    }
+    for mode in [
+        Abstraction::Disabled,
+        Abstraction::UnifiedAccount,
+        Abstraction::PortfolioMargin,
+    ] {
+        actions.push(AgentAction::AgentSetAbstraction(AgentSetAbstraction::new(
+            mode,
+        )));
+    }
+
+    for action in actions {
+        let text = action.to_json().unwrap();
+        assert_eq!(text, json(&action), "to_json is the Serialize output");
+        let read = AgentAction::from_json(&text).unwrap();
+        assert_eq!(read, action, "{text}");
+        assert_eq!(encode(&read).unwrap(), encode(&action).unwrap(), "{text}");
+    }
+
+    // The fixed texts read and write back byte for byte.
+    for text in [
+        ORDER_JSON,
+        NO_BUILDER_JSON,
+        CANCEL_JSON,
+        MODIFY_JSON,
+        REFERRER_JSON,
+        ABSTRACTION_JSON,
+    ] {
+        assert_eq!(
+            AgentAction::from_json(text).unwrap().to_json().unwrap(),
+            text
+        );
+    }
+
+    // Control characters without a short escape are written as a lowercase `\u00xx`
+    // escape, and that form is read.
+    let control = format!(r#"{{"type":"setReferrer","code":"a{}u001fb"}}"#, '\\');
+    assert_eq!(
+        AgentAction::from_json(&control).unwrap(),
+        AgentAction::SetReferrer(SetReferrer::new("a\u{1f}b").unwrap())
+    );
+
+    // Whitespace between tokens is not part of the value and is accepted.
+    let pretty = "{\n  \"type\": \"cancel\",\n  \"cancels\": [ { \"a\": 100014800, \"o\": 5000000123 } ]\n}\n";
+    assert_eq!(
+        AgentAction::from_json(pretty).unwrap().to_json().unwrap(),
+        CANCEL_JSON
+    );
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn from_json_refuses_non_wire_json() {
+    let order = |from: &str, to: &str| {
+        assert!(ORDER_JSON.contains(from), "{from}");
+        ORDER_JSON.replacen(from, to, 1)
+    };
+    let cancel = |from: &str, to: &str| {
+        assert!(CANCEL_JSON.contains(from), "{from}");
+        CANCEL_JSON.replacen(from, to, 1)
+    };
+    let modify = |from: &str, to: &str| {
+        assert!(MODIFY_JSON.contains(from), "{from}");
+        MODIFY_JSON.replacen(from, to, 1)
+    };
+    let builder_b = r#""b":"0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704","f":10"#;
+    let subs = |list: &str| {
+        let start = ORDER_JSON.find(r#","s":[{"b""#).unwrap();
+        format!("{},\"s\":{list}}}}}", &ORDER_JSON[..start])
+    };
+    let sub =
+        |share: u32| format!(r#"{{"b":"0x1563915e194d8cfba1943570603f7606a3115508","s":{share}}}"#);
+    let six = format!("[{}]", vec![sub(1); 6].join(","));
+    let over = format!("[{},{}]", sub(50_000), sub(50_001));
+    let zero_share = format!("[{}]", sub(0));
+    // A `\u` escape built at run time, so the source holds no escape to be decoded.
+    let esc = |hex: &str| format!("{}u{hex}", '\\');
+    let referrer = |code: &str| format!(r#"{{"type":"setReferrer","code":"{code}"}}"#);
+    let no_c = order(r#","c":"0x0123456789abcdef0123456789abcdef""#, "");
+
+    let cases: Vec<(&str, String, &str)> = vec![
+        // Duplicates.
+        (
+            "duplicate key",
+            r#"{"type":"cancel","cancels":[{"a":100014800,"o":1}],"cancels":[]}"#.into(),
+            "Json",
+        ),
+        (
+            "duplicate type",
+            r#"{"type":"cancel","type":"cancel","cancels":[{"a":100014800,"o":1}]}"#.into(),
+            "Json",
+        ),
+        (
+            "duplicate order field",
+            order(r#""b":true"#, r#""b":true,"b":false"#),
+            "Json",
+        ),
+        // Explicit nulls where the wire leaves the key out.
+        (
+            "null builder",
+            NO_BUILDER_JSON.replace(r#""grouping":"na""#, r#""grouping":"na","builder":null"#),
+            "Json",
+        ),
+        (
+            "null cloid",
+            order(r#""c":"0x0123456789abcdef0123456789abcdef""#, r#""c":null"#),
+            "Json",
+        ),
+        ("null sub-builders", subs("null"), "Json"),
+        // Sub-builder lists.
+        ("empty subs", subs("[]"), "SubBuilders"),
+        ("six sub-builders", subs(&six), "SubBuilders"),
+        ("share sum over", subs(&over), "SubBuilders"),
+        ("zero share", subs(&zero_share), "SubBuilders"),
+        // Numbers in the wrong JSON type.
+        (
+            "float asset",
+            order(r#""a":100014800"#, r#""a":100014800.0"#),
+            "Json",
+        ),
+        (
+            "exponent asset",
+            order(r#""a":100014800"#, r#""a":1.000148e8"#),
+            "Json",
+        ),
+        (
+            "string asset",
+            order(r#""a":100014800"#, r#""a":"100014800""#),
+            "Json",
+        ),
+        (
+            "float oid",
+            cancel(r#""o":5000000123"#, r#""o":5000000123.0"#),
+            "Json",
+        ),
+        (
+            "negative oid",
+            cancel(r#""o":5000000123"#, r#""o":-1"#),
+            "Json",
+        ),
+        (
+            "negative zero oid",
+            cancel(r#""o":5000000123"#, r#""o":-0"#),
+            "Json",
+        ),
+        (
+            "oid over u64",
+            cancel(r#""o":5000000123"#, r#""o":18446744073709551616"#),
+            "Json",
+        ),
+        ("float fee", order(r#""f":10"#, r#""f":10.0"#), "Json"),
+        (
+            "fee over u32",
+            order(r#""f":10"#, r#""f":4294967296"#),
+            "Json",
+        ),
+        ("string bool", order(r#""b":true"#, r#""b":"true""#), "Json"),
+        ("number bool", order(r#""r":false"#, r#""r":0"#), "Json"),
+        (
+            "number price",
+            order(r#""p":"0.2484""#, r#""p":0.2484"#),
+            "Json",
+        ),
+        // Addresses.
+        (
+            "checksummed builder",
+            order(
+                "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+                "0xAB5DBC057628bc18523c4CdFc0e1E2eBDbEcB704",
+            ),
+            "Address",
+        ),
+        (
+            "checksummed sub-builder",
+            order(
+                "0x1563915e194d8cfba1943570603f7606a3115508",
+                "0x1563915e194D8CfBA1943570603F7606A3115508",
+            ),
+            "Address",
+        ),
+        (
+            "address without 0x",
+            order(
+                "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+                "ab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+            ),
+            "Address",
+        ),
+        (
+            "short address",
+            order("0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704", "0xab5dbc"),
+            "Address",
+        ),
+        (
+            "uppercase 0X",
+            order(
+                "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+                "0Xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+            ),
+            "Address",
+        ),
+        // Prices and sizes.
+        (
+            "trailing zero price",
+            order(r#""p":"0.2484""#, r#""p":"0.50""#),
+            "Decimal",
+        ),
+        (
+            "leading dot price",
+            order(r#""p":"0.2484""#, r#""p":".5""#),
+            "Decimal",
+        ),
+        (
+            "six-decimal price",
+            order(r#""p":"0.2484""#, r#""p":"0.123456""#),
+            "Price",
+        ),
+        (
+            "price not in outcome form",
+            order(r#""p":"0.2484""#, r#""p":"1.23456""#),
+            "Price",
+        ),
+        (
+            "trailing zero size",
+            order(r#""s":"25""#, r#""s":"25.0""#),
+            "Decimal",
+        ),
+        ("zero size", order(r#""s":"25""#, r#""s":"0""#), "Decimal"),
+        // Escapes that read as wire text but are not written as the wire writes it.
+        (
+            "escaped price",
+            order(r#""p":"0.2484""#, &format!(r#""p":"0{}5""#, esc("002e"))),
+            "Json",
+        ),
+        (
+            "escaped tag",
+            ORDER_JSON.replacen(
+                r#""type":"order""#,
+                &format!(r#""type":"ord{}r""#, esc("0065")),
+                1,
+            ),
+            "Json",
+        ),
+        (
+            "escaped key",
+            order(
+                r#""grouping":"na""#,
+                &format!(r#""groupin{}":"na""#, esc("0067")),
+            ),
+            "Json",
+        ),
+        (
+            "escaped solidus",
+            r#"{"type":"setReferrer","code":"a\/b"}"#.into(),
+            "Json",
+        ),
+        (
+            "quote as a u escape",
+            referrer(&format!("a{}b", esc("0022"))),
+            "Json",
+        ),
+        (
+            "uppercase u escape",
+            referrer(&format!("a{}b", esc("001F"))),
+            "Json",
+        ),
+        (
+            "newline as a u escape",
+            referrer(&format!("a{}b", esc("000a"))),
+            "Json",
+        ),
+        // Unknown or extra.
+        (
+            "extra field",
+            ORDER_JSON.replacen(r#"{"type":"order","#, r#"{"type":"order","x":1,"#, 1),
+            "Json",
+        ),
+        (
+            "extra order field",
+            order(r#""r":false"#, r#""r":false,"x":1"#),
+            "Json",
+        ),
+        (
+            "extra builder field",
+            order(builder_b, &format!(r#"{builder_b},"x":1"#)),
+            "Json",
+        ),
+        (
+            "extra sub-builder field",
+            order(r#""s":25000}"#, r#""s":25000,"x":1}"#),
+            "Json",
+        ),
+        (
+            "extra cancel field",
+            cancel(r#""o":5000000123"#, r#""o":5000000123,"x":1"#),
+            "Json",
+        ),
+        (
+            "extra limit field",
+            order(r#""tif":"Ioc""#, r#""tif":"Ioc","x":1"#),
+            "Json",
+        ),
+        (
+            "unknown type",
+            r#"{"type":"batchModify","modifies":[]}"#.into(),
+            "UnsupportedAction",
+        ),
+        (
+            "missing type",
+            r#"{"cancels":[{"a":100014800,"o":1}]}"#.into(),
+            "Json",
+        ),
+        ("number type", r#"{"type":1}"#.into(), "Json"),
+        (
+            "trigger order",
+            order(
+                r#""t":{"limit":{"tif":"Ioc"}}"#,
+                r#""t":{"trigger":{"isMarket":true,"triggerPx":"0.5","tpsl":"tp"}}"#,
+            ),
+            "Json",
+        ),
+        (
+            "limit and trigger",
+            order(
+                r#""t":{"limit":{"tif":"Ioc"}}"#,
+                r#""t":{"limit":{"tif":"Ioc"},"trigger":{}}"#,
+            ),
+            "Json",
+        ),
+        (
+            "grouping",
+            order(r#""grouping":"na""#, r#""grouping":"normalTpsl""#),
+            "Json",
+        ),
+        (
+            "wrong-case tif",
+            order(r#""tif":"Ioc""#, r#""tif":"ioc""#),
+            "Json",
+        ),
+        (
+            "unknown tif",
+            order(r#""tif":"Ioc""#, r#""tif":"Fok""#),
+            "Json",
+        ),
+        (
+            "unknown abstraction",
+            ABSTRACTION_JSON.replace(r#""u""#, r#""x""#),
+            "Json",
+        ),
+        (
+            "uppercase abstraction",
+            ABSTRACTION_JSON.replace(r#""u""#, r#""U""#),
+            "Json",
+        ),
+        (
+            "abstraction name",
+            ABSTRACTION_JSON.replace(r#""u""#, r#""unifiedAccount""#),
+            "Json",
+        ),
+        // Missing.
+        ("missing r", order(r#","r":false"#, ""), "Json"),
+        ("missing grouping", order(r#","grouping":"na""#, ""), "Json"),
+        ("missing fee", order(r#","f":10"#, ""), "Json"),
+        ("missing oid", modify(r#""oid":5000000123,"#, ""), "Json"),
+        ("missing code", r#"{"type":"setReferrer"}"#.into(), "Json"),
+        // Trailing data and shape.
+        ("trailing data", format!("{ORDER_JSON} x"), "Json"),
+        ("two objects", format!("{CANCEL_JSON}{CANCEL_JSON}"), "Json"),
+        (
+            "struct as array",
+            r#"{"type":"cancel","cancels":[[100014800,1]]}"#.into(),
+            "Json",
+        ),
+        (
+            "order as array",
+            modify(
+                r#"{"a":100014800,"b":true,"p":"0.2484","s":"25","r":false,"t":{"limit":{"tif":"Ioc"}}}"#,
+                r#"[100014800,true,"0.2484","25",false,{"limit":{"tif":"Ioc"}}]"#,
+            ),
+            "Json",
+        ),
+        (
+            "type as array",
+            no_c.replacen(r#""t":{"limit":{"tif":"Ioc"}}"#, r#""t":[["Ioc"]]"#, 1),
+            "Json",
+        ),
+        (
+            "action as array",
+            r#"["cancel",[{"a":100014800,"o":1}]]"#.into(),
+            "Json",
+        ),
+        ("not an object", "[]".into(), "Json"),
+        ("null", "null".into(), "Json"),
+        ("string", r#""order""#.into(), "Json"),
+        ("empty", String::new(), "Json"),
+        // Values the constructors refuse.
+        (
+            "uppercase cloid",
+            order(CLOID, "0x0123456789ABCDEF0123456789abcdef"),
+            "Cloid",
+        ),
+        ("short cloid", order(CLOID, "0x1234"), "Cloid"),
+        (
+            "asset below range",
+            order(r#""a":100014800"#, r#""a":14800"#),
+            "AssetId",
+        ),
+        (
+            "asset side 2",
+            order(r#""a":100014800"#, r#""a":100014802"#),
+            "AssetId",
+        ),
+        (
+            "cancel asset side 2",
+            cancel(r#""a":100014800"#, r#""a":100014802"#),
+            "AssetId",
+        ),
+        (
+            "empty orders",
+            r#"{"type":"order","orders":[],"grouping":"na"}"#.into(),
+            "EmptyList",
+        ),
+        (
+            "empty cancels",
+            r#"{"type":"cancel","cancels":[]}"#.into(),
+            "EmptyList",
+        ),
+        (
+            "empty referrer code",
+            r#"{"type":"setReferrer","code":""}"#.into(),
+            "EmptyReferrerCode",
+        ),
+    ];
+    for (case, json, expected) in &cases {
+        match AgentAction::from_json(json) {
+            Ok(action) => panic!("{case}: accepted {json} as {action:?}"),
+            Err(error) => assert_eq!(kind(&error), *expected, "{case}: {json}: {error}"),
+        }
+    }
 }

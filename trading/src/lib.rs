@@ -28,6 +28,16 @@
 //! JSON the exchange is posted and the exact `MessagePack` it hashes (through
 //! `outcome_hip4_signing::encode`). An absent optional field is left out of both, never
 //! written as `null` or `nil`.
+//!
+//! # Reading app JSON
+//!
+//! [`AgentAction::from_json`] reads any of those actions from the JSON the app holds, and
+//! refuses anything that is valid JSON but not exactly the wire form (a duplicate key, an
+//! explicit `null`, an empty `s`, a float or string asset id, a checksummed address,
+//! `"0.50"`, an unknown type or field, trailing data, a struct written as an array, a
+//! string escape the wire would not write) with a named error. It never normalises: what
+//! it returns writes back as the same JSON value it read, so the core signs what the app
+//! holds.
 
 /// A literal string on the wire, such as an action's `type`: serializes as the literal
 /// and reads back only from that literal, so a stored action cannot be relabelled.
@@ -65,6 +75,7 @@ mod cancel;
 mod decimal;
 mod error;
 mod order;
+mod parse;
 mod price;
 
 pub use account::{Abstraction, AgentSetAbstraction, SetReferrer};
@@ -73,4 +84,5 @@ pub use cancel::{Cancel, CancelAction, ModifyAction};
 pub use decimal::{WirePrice, WireSize};
 pub use error::Error;
 pub use order::{AssetId, Cloid, Order, OrderAction, OrderType, Tif, asset_id};
+pub use parse::AgentAction;
 pub use price::{format_outcome_price, strip_zeros};

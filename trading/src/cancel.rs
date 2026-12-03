@@ -2,12 +2,13 @@
 //!
 //! **Field declaration order is wire order**, as for every action in this crate.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{AssetId, Error, Order};
 
 /// One cancel by exchange order id. Wire form `{a, o}`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "crate::parse::RawCancel")]
 pub struct Cancel {
     /// Asset id of the outcome side the order is on.
     pub a: AssetId,
@@ -27,7 +28,8 @@ wire_tag!(
 );
 
 /// The `cancel` action: `{type, cancels}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "crate::parse::RawCancelAction")]
 pub struct CancelAction {
     #[serde(rename = "type")]
     kind: CancelTag,
@@ -58,7 +60,8 @@ impl CancelAction {
 }
 
 /// The `modify` action: `{type, oid, order}`, replacing one resting order.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "crate::parse::RawModifyAction")]
 pub struct ModifyAction {
     #[serde(rename = "type")]
     kind: ModifyTag,
