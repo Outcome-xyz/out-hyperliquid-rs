@@ -1,0 +1,206 @@
+name: mobile
+
+# The phone libraries and their bindings, on real targets: the Android job builds the
+# libraries, runs the Kotlin vector tests on the JVM and on an x86_64 emulator, and checks
+# 16 KB page alignment; the iOS job builds the XCFramework and runs the Swift vector tests on
+# the host and on an iOS simulator. The iOS job needs a macOS runner, so on a pull request it
+# runs only once the `ios-ci` label is on it.
+#
+# A release calls this workflow with `release-artefacts: true`; it then also uploads dist/
+# as `android-artefacts` and `ios-artefacts`.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - "signing/**"
+      - "trading/**"
+      - "signer/**"
+      - "uniffi/**"
+      - "uniffi-bindgen/**"
+      - "bindings/**"
+      - "scripts/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/mobile.yml"
+  workflow_dispatch:
+    inputs:
+      release-artefacts:
+        description: Also build the release files and upload dist/
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      release-artefacts:
+        description: Also build the release files and upload dist/
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One run per ref; a newer push cancels an older pull request run. A label run has a group of
+# its own (per label), so adding `ios-ci` does not cancel the Android job of the push before it.
+concurrency:
+  group: mobile-${{ github.ref }}-${{ github.event.action == 'labeled' && github.event.label.name || 'code' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  android:
+    # A label run is for the iOS job only; the emulator ran on the push.
+    if: github.event.action != 'labeled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            bindings/android/*.gradle.kts
+            bindings/android/gradle.properties
+            bindings/android/gradle/wrapper/gradle-wrapper.properties
+            bindings/android/gradle/verification-metadata.xml
+
+      # Installs the channel, components and targets that rust-toolchain.toml names.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      # The default cache key already hashes Cargo.lock and rust-toolchain.toml; installed
+      # binaries (cargo-ndk) are cached too.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: just
+
+      # install-action has no cargo-ndk manifest (it would fall back to cargo-binstall), so
+      # this builds the pinned version from crates.io with its lockfile; scripts/build-android.sh
+      # refuses any other version.
+      - name: Install cargo-ndk 4.1.2
+        run: |
+          if [[ "$(cargo ndk --version 2>/dev/null)" != "cargo-ndk 4.1.2" ]]; then
+            cargo install --locked cargo-ndk --version 4.1.2
+          fi
+
+      - name: Install NDK 29.0.14206865
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Build the Android libraries
+        run: scripts/build-android.sh
+
+      - name: Kotlin tests on the JVM, and the test APK
+        working-directory: bindings/android
+        run: ./gradlew testDebugUnitTest assembleDebugAndroidTest
+
+      - name: Check the test APK for 16 KB pages
+        run: scripts/check-16kb.sh bindings/android/build/outputs/apk/androidTest/debug/outcome-hip4-debug-androidTest.apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Cache the AVD
+        id: avd-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-35-x86_64
+
+      - name: Create the AVD and its snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "AVD snapshot created"
+
+      # The action runs each script line in a shell of its own, so the folder is set here, not
+      # by a `cd` line. One retry: emulator boots on hosted runners are occasionally flaky.
+      - name: Kotlin tests on the emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          working-directory: bindings/android
+          script: ./gradlew connectedDebugAndroidTest || ./gradlew connectedDebugAndroidTest
+
+      - name: Build the release files
+        if: inputs.release-artefacts
+        run: scripts/build-android.sh --release-zip
+
+      - name: Upload the release files
+        if: inputs.release-artefacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-artefacts
+          path: dist/
+          if-no-files-found: error
+
+  ios:
+    # On a pull request only with the `ios-ci` label, and on a label run only when that label
+    # was the one added.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, 'ios-ci') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'ios-ci'))
+    # macos-26 is the newest GA arm64 macOS label in actions/runner-images (2026-12-03; image
+    # 20261123, default Xcode 26.6, iOS 26.5 simulators). Xcode is selected explicitly below so
+    # an image update does not change the toolchain under the tests.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select Xcode 26.6
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          xcodebuild -version
+
+      # Installs the channel, components and targets that rust-toolchain.toml names.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build the XCFramework
+        run: scripts/build-ios.sh
+
+      - name: Swift tests on the host
+        working-directory: bindings/swift
+        run: swift test
+
+      - name: Swift tests on the iOS simulator
+        run: scripts/test-ios-sim.sh
+
+      - name: Build the release files
+        if: inputs.release-artefacts
+        run: scripts/build-ios.sh --release-zip
+
+      - name: Upload the release files
+        if: inputs.release-artefacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-artefacts
+          path: dist/
+          if-no-files-found: error
