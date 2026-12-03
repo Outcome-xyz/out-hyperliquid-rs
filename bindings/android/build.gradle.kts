@@ -74,8 +74,10 @@ kotlin {
     }
 }
 
-// The androidTest APK packs the vectors as assets, so its asset merge needs them first.
-tasks.matching { it.name.matches(Regex("merge.*AndroidTestAssets")) || it.name.startsWith("connected") }
+// The androidTest APK packs the vectors as assets, so its asset merge needs them first. Lint's
+// model and analysis tasks read the same asset folder, so they wait for it too.
+val readsVectors = Regex("merge.*AndroidTestAssets|generate.*LintModel|lintAnalyze.*")
+tasks.matching { it.name.matches(readsVectors) || it.name.startsWith("connected") }
     .configureEach { dependsOn(collectVectors) }
 
 dependencies {
