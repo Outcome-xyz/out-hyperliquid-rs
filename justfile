@@ -43,8 +43,7 @@ deny:
 # All quality gates and tests, as CI runs them.
 ci: check test features msrv deny pins phone-tree-check bindings-check
 
-# Check the pinned dependencies resolve to exactly the reviewed versions, and the phone
-# library links none of the binding generator's tooling.
+# Check the pinned dependencies resolve to exactly the reviewed versions.
 pins:
     #!/usr/bin/env zsh
     # k256 is the curve under every signature: one copy, the reviewed version, or
@@ -73,17 +72,7 @@ pins:
       print -u2 "drifted  uniffi resolves to: ${uniffi_versions//$'\n'/, } (want exactly 0.33.0)"
       exit 1
     fi
-    # The phone library, built on its own (`-p`), must not link the generator's tooling.
-    # A `--workspace` build unifies the bindgen's features in, so phone builds always use `-p`.
-    for target in aarch64-apple-ios aarch64-linux-android; do
-      tooling=$(cargo tree --locked -p outcome-hip4-uniffi -e normal --target "$target" --prefix none \
-        | grep -E '^(cargo_metadata|clap|uniffi_bindgen) ' | sort -u || true)
-      if [[ -n "$tooling" ]]; then
-        print -u2 "leaked   outcome-hip4-uniffi links on ${target}: ${tooling//$'\n'/, }"
-        exit 1
-      fi
-    done
-    print "ok       outcome-hip4-uniffi links no bindgen tooling"
+    # That the phone library links none of the generator's tooling is `just phone-tree-check`.
 
 # Check no phone target links the binding generator's tooling: the `-p outcome-hip4-uniffi`
 # view on every phone target, and a bare root build (the default members, which leave
@@ -91,12 +80,18 @@ pins:
 phone-tree-check:
     #!/usr/bin/env zsh
     set -euo pipefail
-    tooling_re='^(cargo_metadata|clap|uniffi_bindgen|askama|basic-toml|target-lexicon) '
+    tooling_re='^(cargo_metadata|clap|uniffi_bindgen|uniffi_build|uniffi_udl|askama|basic-toml|target-lexicon) '
+    # Each tree is captured before it is searched, so a failing `cargo tree` stops the
+    # recipe (set -e) instead of reading as an empty, clean tree.
+    leaks() {
+      local tree
+      tree=$(cargo tree --locked "$@" -e normal,build --prefix none)
+      print -r -- "$tree" | grep -E "$tooling_re" | sed 's/ (\*)$//' | sort -u || true
+    }
     targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin aarch64-linux-android x86_64-linux-android)
     failed=0
     for target in $targets; do
-      tooling=$(cargo tree --locked -p outcome-hip4-uniffi -e normal,build --target "$target" --prefix none \
-        | grep -E "$tooling_re" | sort -u || true)
+      tooling=$(leaks -p outcome-hip4-uniffi --target "$target")
       if [[ -n "$tooling" ]]; then
         print -u2 "leaked   outcome-hip4-uniffi links on ${target}: ${tooling//$'\n'/, }"
         failed=1
@@ -106,13 +101,12 @@ phone-tree-check:
     done
     # A bare `cargo build --target ...` at the root builds the default members together;
     # if `uniffi-bindgen` were one of them, its features would unify into the library.
-    reach=$(cargo tree --locked --target aarch64-apple-ios -e normal,build -i cargo_metadata --prefix none 2>/dev/null \
-      | grep -E '^outcome-hip4-uniffi ' || true)
-    if [[ -n "$reach" ]]; then
-      print -u2 "leaked   a bare root build reaches outcome-hip4-uniffi from cargo_metadata"
+    tooling=$(leaks --target aarch64-apple-ios)
+    if [[ -n "$tooling" ]]; then
+      print -u2 "leaked   a bare root build (default members) links: ${tooling//$'\n'/, }"
       failed=1
     else
-      print "ok       a bare root build keeps cargo_metadata out of outcome-hip4-uniffi"
+      print "ok       a bare root build (default members) links no bindgen tooling"
     fi
     exit "$failed"
 
