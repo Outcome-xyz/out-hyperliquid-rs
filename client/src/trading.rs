@@ -1,6 +1,10 @@
 //! Retail outcome orders, amendments and cancellations.
 use std::num::NonZeroU64;
 
+mod sizing;
+use bigdecimal::BigDecimal;
+pub use sizing::{NotionalCheck, OrderSizing};
+
 use alloy_primitives::{Address, B128, B256};
 use outcome_hip4_signing::{Context, Signature};
 use serde::{Deserialize, Serialize};
@@ -82,12 +86,12 @@ pub enum TimeInForce {
     PostOnly,
 }
 
-/// A whole-share limit order with a fixed maximum buy or minimum sell price.
+/// An outcome limit order with a fixed maximum buy or minimum sell price.
 pub struct LimitOrder {
     id: OrderId,
     direction: Direction,
     price: String,
-    shares: NonZeroU64,
+    shares: BigDecimal,
     time_in_force: TimeInForce,
 }
 
@@ -114,7 +118,7 @@ impl LimitOrder {
             id,
             direction,
             price: format!("0.{fraction}"),
-            shares,
+            shares: shares.get().into(),
             time_in_force: TimeInForce::default(),
         })
     }
@@ -159,7 +163,7 @@ impl LimitOrder {
             self.id,
             self.direction,
             &self.price,
-            self.shares,
+            &self.shares,
             self.time_in_force,
         )
     }
@@ -170,7 +174,7 @@ impl LimitOrder {
         kind: &str,
         nonce: u64,
     ) -> Result<OrderReceipt, ExchangeError> {
-        entry_receipt(self.shares, status(reply, kind, nonce)?, nonce)
+        entry_receipt(&self.shares, status(reply, kind, nonce)?, nonce)
     }
 }
 
@@ -178,19 +182,19 @@ fn order_wire(
     id: OrderId,
     direction: Direction,
     price: &str,
-    shares: NonZeroU64,
+    shares: &BigDecimal,
     tif: impl Serialize,
 ) -> Value {
     // Field order is part of the MessagePack signing preimage.
     json!({
         "a": id.asset, "b": matches!(direction, Direction::Buy),
-        "p": price, "s": shares.to_string(), "r": false,
+        "p": price, "s": shares.to_plain_string(), "r": false,
         "t": {"limit": {"tif": tif}}, "c": format!("{:#x}", id.cloid)
     })
 }
 
 fn entry_receipt(
-    shares: NonZeroU64,
+    shares: &BigDecimal,
     entry: Value,
     nonce: u64,
 ) -> Result<OrderReceipt, ExchangeError> {
@@ -265,26 +269,12 @@ enum WireReceipt {
     },
 }
 
-fn fully_executed(size: &str, requested: NonZeroU64) -> Option<bool> {
-    let (whole, fraction) = match size.split_once('.') {
-        Some((_, "")) => return None,
-        Some(parts) => parts,
-        None => (size, ""),
-    };
-    if !whole
-        .bytes()
-        .chain(fraction.bytes())
-        .all(|b| b.is_ascii_digit())
-    {
+fn fully_executed(size: &str, requested: &BigDecimal) -> Option<bool> {
+    let filled = sizing::decimal(size).ok()?;
+    if filled == 0 || &filled > requested {
         return None;
     }
-    let whole = whole.parse::<u64>().ok()?;
-    let fractional = fraction.bytes().any(|b| b != b'0');
-    match whole.cmp(&requested.get()) {
-        std::cmp::Ordering::Less if whole > 0 || fractional => Some(false),
-        std::cmp::Ordering::Equal if !fractional => Some(true),
-        _ => None,
-    }
+    Some(&filled == requested)
 }
 
 fn status(reply: &Value, kind: &str, nonce: u64) -> Result<Value, ExchangeError> {
@@ -341,7 +331,7 @@ impl ExchangeClient {
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<OrderReceipt, ExchangeError> {
-        self.place_one(&order.wire(), order.shares, context, signer, sign)
+        self.place_one(&order.wire(), &order.shares, context, signer, sign)
     }
 
     /// Submit a native outcome market order with the exchange's `FrontendMarket` time in force.
@@ -355,6 +345,38 @@ impl ExchangeClient {
         id: OrderId,
         direction: Direction,
         shares: NonZeroU64,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<OrderReceipt, ExchangeError> {
+        self.market_order(id, direction, &shares.get().into(), context, signer, sign)
+    }
+
+    /// Submit a native outcome market order for a positive plain decimal share amount.
+    /// The exchange enforces asset-specific size precision and minimums.
+    /// # Errors
+    /// Invalid sizes fail before signing. Submission errors match [`Self::place_market`].
+    pub fn place_market_decimal(
+        &self,
+        id: OrderId,
+        direction: Direction,
+        shares: &str,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<OrderReceipt, ExchangeError> {
+        let shares = sizing::decimal(shares)?.normalized();
+        if shares == 0 {
+            return Err(ExchangeError::InvalidOrder("expected positive shares"));
+        }
+        self.market_order(id, direction, &shares, context, signer, sign)
+    }
+
+    fn market_order(
+        &self,
+        id: OrderId,
+        direction: Direction,
+        shares: &BigDecimal,
         context: Context,
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
@@ -375,7 +397,7 @@ impl ExchangeClient {
     fn place_one(
         &self,
         wire: &Value,
-        shares: NonZeroU64,
+        shares: &BigDecimal,
         context: Context,
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
@@ -420,8 +442,38 @@ impl ExchangeClient {
         Ok(orders
             .iter()
             .zip(entries)
-            .map(|(order, entry)| entry_receipt(order.shares, entry, context.nonce))
+            .map(|(order, entry)| entry_receipt(&order.shares, entry, context.nonce))
             .collect())
+    }
+
+    /// Submit the valid entries from a batch of locally prepared limit orders.
+    /// Local errors and exchange receipts retain their input positions. If all
+    /// entries failed validation the signer is never called.
+    /// # Errors
+    /// Duplicate valid client IDs and request-level failures fail the submission.
+    pub fn place_checked_limits(
+        &self,
+        orders: impl IntoIterator<Item = Result<LimitOrder, ExchangeError>>,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<BatchResults<OrderReceipt>, ExchangeError> {
+        let mut valid = Vec::new();
+        let mut positions = Vec::new();
+        let mut results = Vec::new();
+        for (index, order) in orders.into_iter().enumerate() {
+            match order {
+                Ok(order) => {
+                    positions.push(index);
+                    valid.push(order);
+                }
+                Err(error) => results.push((index, Err(error))),
+            }
+        }
+        let receipts = self.place_limits(&valid, context, signer, sign)?;
+        results.extend(positions.into_iter().zip(receipts));
+        results.sort_unstable_by_key(|(index, _)| *index);
+        Ok(results.into_iter().map(|(_, result)| result).collect())
     }
 
     /// Cancel one or more exchange order IDs with one signature.
@@ -571,7 +623,7 @@ impl ExchangeClient {
             amendments
                 .iter()
                 .zip(entries)
-                .map(|((_, order), entry)| entry_receipt(order.shares, entry, context.nonce))
+                .map(|((_, order), entry)| entry_receipt(&order.shares, entry, context.nonce))
                 .collect(),
         ))
     }
@@ -603,7 +655,7 @@ mod tests {
     use super::*;
     #[test]
     fn compares_executed_size_without_rounding() {
-        let requested = NonZeroU64::MAX;
+        let requested = &BigDecimal::from(u64::MAX);
         assert_eq!(
             fully_executed("18446744073709551615.000", requested),
             Some(true)

@@ -314,6 +314,61 @@
       }
     }
   ],
+  "sizing": {
+    "action": {
+      "type": "order",
+      "orders": [
+        {
+          "a": 100275900,
+          "b": true,
+          "p": "0.5",
+          "s": "2.5",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Gtc"
+            }
+          },
+          "c": "0x02020202020202020202020202020202"
+        },
+        {
+          "a": 100275900,
+          "b": true,
+          "p": "0.12346",
+          "s": "0.01",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Gtc"
+            }
+          },
+          "c": "0x04040404040404040404040404040404"
+        }
+      ],
+      "grouping": "na"
+    },
+    "connectionId": "0x4cec243de51ac1551a9031fa914dff45554c487f91c58051ee37493882e824e0",
+    "statuses": [
+      {
+        "filled": {
+          "oid": 66405125062,
+          "totalSz": "2.5",
+          "avgPx": "0.5"
+        }
+      },
+      {
+        "resting": {
+          "oid": 66405125063
+        }
+      }
+    ],
+    "accepted": [
+      false,
+      true,
+      false,
+      true
+    ]
+  },
   "modify": {
     "action": {
       "type": "modify",

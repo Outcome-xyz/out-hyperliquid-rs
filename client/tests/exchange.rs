@@ -895,3 +895,107 @@ fn native_market_orders_match_typescript_wire_and_signatures() {
         assert_eq!(req["action"], vector["action"]);
     }
 }
+
+#[test]
+fn decimal_limit_batch_matches_typescript_preflight_and_signature() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, NotionalCheck, OrderId, OrderReceipt, OrderSizing},
+    };
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let v = &fixture["sizing"];
+    let (url, task) = server(vec![
+        json!({"status":"ok","response":{"type":"order","data":{"statuses":v["statuses"]}}}),
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let sizing = OrderSizing::new("1.25").unwrap();
+    let order = |byte, price, amount, check| {
+        sizing.limit(
+            OrderId::new(
+                27_590,
+                Side::First,
+                alloy_primitives::B128::repeat_byte(byte),
+            )
+            .unwrap(),
+            Direction::Buy,
+            price,
+            amount,
+            check,
+        )
+    };
+    let orders = [
+        order(1, "0.499994", "2.5", NotionalCheck::LimitPrice),
+        order(2, "0.499995", "2.5000", NotionalCheck::LimitPrice),
+        order(3, "0.75", "4.999", NotionalCheck::MarkPrice("0.75")),
+        order(4, "0.123456", "0.010", NotionalCheck::Skip),
+    ];
+    let results = client
+        .place_checked_limits(orders, Context::new(1), signer, |digest| {
+            assert_eq!(
+                digest,
+                outcome_hip4_signing::agent_digest(
+                    Chain::Testnet,
+                    v["connectionId"].as_str().unwrap().parse().unwrap()
+                )
+            );
+            Ok(sign(&key, digest))
+        })
+        .unwrap();
+    assert_eq!(
+        json!(results.iter().map(Result::is_ok).collect::<Vec<_>>()),
+        v["accepted"]
+    );
+    assert!(
+        matches!(&results[..], [Err(ExchangeError::InvalidOrder(_)),Ok(OrderReceipt::Filled { total_sz,.. }),Err(ExchangeError::InvalidOrder(_)),Ok(OrderReceipt::Resting { .. })] if total_sz=="2.5")
+    );
+    assert_eq!(task.join().unwrap()[0]["action"], v["action"]);
+    let invalid = order(1, "0.999999", "100", NotionalCheck::Skip);
+    assert!(matches!(
+        &client
+            .place_checked_limits([invalid], Context::new(2), signer, |_| panic!(
+                "unexpected signature"
+            ))
+            .unwrap()[..],
+        [Err(ExchangeError::InvalidOrder(_))]
+    ));
+    for mark in ["0.001", "0.999"] {
+        assert!(order(1, "0.5", "125", NotionalCheck::MarkPrice(mark)).is_ok());
+        assert!(order(1, "0.5", "124.999", NotionalCheck::MarkPrice(mark)).is_err());
+    }
+    assert!(OrderSizing::new("0.99").is_err());
+    assert!(order(1, "0.5", "0", NotionalCheck::Skip).is_err());
+}
+
+#[test]
+fn market_decimal_preserves_fractional_sizes() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, OrderId, OrderReceipt},
+    };
+    let (url, task) = server(vec![
+        json!({"status":"ok","response":{"type":"order","data":{"statuses":[{"filled":{"oid":7,"totalSz":"0.00000001","avgPx":"0.5"}}]}}}),
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let id = OrderId::new(1, Side::First, alloy_primitives::B128::repeat_byte(1)).unwrap();
+    let place = |sz| {
+        client.place_market_decimal(id, Direction::Sell, sz, Context::new(1), signer, |d| {
+            Ok(sign(&key, d))
+        })
+    };
+    assert!(matches!(place("0"), Err(ExchangeError::InvalidOrder(_))));
+    assert!(matches!(
+        place("0.00000002000"),
+        Ok(OrderReceipt::PartiallyFilled { oid: 7, .. })
+    ));
+    assert_eq!(
+        task.join().unwrap()[0]["action"]["orders"][0]["s"],
+        "0.00000002"
+    );
+}
