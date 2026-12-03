@@ -1022,6 +1022,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "outcome-hip4-trading"
+version = "0.1.0"
+dependencies = [
+ "alloy-primitives",
+ "outcome-hip4-signing",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "paste"
 version = "1.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
