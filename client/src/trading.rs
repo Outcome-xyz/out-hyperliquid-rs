@@ -369,6 +369,33 @@ impl ExchangeClient {
             .collect())
     }
 
+    /// Schedule cancellation of all open orders at a Unix timestamp in milliseconds.
+    /// A later call replaces the deadline; passing `None` clears the schedule.
+    /// Allow at least five seconds beyond exchange time when setting the deadline.
+    /// # Errors
+    /// Returns signing, rejection, or unconfirmed submission errors. An unconfirmed
+    /// refresh may leave the previous deadline in effect. The client never retries.
+    pub fn schedule_cancel(
+        &self,
+        deadline_ms: Option<u64>,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<(), ExchangeError> {
+        let mut action = json!({"type": "scheduleCancel"});
+        if let Some(time) = deadline_ms {
+            action["time"] = json!(time);
+        }
+        let reply = self.send(&action, context, signer, sign)?;
+        if reply["type"] == "default" && reply.get("data").is_none() {
+            return Ok(());
+        }
+        Err(ExchangeError::Unconfirmed {
+            nonce: context.nonce,
+            reason: "unexpected scheduleCancel acknowledgement".into(),
+        })
+    }
+
     /// Amend an existing exchange order ID in one signed request. Supply the complete
     /// replacement terms and persist the replacement client ID before submitting.
     /// A receipt contains the exchange-reported ID, which can differ from the original.
