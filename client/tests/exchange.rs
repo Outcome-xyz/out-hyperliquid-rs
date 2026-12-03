@@ -953,7 +953,7 @@ fn decimal_limit_batch_matches_typescript_preflight_and_signature() {
         matches!(&results[..], [Err(ExchangeError::InvalidOrder(_)),Ok(OrderReceipt::Filled { total_sz,.. }),Err(ExchangeError::InvalidOrder(_)),Ok(OrderReceipt::Resting { .. })] if total_sz=="2.5")
     );
     assert_eq!(task.join().unwrap()[0]["action"], v["action"]);
-    let invalid = order(1, "0.999999", "100", NotionalCheck::Skip);
+    let invalid = order(1, "1.000001", "100", NotionalCheck::Skip);
     assert!(matches!(
         &client
             .place_checked_limits([invalid], Context::new(2), signer, |_| panic!(
@@ -1257,4 +1257,58 @@ fn share_conversions_validate_and_distinguish_rejection_from_uncertainty() {
         Err(ExchangeError::Unconfirmed { nonce: 3, .. })
     ));
     assert_eq!(task.join().unwrap().len(), 2);
+}
+
+#[test]
+fn rounded_limit_price_matches_display_and_typescript_signature() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, LimitOrder, NotionalCheck, OrderId, OrderSizing},
+    };
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let cases = fixture["roundedLimits"].as_array().unwrap();
+    let reply = json!({"status":"ok","response":{"type":"order","data":{"statuses":[{"resting":{"oid":1}}]}}});
+    let (url, task) = server(vec![reply; cases.len()]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let id = OrderId::new(27_590, Side::First, alloy_primitives::B128::repeat_byte(3)).unwrap();
+    let sizing = OrderSizing::default();
+    let prepare = |input| sizing.limit(id, Direction::Buy, input, "20", NotionalCheck::LimitPrice);
+    for case in cases {
+        let input = case["input"].as_str().unwrap();
+        let order = prepare(input).unwrap();
+        assert_eq!(
+            order.price(),
+            case["action"]["orders"][0]["p"].as_str().unwrap()
+        );
+        client
+            .place_limit(&order, Context::new(1), signer, |digest| {
+                assert_eq!(
+                    digest,
+                    outcome_hip4_signing::agent_digest(
+                        Chain::Testnet,
+                        case["connectionId"].as_str().unwrap().parse().unwrap()
+                    )
+                );
+                Ok(sign(&key, digest))
+            })
+            .unwrap();
+        let size = 20.try_into().unwrap();
+        assert!(LimitOrder::new(id, Direction::Buy, input, size).is_err());
+        assert!(LimitOrder::protected_buy(id, input, size).is_err());
+        assert!(LimitOrder::protected_sell(id, input, size).is_err());
+    }
+    for (request, case) in task.join().unwrap().iter().zip(cases) {
+        assert_eq!(request["action"], case["action"]);
+    }
+    for input in ["0", "0.000004", "1", "1.000001"] {
+        assert!(
+            sizing
+                .limit(id, Direction::Buy, input, "20", NotionalCheck::Skip)
+                .is_err()
+        );
+    }
 }

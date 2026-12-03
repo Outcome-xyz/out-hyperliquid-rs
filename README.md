@@ -116,7 +116,8 @@ Use `place_market_decimal` for a decimal share amount. Use the protected helpers
 For decimal limit sizes and a local minimum-notional check, use
 `OrderSizing::default().limit(id, direction, price, shares, NotionalCheck::LimitPrice)`.
 Pass price and shares as decimal strings. The builder rounds the price half-up to
-five places and defaults to a $1 minimum. Use `OrderSizing::new("2.50")` for a
+five places and defaults to a $1 minimum. For example, `0.999995` rounds to
+`1`. Show `order.price()` before requesting a signature. Use `OrderSizing::new("2.50")` for a
 higher floor, `MarkPrice(mark)` to check against an outcome mark, or `Skip` to
 bypass the local notional check. The exchange determines allowed size precision.
 Pass the builder results to `place_checked_limits` to submit valid entries and
