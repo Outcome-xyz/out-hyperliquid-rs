@@ -101,7 +101,10 @@ if ((release_zip)); then
   mv -f "$out/outcome-hip4-android.zip" "$out/outcome-hip4.aar" dist/
   echo "wrote    dist/outcome-hip4-android.zip"
   echo "wrote    dist/outcome-hip4.aar"
+  # sha256sum on Linux, shasum on macOS; a missing tool is an error, not an empty checksum.
+  if command -v sha256sum >/dev/null; then sha256=(sha256sum); else sha256=(shasum -a 256); fi
   for file in dist/outcome-hip4-android.zip dist/outcome-hip4.aar; do
-    echo "sha256   $(shasum -a 256 "$file" | cut -d' ' -f1)  $file"
+    sum=$("${sha256[@]}" "$file" | cut -d' ' -f1)
+    echo "sha256   $sum  $file"
   done
 fi
