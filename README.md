@@ -96,6 +96,19 @@ file and reuse the same directory. If submission times out, run `status` with th
 original account and ID. An unknown ID can mean the order has yet to appear.
 [Retail example](client/examples/retail.rs) · [Exchange API](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint)
 
+For an immediate buy with a maximum price per share, use the protected buy helper:
+
+```rust
+let order = LimitOrder::protected_buy(id, "0.51", shares)?;
+let receipt = client.place_limit(&order, context, signer, sign)?;
+```
+
+`LimitOrder::protected_sell(id, "0.49", shares)` sets a minimum sale price.
+Both bounds apply before fees. These helpers use IOC: available shares can fill
+at the bound or better, and unfilled shares expire. If the exchange rejects an
+unmatched order, the client returns that rejection. After an uncertain response,
+use the original client ID to check status before taking further action.
+
 For batches, use `ExchangeClient::place_limits` with distinct client IDs or
 `cancel_orders` with exchange order IDs and their outcome sides. Each call signs
 one request. Inspect every result in input order: some entries can succeed while
