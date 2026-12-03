@@ -11,3 +11,4 @@ bindings/swift/Headers/module.modulemap linguist-generated=true
 # Gradle wrapper: the batch file keeps CRLF, the jar is binary.
 bindings/android/gradlew.bat text eol=crlf
 bindings/android/gradle/wrapper/gradle-wrapper.jar binary
+bindings/android/gradle/verification-metadata.xml linguist-generated=true
