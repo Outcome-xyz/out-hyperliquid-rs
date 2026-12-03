@@ -19,9 +19,7 @@ test:
 # Build with every feature combination that is published.
 features:
     cargo check -p outcome-hip4-core --no-default-features
-    # `recovery` is on by default and pulls k256, which pulls getrandom. A wasm32
-    # consumer turns it off rather than wiring up getrandom's js backend, so the
-    # crate has to keep compiling without it.
+    # Digest-only users can disable signer recovery.
     cargo check -p outcome-hip4-signing --no-default-features
     cargo check -p outcome-hip4-signing --all-features
     cargo test -p outcome-hip4-signing --no-default-features

@@ -9,8 +9,7 @@
 //! rejection names the recovered address rather than the mistake, so the error points at the
 //! wrong thing. [`Signature::verify`] catches it before a submission is spent.
 //!
-//! Requires the `recovery` feature, on by default. It pulls `k256`, which pulls `getrandom`;
-//! a `wasm32` build either turns the feature off or enables `getrandom`'s `js` backend.
+//! Requires the `recovery` feature, on by default.
 
 use alloy_primitives::{Address, B256, Signature as EcdsaSignature, U256};
 
@@ -187,9 +186,20 @@ impl Signature {
     /// no key can be recovered from it.
     pub fn recover(&self, digest: B256) -> Result<Address> {
         let (r, s, odd) = self.scalars()?;
-        EcdsaSignature::new(r, s, odd)
-            .recover_address_from_prehash(&digest)
-            .map_err(|_| Error::Recovery)
+        let signature =
+            k256::ecdsa::Signature::from_scalars(r.to_be_bytes::<32>(), s.to_be_bytes::<32>())
+                .map_err(|_| Error::Recovery)?;
+        // Negating s to obtain the canonical signature also negates the recovery point.
+        let parity = odd ^ (s > SECP256K1_HALF_N);
+        let key = k256::ecdsa::VerifyingKey::recover_from_prehash(
+            digest.as_slice(),
+            &signature.normalize_s(),
+            k256::ecdsa::RecoveryId::new(parity, false),
+        )
+        .map_err(|_| Error::Recovery)?;
+        Ok(Address::from_raw_public_key(
+            &key.to_sec1_point(false).as_bytes()[1..],
+        ))
     }
 
     /// Recovers the address that signed `digest`, refusing a non-canonical signature.
