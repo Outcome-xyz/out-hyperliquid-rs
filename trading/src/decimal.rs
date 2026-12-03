@@ -18,7 +18,7 @@ pub(crate) const PRICE_DECIMALS: usize = 5;
 /// Whether `s` is a canonical wire decimal: `0` or a digit string without a leading
 /// zero, then optionally `.` and digits that do not end in `0`. No sign, no exponent,
 /// no leading `.`, no surrounding space.
-fn is_canonical(s: &str) -> bool {
+pub(crate) fn is_canonical(s: &str) -> bool {
     let (int, frac) = match s.split_once('.') {
         Some((int, frac)) => (int, Some(frac)),
         None => (s, None),

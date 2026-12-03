@@ -11,6 +11,7 @@ use outcome_hip4_signing::{Chain, LowerAddress, TypedField, TypedValue, user_sig
 use serde::Serialize;
 
 use crate::Error;
+use crate::decimal::is_canonical;
 use crate::error::echoed;
 
 wire_tag!(
@@ -233,20 +234,8 @@ impl ApproveBuilderFee {
     }
 }
 
-/// `^(0|[1-9][0-9]*)(\.[0-9]*[1-9])?%$`, ASCII digits only.
+/// `^(0|[1-9][0-9]*)(\.[0-9]*[1-9])?%$`, ASCII digits only: a canonical wire decimal
+/// followed by `%`.
 fn is_fee_rate(text: &str) -> bool {
-    let Some(number) = text.strip_suffix('%') else {
-        return false;
-    };
-    let (whole, fraction) = match number.split_once('.') {
-        Some((whole, fraction)) => (whole, Some(fraction)),
-        None => (number, None),
-    };
-    let whole_ok = whole == "0"
-        || (whole.bytes().all(|b| b.is_ascii_digit())
-            && whole.bytes().next().is_some_and(|b| b != b'0'));
-    let fraction_ok = fraction.is_none_or(|f| {
-        f.bytes().all(|b| b.is_ascii_digit()) && f.bytes().last().is_some_and(|b| b != b'0')
-    });
-    whole_ok && fraction_ok
+    text.strip_suffix('%').is_some_and(is_canonical)
 }
