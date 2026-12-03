@@ -64,6 +64,20 @@ Append `ioc` to the placement command to execute available shares at the limit o
 and cancel any remainder automatically. Append `post-only` to rest on the book; an
 order that would immediately match is rejected. Both use the same client-ID status lookup.
 
+To amend a resting order, keep its original client ID and generate a new ID for the
+replacement. Supply the complete new price and share quantity. The example verifies
+the original account order, sends one modify request by exchange order ID, and
+records the new ID for status checks and cancellation.
+
+```sh
+NEW_CLOID="0x$(openssl rand -hex 16)"
+cargo run --example retail -- modify "$ACCOUNT" "$NEW_CLOID" "$SIGNER" "$OUTCOME" first "$CLOID" buy "$NEW_PRICE" "$NEW_SHARES" post-only
+cargo run --example retail -- status "$ACCOUNT" "$NEW_CLOID"
+```
+
+If the exchange only acknowledges the amendment, or the request times out, inspect
+both client IDs and open orders before deciding whether another action is needed.
+
 A default GTC placement can execute immediately and leave shares open. For example, buying 20
 shares and executing 13 at 0.51 costs 6.63 before fees. The receipt reports a
 partial fill. Check `status` for the remaining 7. After cancellation those shares
