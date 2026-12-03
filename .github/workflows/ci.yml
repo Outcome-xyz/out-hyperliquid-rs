@@ -41,7 +41,8 @@ jobs:
           cargo "+$msrv" check --locked --workspace --all-targets --all-features
 
   # The gates the Rust job above does not run, on the toolchain rust-toolchain.toml pins:
-  # cargo-deny (advisories, licences, sources) and the dependency pins.
+  # cargo-deny (advisories, licences, sources), the dependency pins, the phone library's
+  # dependency trees and the checked-in bindings.
   gates:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
@@ -63,7 +64,18 @@ jobs:
       - name: Install zsh
         run: zsh --version || (sudo apt-get update && sudo apt-get install -y zsh)
 
-      - run: just deny pins
+      # The default cache key already hashes Cargo.lock and rust-toolchain.toml.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - run: just deny pins phone-tree-check bindings-check
+
+      # Each package on its own: a workspace test run unifies the dependencies' features
+      # (serde_json's `preserve_order` among them), which can hide a test that passes only
+      # through that, such as one that depends on the order of a JSON object's keys.
+      - name: Tests of the phone library and the signer, each on its own
+        run: |
+          cargo test --locked -p outcome-hip4-uniffi
+          cargo test --locked -p outcome-hip4-signer
 
   advisories:
     runs-on: ubuntu-24.04
