@@ -29,4 +29,5 @@ thiserror.workspace = true
 
 [dev-dependencies]
 outcome-hip4-trading = { version = "0.1.0", path = "../trading" }
-serde_json.workspace = true
+# Not the workspace entry, which turns `preserve_order` on: these tests must pass without it.
+serde_json = "1"

@@ -19,8 +19,14 @@ workspace = true
 outcome-hip4-signing = { version = "0.1.0", path = "../signing" }
 alloy-primitives.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# Not the workspace entry, which turns `preserve_order` on for the HTTP client: no code here
+# depends on the order of a JSON object's keys (the strict reader compares values, which
+# ignores it), so the feature stays out of the phone library.
+serde_json = "1"
 thiserror.workspace = true
 
 [dev-dependencies]
 rmp-serde.workspace = true
+# The parity tests hash vector actions read as `serde_json::Value`, so the keys must keep
+# the file's (wire) order. Tests only: the library never depends on key order.
+serde_json = { version = "1", features = ["preserve_order"] }
