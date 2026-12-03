@@ -55,7 +55,7 @@ fn keys_match_the_file() {
 fn l1_signatures_match() {
     let v = vectors();
     let l1 = v["l1"].as_array().unwrap();
-    assert!(!l1.is_empty());
+    assert_ne!(l1.len(), 0, "no vectors to check");
     let agent = address_of(&AGENT_KEY).unwrap();
     for vector in l1 {
         let name = label(vector);
@@ -85,7 +85,7 @@ fn l1_signatures_match() {
 fn user_signed_signatures_match() {
     let v = vectors();
     let user_signed = v["userSigned"].as_array().unwrap();
-    assert!(!user_signed.is_empty());
+    assert_ne!(user_signed.len(), 0, "no vectors to check");
     let user = address_of(&USER_KEY).unwrap();
     for vector in user_signed {
         let name = label(vector);

@@ -49,7 +49,7 @@ fn keys_match_the_files() {
 fn hip4_l1_signatures_match() {
     let file = l1_file();
     let vectors = file["vectors"].as_array().unwrap();
-    assert!(!vectors.is_empty());
+    assert_ne!(vectors.len(), 0, "no vectors to check");
     let agent = address_of(&AGENT_KEY).unwrap();
     for vector in vectors {
         let name = str_of(vector, "name");
@@ -78,7 +78,7 @@ fn hip4_l1_signatures_match() {
 fn hip4_user_signed_signatures_match() {
     let file = user_signed_file();
     let vectors = file["vectors"].as_array().unwrap();
-    assert!(!vectors.is_empty());
+    assert_ne!(vectors.len(), 0, "no vectors to check");
     let user = address_of(&USER_KEY).unwrap();
     for vector in vectors {
         let name = str_of(vector, "name");
