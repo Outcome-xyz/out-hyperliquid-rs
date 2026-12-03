@@ -1009,6 +1009,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "outcome-hip4-signer"
+version = "0.1.0"
+dependencies = [
+ "alloy-primitives",
+ "k256",
+ "outcome-hip4-signing",
+ "outcome-hip4-trading",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
 name = "outcome-hip4-signing"
 version = "0.1.0"
 dependencies = [

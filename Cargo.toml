@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["core", "deployer", "signing", "client", "trading"]
+members = ["core", "deployer", "signing", "client", "trading", "signer"]
 
 [workspace.package]
 edition = "2024"
@@ -19,6 +19,8 @@ rmp-serde = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
+# The curve under every signature. Exact: `just pins` fails on any other version.
+k256 = { version = "=0.14.0", default-features = false, features = ["ecdsa"] }
 
 [workspace.lints.rust]
 missing_docs = "warn"
