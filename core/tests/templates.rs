@@ -345,7 +345,10 @@ fn a_complete_instance_validates_clean() {
         ("threshold", "50000"),
         ("time", "20261001-1200"),
     ]);
-    assert!(validate_instance(binary, &good, &deploying()).is_empty());
+    assert_eq!(
+        validate_instance(binary, &good, &deploying()),
+        Vec::<outcome_hip4_core::TemplateProblem>::new()
+    );
     assert!(assert_instance(binary, &good, &deploying()).is_ok());
 }
 
@@ -380,8 +383,8 @@ fn placeholders_are_listed_in_order() {
         placeholders_in("{a} then {b} then {a}"),
         ["a".to_owned(), "b".to_owned(), "a".to_owned()]
     );
-    assert!(placeholders_in("none here").is_empty());
-    assert!(placeholders_in("{}").is_empty());
+    assert_eq!(placeholders_in("none here"), Vec::<String>::new());
+    assert_eq!(placeholders_in("{}"), Vec::<String>::new());
 }
 
 /// A template using a placeholder it never declares cannot be fully instantiated. That is a
@@ -409,7 +412,7 @@ fn placeholders_a_template_never_declares_are_reported() {
         "name": "Will {perp} exceed {threshold}?", "description": "d",
         "keywords": [["perp", "hlPerp"], ["threshold", "uDecimal"]]
     }));
-    assert!(sound.unfillable_placeholders().is_empty());
+    assert_eq!(sound.unfillable_placeholders(), Vec::<String>::new());
 }
 
 // ---------------------------------------------------------------------------
@@ -561,4 +564,64 @@ fn a_registry_splits_into_current_and_superseded() {
     let deprecated: Vec<&str> = split.deprecated.iter().map(|t| t.id.as_str()).collect();
     assert_eq!(current, ["binaryPrice4", "priceTouch"]);
     assert_eq!(deprecated, ["binaryPrice"]);
+}
+
+#[test]
+fn uint_is_bounded_independently_of_decimal() {
+    let overflow = "18446744073709551616";
+    assert!(
+        validate_keyword_value(&KeywordHint::UInt, &u64::MAX.to_string(), &deploying()).is_none()
+    );
+    assert!(validate_keyword_value(&KeywordHint::UInt, overflow, &deploying()).is_some());
+    assert!(validate_keyword_value(&KeywordHint::UDecimal, overflow, &deploying()).is_none());
+}
+
+#[test]
+fn rendered_display_limits_count_characters_after_interpolation() {
+    for (role, limit) in [
+        (json!("question"), 70),
+        (json!("standaloneOutcome"), 70),
+        (json!("questionOutcome"), 25),
+    ] {
+        let template = template(
+            json!({"id":"t","role":role,"name":"x{v}","description":"","keywords":[["v","string"]]}),
+        );
+        for (len, valid) in [(limit - 1, true), (limit, false)] {
+            let values = values(&[("v", &"é".repeat(len))]);
+            assert_eq!(
+                assert_instance(&template, &values, &deploying()).is_ok(),
+                valid
+            );
+        }
+    }
+    let template = template(
+        json!({"id":"t","role":{"standaloneOutcome":{"sideNames":["x{v}","{v}y"]}},
+        "name":"market","description":"","keywords":[["v","string"]]}),
+    );
+    assert!(assert_instance(&template, &values(&[("v", "123456789")]), &deploying()).is_ok());
+    let errors = validate_instance(&template, &values(&[("v", "1234567890")]), &deploying());
+    assert_eq!(
+        errors
+            .iter()
+            .map(|e| e.keyword.as_str())
+            .collect::<Vec<_>>(),
+        ["sideNames[0]", "sideNames[1]"]
+    );
+}
+
+#[test]
+fn deployer_grants_round_trip_current_and_legacy_snapshots() {
+    // Excerpt of the 2026-12-03 mainnet outcomeMeta response.
+    let mut entry = json!({"deployer":"0x08e9c89f46dccee91bdb85c6532eb93a4c335efe","venue":"skew",
+        "subDeployers":[["settleQuestion",["0x1c867861e0cffb0eba07d9d94f716189c130dac6"]]]});
+    for grants in [entry.get("subDeployers").cloned(), Some(json!([])), None] {
+        entry.as_object_mut().unwrap().remove("subDeployers");
+        if let Some(grants) = grants {
+            entry["subDeployers"] = grants;
+        }
+        let snapshot = json!({"outcomes":[],"questions":[],"deployers":[entry]});
+        let meta: outcome_hip4_core::OutcomeMeta =
+            serde_json::from_value(snapshot.clone()).unwrap();
+        assert_eq!(serde_json::to_value(meta).unwrap(), snapshot);
+    }
 }
