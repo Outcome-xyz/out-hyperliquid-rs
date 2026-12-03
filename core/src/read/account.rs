@@ -1,0 +1,110 @@
+use alloy_primitives::Address;
+use serde::Deserialize;
+use serde_json::json;
+
+use super::{Error, InfoClient};
+
+/// Token balance for one outcome side. Amounts are exact decimal strings.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Balance {
+    /// Outcome token name, such as `+70`.
+    pub coin: String,
+    /// Total shares, including held shares.
+    pub total: String,
+    /// Shares held by open orders.
+    pub hold: String,
+    /// Entry notional as reported by the exchange.
+    pub entry_ntl: String,
+}
+
+/// Open order on one outcome side.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenOrder {
+    /// Outcome side coin.
+    pub coin: String,
+    /// Exchange side (B for buy, A for sell).
+    pub side: String,
+    /// Exact limit price.
+    pub limit_px: String,
+    /// Remaining shares.
+    pub sz: String,
+    /// Originally submitted shares.
+    pub orig_sz: String,
+    /// Exchange order ID.
+    pub oid: u64,
+    /// Creation time in milliseconds.
+    pub timestamp: u64,
+    /// Caller-supplied ID when present.
+    pub cloid: Option<String>,
+}
+
+/// Executed fill on an outcome order.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Fill {
+    /// Outcome side coin.
+    pub coin: String,
+    /// Exchange order ID.
+    pub oid: u64,
+    /// Exchange trade ID.
+    pub tid: u64,
+    /// Exchange side (B for buy, A for sell).
+    pub side: String,
+    /// Execution price.
+    pub px: String,
+    /// Executed shares.
+    pub sz: String,
+    /// Execution time in milliseconds.
+    pub time: u64,
+    /// Fee amount, potentially negative for a rebate.
+    pub fee: String,
+    /// Fee currency.
+    pub fee_token: String,
+}
+
+fn outcome_coin(coin: &str) -> bool {
+    coin.strip_prefix(['#', '+'])
+        .is_some_and(|id| id.ends_with(['0', '1']) && id.bytes().all(|b| b.is_ascii_digit()))
+}
+
+impl InfoClient {
+    /// Fetch an account's outcome-side balances, excluding spot assets and quote tokens.
+    /// Use the master, subaccount or vault address that holds the position.
+    /// # Errors
+    /// Returns HTTP and response decoding errors.
+    pub fn outcome_balances(&self, user: Address) -> Result<Vec<Balance>, Error> {
+        #[derive(Deserialize)]
+        struct Account {
+            balances: Vec<Balance>,
+        }
+        let mut state: Account =
+            self.post(&json!({"type":"spotClearinghouseState","user":format!("{user:#x}")}))?;
+        state.balances.retain(|b| outcome_coin(&b.coin));
+        Ok(state.balances)
+    }
+
+    /// Fetch outstanding outcome orders for the trading account across venues.
+    /// # Errors
+    /// Returns HTTP and response decoding errors.
+    pub fn outcome_open_orders(&self, user: Address) -> Result<Vec<OpenOrder>, Error> {
+        let mut orders: Vec<OpenOrder> = self.post(
+            &json!({"type":"frontendOpenOrders","user":format!("{user:#x}"),"dex":"ALL_DEXS"}),
+        )?;
+        orders.retain(|o| outcome_coin(&o.coin));
+        Ok(orders)
+    }
+
+    /// Filter the account's latest exchange fill window to outcomes. Earlier outcome fills
+    /// can fall outside this window when the user trades other assets.
+    /// # Errors
+    /// Returns HTTP and response decoding errors.
+    pub fn recent_outcome_fills(&self, user: Address) -> Result<Vec<Fill>, Error> {
+        let mut fills: Vec<Fill> = self.post(
+            &json!({"type":"userFills","user":format!("{user:#x}"),"aggregateByTime":false}),
+        )?;
+        fills.retain(|f| outcome_coin(&f.coin));
+        Ok(fills)
+    }
+}
