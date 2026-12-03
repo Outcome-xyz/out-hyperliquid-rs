@@ -200,5 +200,5 @@ doctor:
     # Only `just vectors` needs this, and it builds its own throwaway venv.
     print "note     the reference SDK is installed on demand by: just vectors"
     # Only `just vectors-hip4` needs Node; it installs the pinned packages itself.
-    print "note     Node 22 and npm are needed only by: just vectors-hip4"
+    print "note     Node 22 or later and npm are needed only by: just vectors-hip4"
     exit "$failed"

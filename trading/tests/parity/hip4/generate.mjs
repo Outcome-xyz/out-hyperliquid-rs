@@ -95,9 +95,17 @@ globalThis.fetch = async (url, init) => {
     return json(answer(body));
   }
   if (target.endsWith("/info")) {
-    const type = JSON.parse(text).type;
+    // An empty or unreadable body names no fixture; it falls through to the error below.
+    let type;
+    try {
+      type = JSON.parse(text).type;
+    } catch {
+      type = undefined;
+    }
     const fixture = path.join(here, "fixtures", `info-${type}.json`);
-    if (fs.existsSync(fixture)) return json(JSON.parse(fs.readFileSync(fixture, "utf8")));
+    if (typeof type === "string" && fs.existsSync(fixture)) {
+      return json(JSON.parse(fs.readFileSync(fixture, "utf8")));
+    }
   }
   throw new Error(`unexpected network call: ${target} ${text}`);
 };
@@ -201,7 +209,15 @@ async function placeOrders(name, isMainnet, made, params) {
 }
 
 async function cancelOrder(name, isMainnet, made, params) {
-  const body = await capture(() => made.adapter.trading.cancelOrder(params));
+  const body = await capture(async () => {
+    // cancelOrder returns the exchange's answer itself, not a { success } wrapper.
+    const result = await made.adapter.trading.cancelOrder(params);
+    const statuses = result?.response?.data?.statuses ?? [];
+    if (result?.status !== "ok" || statuses.length !== params.length || statuses.some((s) => s !== "success")) {
+      throw new Error(`${name}: ${JSON.stringify(result)}`);
+    }
+    return result;
+  });
   const coreInput = {
     kind: "cancel",
     cancels: params.map((p) => ({ asset: asset(p.outcome), oid: Number(p.orderId) })),
@@ -244,7 +260,6 @@ for (const isMainnet of [true, false]) {
   const net = network(isMainnet);
   const noBuilder = await adapter(isMainnet);
   const fee0 = await adapter(isMainnet, { builderAddress: BUILDER, builderFee: 0 });
-  const fee10 = await adapter(isMainnet, { builderAddress: BUILDER, builderFee: 10 });
   const fee1000 = await adapter(isMainnet, { builderAddress: BUILDER, builderFee: 1000 });
   const oneSub = await adapter(isMainnet, {
     builderAddress: BUILDER,
@@ -305,7 +320,7 @@ for (const isMainnet of [true, false]) {
 
 const userSigned = [];
 
-async function userSignedVector(name, isMainnet, coreInput, typedData, submit) {
+async function userSignedVector(name, isMainnet, input, coreInput, typedData, submit) {
   const signatureHex = await user.signTypedData(typedData);
   const request = await capture(async () => {
     const result = await submit(signatureHex);
@@ -316,7 +331,7 @@ async function userSignedVector(name, isMainnet, coreInput, typedData, submit) {
     name,
     signedBy: "user",
     isMainnet,
-    input: coreInput,
+    input,
     coreInput,
     typedData,
     signatureHex,
@@ -332,6 +347,7 @@ async function approveAgent(isMainnet, agentName, nonce) {
   await userSignedVector(
     `approveAgent ${agentName} nonce ${nonce} (${network(isMainnet)})`,
     isMainnet,
+    { call: "submitAgentApproval", args: [agent.address, agentName, nonce, isMainnet] },
     { kind: "approveAgent", agentAddress: agent.address.toLowerCase(), agentName, nonce },
     typedData,
     (signature) => hip4.submitAgentApproval(signature, agent.address, agentName, nonce, isMainnet),
@@ -343,6 +359,7 @@ async function approveBuilderFee(isMainnet, maxFeeRate, nonce) {
   await userSignedVector(
     `approveBuilderFee ${maxFeeRate} nonce ${nonce} (${network(isMainnet)})`,
     isMainnet,
+    { call: "submitBuilderFeeApproval", args: [BUILDER, maxFeeRate, nonce, isMainnet] },
     { kind: "approveBuilderFee", builderAddress: BUILDER, maxFeeRate, nonce },
     typedData,
     (signature) => hip4.submitBuilderFeeApproval(signature, BUILDER, maxFeeRate, nonce, isMainnet),

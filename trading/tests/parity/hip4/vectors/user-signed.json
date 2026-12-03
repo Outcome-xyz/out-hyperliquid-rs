@@ -17,10 +17,13 @@
       "signedBy": "user",
       "isMainnet": true,
       "input": {
-        "kind": "approveAgent",
-        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
-        "agentName": "Outcome-1a2b3c4d",
-        "nonce": 1794400000042
+        "call": "submitAgentApproval",
+        "args": [
+          "0x1563915e194D8CfBA1943570603F7606A3115508",
+          "Outcome-1a2b3c4d",
+          1794400000042,
+          true
+        ]
       },
       "coreInput": {
         "kind": "approveAgent",
@@ -100,10 +103,13 @@
       "signedBy": "user",
       "isMainnet": true,
       "input": {
-        "kind": "approveBuilderFee",
-        "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
-        "maxFeeRate": "1%",
-        "nonce": 1794400000043
+        "call": "submitBuilderFeeApproval",
+        "args": [
+          "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "1%",
+          1794400000043,
+          true
+        ]
       },
       "coreInput": {
         "kind": "approveBuilderFee",
@@ -183,10 +189,13 @@
       "signedBy": "user",
       "isMainnet": true,
       "input": {
-        "kind": "approveAgent",
-        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
-        "agentName": "Outcome-1a2b3c4d",
-        "nonce": 1
+        "call": "submitAgentApproval",
+        "args": [
+          "0x1563915e194D8CfBA1943570603F7606A3115508",
+          "Outcome-1a2b3c4d",
+          1,
+          true
+        ]
       },
       "coreInput": {
         "kind": "approveAgent",
@@ -266,10 +275,13 @@
       "signedBy": "user",
       "isMainnet": true,
       "input": {
-        "kind": "approveAgent",
-        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
-        "agentName": "Outcome valid_until 1767225600000",
-        "nonce": 1733212800000
+        "call": "submitAgentApproval",
+        "args": [
+          "0x1563915e194D8CfBA1943570603F7606A3115508",
+          "Outcome valid_until 1767225600000",
+          1733212800000,
+          true
+        ]
       },
       "coreInput": {
         "kind": "approveAgent",
@@ -349,10 +361,13 @@
       "signedBy": "user",
       "isMainnet": true,
       "input": {
-        "kind": "approveBuilderFee",
-        "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
-        "maxFeeRate": "1%",
-        "nonce": 1
+        "call": "submitBuilderFeeApproval",
+        "args": [
+          "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "1%",
+          1,
+          true
+        ]
       },
       "coreInput": {
         "kind": "approveBuilderFee",
@@ -432,10 +447,13 @@
       "signedBy": "user",
       "isMainnet": true,
       "input": {
-        "kind": "approveBuilderFee",
-        "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
-        "maxFeeRate": "0.1%",
-        "nonce": 1733212800000
+        "call": "submitBuilderFeeApproval",
+        "args": [
+          "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "0.1%",
+          1733212800000,
+          true
+        ]
       },
       "coreInput": {
         "kind": "approveBuilderFee",
@@ -515,10 +533,13 @@
       "signedBy": "user",
       "isMainnet": false,
       "input": {
-        "kind": "approveAgent",
-        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
-        "agentName": "Outcome-1a2b3c4d",
-        "nonce": 1794400000044
+        "call": "submitAgentApproval",
+        "args": [
+          "0x1563915e194D8CfBA1943570603F7606A3115508",
+          "Outcome-1a2b3c4d",
+          1794400000044,
+          false
+        ]
       },
       "coreInput": {
         "kind": "approveAgent",
@@ -598,10 +619,13 @@
       "signedBy": "user",
       "isMainnet": false,
       "input": {
-        "kind": "approveBuilderFee",
-        "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
-        "maxFeeRate": "1%",
-        "nonce": 1794400000045
+        "call": "submitBuilderFeeApproval",
+        "args": [
+          "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "1%",
+          1794400000045,
+          false
+        ]
       },
       "coreInput": {
         "kind": "approveBuilderFee",
@@ -681,10 +705,13 @@
       "signedBy": "user",
       "isMainnet": false,
       "input": {
-        "kind": "approveAgent",
-        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
-        "agentName": "Outcome-1a2b3c4d",
-        "nonce": 1
+        "call": "submitAgentApproval",
+        "args": [
+          "0x1563915e194D8CfBA1943570603F7606A3115508",
+          "Outcome-1a2b3c4d",
+          1,
+          false
+        ]
       },
       "coreInput": {
         "kind": "approveAgent",
@@ -764,10 +791,13 @@
       "signedBy": "user",
       "isMainnet": false,
       "input": {
-        "kind": "approveAgent",
-        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
-        "agentName": "Outcome valid_until 1767225600000",
-        "nonce": 1733212800000
+        "call": "submitAgentApproval",
+        "args": [
+          "0x1563915e194D8CfBA1943570603F7606A3115508",
+          "Outcome valid_until 1767225600000",
+          1733212800000,
+          false
+        ]
       },
       "coreInput": {
         "kind": "approveAgent",
@@ -847,10 +877,13 @@
       "signedBy": "user",
       "isMainnet": false,
       "input": {
-        "kind": "approveBuilderFee",
-        "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
-        "maxFeeRate": "1%",
-        "nonce": 1
+        "call": "submitBuilderFeeApproval",
+        "args": [
+          "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "1%",
+          1,
+          false
+        ]
       },
       "coreInput": {
         "kind": "approveBuilderFee",
@@ -930,10 +963,13 @@
       "signedBy": "user",
       "isMainnet": false,
       "input": {
-        "kind": "approveBuilderFee",
-        "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
-        "maxFeeRate": "0.1%",
-        "nonce": 1733212800000
+        "call": "submitBuilderFeeApproval",
+        "args": [
+          "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "0.1%",
+          1733212800000,
+          false
+        ]
       },
       "coreInput": {
         "kind": "approveBuilderFee",
