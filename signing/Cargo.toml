@@ -17,11 +17,10 @@ workspace = true
 
 [features]
 default = ["recovery"]
-# Recovering the signer from a signature. Pulls k256, which pulls getrandom; a
-# wasm32 build either turns this off or enables getrandom's `js` backend.
-recovery = ["alloy-primitives/k256"]
+recovery = ["dep:k256"]
 
 [dependencies]
+k256 = { version = "0.14", default-features = false, features = ["ecdsa"], optional = true }
 alloy-primitives.workspace = true
 alloy-sol-types.workspace = true
 rmp-serde.workspace = true
@@ -30,8 +29,6 @@ thiserror.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
-# Signing, so recovery can be tested as a round trip rather than only by its error paths.
-k256 = { version = "0.13", features = ["ecdsa"] }
 
 # Needs `recovery`; without it there is nothing for this target to test, and a
 # crate-level #![cfg] would leave an empty file that trips the missing_docs lint.

@@ -13,8 +13,8 @@ keywords = ["hyperliquid", "hip4", "prediction-markets", "sdk"]
 categories = ["api-bindings", "cryptography::cryptocurrencies"]
 
 [workspace.dependencies]
-alloy-primitives = { version = "1", default-features = false, features = ["std"] }
-alloy-sol-types = { version = "1", default-features = false, features = ["std"] }
+alloy-primitives = { version = "1", default-features = false }
+alloy-sol-types = { version = "1", default-features = false }
 rmp-serde = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
