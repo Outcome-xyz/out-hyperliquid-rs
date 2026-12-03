@@ -30,6 +30,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::account::{AgentSetAbstractionTag, SetReferrerTag};
 use crate::cancel::{CancelTag, ModifyTag};
+use crate::error::echoed;
 use crate::order::{GroupingNa, OrderTag};
 use crate::{
     Abstraction, AgentSetAbstraction, AssetId, Builder, Cancel, CancelAction, Cloid, Error,
@@ -81,7 +82,7 @@ impl AgentAction {
             "agentSetAbstraction" => {
                 Self::AgentSetAbstraction(read::<RawAgentSetAbstraction>(json)?.into())
             }
-            _ => return Err(Error::UnsupportedAction(kind)),
+            _ => return Err(Error::UnsupportedAction(echoed(&kind))),
         };
         action.check_not_normalised(json)?;
         Ok(action)
@@ -125,7 +126,7 @@ impl Serialize for AgentAction {
 }
 
 fn json_error(error: &serde_json::Error) -> Error {
-    Error::Json(error.to_string())
+    Error::Json(echoed(&error.to_string()))
 }
 
 fn read<'a, T: Deserialize<'a>>(json: &'a str) -> Result<T, Error> {
@@ -187,9 +188,9 @@ fn wire_address(text: &str) -> Result<Address, Error> {
         hex.len() == 40 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
     });
     if !lower {
-        return Err(Error::Address(text.to_owned()));
+        return Err(Error::Address(echoed(text)));
     }
-    text.parse().map_err(|_| Error::Address(text.to_owned()))
+    text.parse().map_err(|_| Error::Address(echoed(text)))
 }
 
 // Raw forms: the JSON shape with the values not yet checked. Each converts through the

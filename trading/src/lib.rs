@@ -92,7 +92,7 @@ pub use approval::{ApproveAgent, ApproveBuilderFee};
 pub use builder::{Builder, MAX_SUB_BUILDERS, SUB_BUILDER_SHARE_TOTAL, SubBuilder};
 pub use cancel::{Cancel, CancelAction, ModifyAction};
 pub use decimal::{WirePrice, WireSize};
-pub use error::Error;
+pub use error::{Error, MAX_ECHO_CHARS, echo};
 pub use order::{AssetId, Cloid, Order, OrderAction, OrderType, Tif, asset_id};
 pub use parse::AgentAction;
 pub use price::{format_outcome_price, strip_zeros};

@@ -10,6 +10,7 @@ use std::fmt;
 use serde::{Serialize, Serializer};
 
 use crate::Error;
+use crate::error::echoed;
 
 /// The most decimals an outcome price may carry on the wire.
 pub(crate) const PRICE_DECIMALS: usize = 5;
@@ -60,18 +61,18 @@ impl WirePrice {
         if !is_canonical(s) {
             return Err(Error::Decimal {
                 what: "price",
-                value: s.to_owned(),
+                value: echoed(s),
             });
         }
         if is_zero(s) {
             return Err(Error::Price {
-                value: s.to_owned(),
+                value: echoed(s),
                 reason: "a price must be above zero",
             });
         }
         if decimals(s) > PRICE_DECIMALS {
             return Err(Error::Price {
-                value: s.to_owned(),
+                value: echoed(s),
                 reason: "more than 5 decimals",
             });
         }
@@ -99,7 +100,7 @@ impl WireSize {
         if !is_canonical(s) || is_zero(s) {
             return Err(Error::Decimal {
                 what: "size",
-                value: s.to_owned(),
+                value: echoed(s),
             });
         }
         Ok(Self(s.to_owned()))

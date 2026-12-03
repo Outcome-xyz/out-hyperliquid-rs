@@ -11,6 +11,7 @@ use outcome_hip4_signing::{Chain, LowerAddress, TypedField, TypedValue, user_sig
 use serde::Serialize;
 
 use crate::Error;
+use crate::error::echoed;
 
 wire_tag!(
     /// `"approveAgent"`.
@@ -161,7 +162,7 @@ impl ApproveBuilderFee {
         nonce: u64,
     ) -> Result<Self, Error> {
         if !is_fee_rate(max_fee_rate) {
-            return Err(Error::MaxFeeRate(max_fee_rate.to_owned()));
+            return Err(Error::MaxFeeRate(echoed(max_fee_rate)));
         }
         Ok(Self {
             kind: ApproveBuilderFeeTag,

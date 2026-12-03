@@ -2,6 +2,7 @@
 
 use crate::Error;
 use crate::decimal::PRICE_DECIMALS;
+use crate::error::echoed;
 
 /// Significant digits an outcome price of 1 or more keeps.
 const SIGNIFICANT_DIGITS: usize = 5;
@@ -31,7 +32,7 @@ const SIGNIFICANT_DIGITS: usize = 5;
 pub fn format_outcome_price(price: &str) -> Result<String, Error> {
     let refuse = || Error::Decimal {
         what: "outcome price",
-        value: price.to_owned(),
+        value: echoed(price),
     };
     // `"5."`, `"."` and `""` are refused; `".5"` is not.
     let (int, frac, point_without_fraction) = match price.split_once('.') {

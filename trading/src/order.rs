@@ -7,6 +7,7 @@ use std::fmt;
 
 use serde::{Serialize, Serializer};
 
+use crate::error::echoed;
 use crate::{Builder, Error, WirePrice, WireSize, format_outcome_price};
 
 /// The first HIP-4 outcome asset id. Outcome `n`, side `k` trades as `100_000_000 + n * 10 + k`.
@@ -152,7 +153,7 @@ impl Cloid {
         if ok {
             Ok(Self(s.to_owned()))
         } else {
-            Err(Error::Cloid(s.to_owned()))
+            Err(Error::Cloid(echoed(s)))
         }
     }
 
@@ -239,7 +240,7 @@ impl Order {
             Ok(())
         } else {
             Err(Error::Price {
-                value: price.to_owned(),
+                value: echoed(price),
                 reason: "not in outcome price form (five decimals below 1, five significant digits at 1 or above)",
             })
         }

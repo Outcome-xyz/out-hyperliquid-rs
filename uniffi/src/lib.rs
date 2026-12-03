@@ -230,11 +230,11 @@ fn trim(text: &str) -> String {
 impl From<trading::Error> for CoreError {
     fn from(error: trading::Error) -> Self {
         match error {
-            // Escaped as `{:?}` would, without the quotes, so a newline or NUL in the
-            // `type` cannot reach a log line; escaped first so the trim bounds the result.
-            trading::Error::UnsupportedAction(kind) => Self::UnsupportedAction {
-                kind: trim(&kind.escape_debug().to_string()),
-            },
+            // The trading crate has already escaped the control characters in the `type`,
+            // so a newline or NUL cannot reach a log line.
+            trading::Error::UnsupportedAction(kind) => {
+                Self::UnsupportedAction { kind: trim(&kind) }
+            }
             trading::Error::Signing(e) => Self::Internal {
                 reason: trim(&e.to_string()),
             },
