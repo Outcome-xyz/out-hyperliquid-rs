@@ -180,7 +180,7 @@ The generated bindings are checked in: Swift in `bindings/swift` (sources, and t
 - `just ios` (`scripts/build-ios.sh`) builds the static library for iOS devices, the iOS simulator and Apple-silicon Macs, packs it with the C header and module map into the XCFramework, copies the vector files the Swift tests read, prints each library's size, and checks that the bindings generated from the iOS library equal the checked-in ones. Source paths are remapped (`scripts/phone-build-env.sh`) and the build fails if a library still holds a path of the build machine. `just ios --release-zip` also writes `dist/OutcomeHip4FFI.xcframework.zip`, reproducibly (fixed timestamps, sorted entries), and prints its SwiftPM checksum.
 - `just ios-test` builds, then runs the Swift tests with `swift test` on the Mac and with `xcodebuild test` on the first available iPhone simulator (`scripts/test-ios-sim.sh`). The tests run both reference vector sets through the generated Swift API.
 
-Today `Package.swift` points at the XCFramework by local path, so the package works only as a local dependency of a checkout where `just ios` has run. Apps are meant to consume the release zip and its checksum, which a release workflow will publish, through a `url:` and `checksum:` binary target. Either way, depend on the `OutcomeHip4` product. Catch `CoreError` and, separately, any other error: a panic inside the library arrives as UniFFI's internal error type, not as `CoreError`.
+Today `Package.swift` points at the XCFramework by local path, so the package works only as a local dependency of a checkout where `just ios` has run. Apps consume the release zip and its checksum, which the release workflow publishes (see Releases below), through a `url:` and `checksum:` binary target. Either way, depend on the `OutcomeHip4` product. Catch `CoreError` and, separately, any other error: a panic inside the library arrives as UniFFI's internal error type, not as `CoreError`.
 
 ### Android library
 
@@ -192,6 +192,14 @@ Today `Package.swift` points at the XCFramework by local path, so the package wo
 The AAR does not carry its dependency: add `implementation("net.java.dev.jna:jna:5.19.1@aar")` next to it. Set `ndk { abiFilters += listOf("arm64-v8a", "x86_64") }` in the app's `defaultConfig`: JNA's AAR also ships 32-bit and other ABIs, and an app that keeps them installs on a device this library has no build for and fails on the first call with `UnsatisfiedLinkError`. Pass the key in a direct `ByteBuffer`, keep a reference to it until the call returns and wipe it afterwards, as the tests do. Catch `CoreException` and, separately, `InternalException`: a panic inside the library arrives as the latter. An app that minifies with R8 has to keep `com.sun.jna` and `xyz.outcome.hip4` classes, which JNA reads by reflection; the AAR ships no keep rules yet and a minified build is not tested.
 
 Linked size added to an app, per ABI (stripped, as packed in the APK): `arm64-v8a` about 0.74 MB for the core plus 0.17 MB for JNA's `libjnidispatch.so`; `x86_64` about 0.81 MB plus 0.12 MB.
+
+### Releases
+
+Pushing a tag `v<version>` (or `v<version>-rc.<n>`, published as a pre-release), where `<version>` is `outcome-hip4-uniffi`'s version, runs `.github/workflows/release.yml`: every quality gate, the iOS and Android builds and tests from scratch with no cache, then a GitHub Release with `OutcomeHip4FFI.xcframework.zip`, `outcome-hip4-android.zip`, `outcome-hip4.aar`, the two generated binding files, `vectors.zip` and `SHA256SUMS`. The release notes carry the `binaryTarget` snippet with its URL and SwiftPM checksum.
+
+The release checksums (the SwiftPM checksum of the XCFramework zip, and the sha256 of the Android zip and the AAR) come only from that CI run: the XCFramework is built on the macOS runner, the Android files on the Linux runner. Never take them from a local build. Each build is reproducible on its own OS, but the Android files built on macOS differ from those built on Linux, so a local checksum is not the published one.
+
+On a pull request, the iOS job runs only when the `ios-ci` label is on it: adding the label runs it once (`ios-label.yml`), and every later push runs it again while the label stays.
 
 ## Development
 
