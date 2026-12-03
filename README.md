@@ -131,8 +131,9 @@ unconfirmed refresh can leave the prior deadline active.
 | Compute signing digests for a single signer or multisig, or recover the address that signed a digest | [`outcome-hip4-signing`](signing/src/lib.rs) |
 | Build order, cancel, modify, referrer and account-mode actions with a builder and sub-builders, turn price text into outcome wire form, or get the approval typed data a wallet signs. No keys, no network | [`outcome-hip4-trading`](trading/src/lib.rs) |
 | Sign a digest or an L1 action with a secp256k1 key lent for one call (k256 0.14.0). The only crate that touches a key | [`outcome-hip4-signer`](signer/src/lib.rs) |
+| Call the trading builders, price text, approvals and agent signing from Swift or Kotlin (UniFFI 0.33.0). Not published; built into the mobile libraries | [`outcome-hip4-uniffi`](uniffi/src/lib.rs) |
 
-Core, deployer, signing, trading, and signer work offline by default. Your application handles key storage. TypeScript users can use the [companion SDK](https://github.com/Outcome-xyz/hip4).
+Core, deployer, signing, trading, signer, and the mobile bindings work offline by default. Your application handles key storage. TypeScript users can use the [companion SDK](https://github.com/Outcome-xyz/hip4).
 
 ## Signing deployer actions
 
@@ -161,6 +162,14 @@ separate settlement command, which pays out the specified fraction to the first 
 The client posts once. If it returns `ExchangeError::Unconfirmed`, check the live
 or settled outcome before considering another submission. Concurrent callers must
 coordinate nonces per signer.
+
+## Mobile bindings
+
+`outcome-hip4-uniffi` exposes the trading builders, `format_outcome_price`, the two approvals and `sign_agent_action` to Swift (module `OutcomeHip4`) and Kotlin (package `xyz.outcome.hip4`). `sign_agent_action` signs only the five agent actions, read strictly from their wire JSON (at most 256 KiB), under a nonce with no vault or expiry. Nothing in the bindings signs an arbitrary digest.
+
+The agent key is passed as bytes and borrowed for the call; the library makes no copy and keeps nothing. On Swift pass `Data`. On Kotlin pass a **direct** `ByteBuffer` (`ByteBuffer.allocateDirect(32)`); its bytes from `position()` to `limit()` are the key, and a heap buffer is refused with `IllegalArgumentException`. Keep the buffer reachable until the call returns, then wipe it. A key that is not 32 bytes holding a valid secp256k1 scalar is refused with `CoreError.InvalidKey`, and no error carries key bytes.
+
+The generators are vendored in `uniffi-bindgen` at the same UniFFI version. Build the phone library with `-p outcome-hip4-uniffi`, never `--workspace`: a workspace build would link the generator's tooling into it, which `just pins` checks against.
 
 ## Development
 

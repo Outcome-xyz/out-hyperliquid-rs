@@ -1,0 +1,451 @@
+//! The binding API, called from Rust exactly as Swift and Kotlin call it, against both
+//! reference vector sets (the Hyperliquid Python SDK's and `@outcome.xyz/hip4` `1.4.0`'s),
+//! and against the inputs it must refuse.
+
+use outcome_hip4_uniffi::{
+    AccountAbstraction, BuilderInput, CancelInput, CoreError, MAX_ACTION_JSON_BYTES, Network,
+    OrderInput, SubBuilderInput, TimeInForce, agent_address, approve_agent_typed_data,
+    approve_builder_fee_typed_data, build_agent_set_abstraction, build_cancel_action,
+    build_modify_action, build_order_action, build_set_referrer, core_version,
+    format_outcome_price, sign_agent_action,
+};
+use serde_json::Value;
+
+/// The throwaway agent key of both vector sets (`0x22…22`). Never fund it.
+const AGENT_KEY: [u8; 32] = [0x22; 32];
+
+fn python() -> Value {
+    serde_json::from_str(include_str!(
+        "../../trading/tests/parity/trading-vectors.json"
+    ))
+    .unwrap()
+}
+
+fn hip4_l1() -> Value {
+    serde_json::from_str(include_str!(
+        "../../trading/tests/parity/hip4/vectors/l1-actions.json"
+    ))
+    .unwrap()
+}
+
+fn hip4_user_signed() -> Value {
+    serde_json::from_str(include_str!(
+        "../../trading/tests/parity/hip4/vectors/user-signed.json"
+    ))
+    .unwrap()
+}
+
+fn str_of<'a>(value: &'a Value, key: &str) -> &'a str {
+    value[key]
+        .as_str()
+        .unwrap_or_else(|| panic!("{key} is a string"))
+}
+
+fn u64_of(value: &Value, key: &str) -> u64 {
+    value[key]
+        .as_u64()
+        .unwrap_or_else(|| panic!("{key} is an integer"))
+}
+
+fn u32_of(value: &Value, key: &str) -> u32 {
+    u32::try_from(u64_of(value, key)).unwrap()
+}
+
+fn network(vector: &Value) -> Network {
+    if vector["isMainnet"].as_bool().unwrap() {
+        Network::Mainnet
+    } else {
+        Network::Testnet
+    }
+}
+
+fn tif(text: &str) -> TimeInForce {
+    match text {
+        "Gtc" => TimeInForce::Gtc,
+        "Alo" => TimeInForce::Alo,
+        "Ioc" => TimeInForce::Ioc,
+        "FrontendMarket" => TimeInForce::FrontendMarket,
+        other => panic!("unknown tif {other}"),
+    }
+}
+
+/// One order of a `coreInput`, its price formatted first as the app does.
+fn order_input(order: &Value) -> OrderInput {
+    OrderInput {
+        asset: u64_of(order, "asset"),
+        is_buy: order["isBuy"].as_bool().unwrap(),
+        price: format_outcome_price(str_of(order, "price")).unwrap(),
+        size: str_of(order, "size").to_owned(),
+        reduce_only: order["reduceOnly"].as_bool().unwrap(),
+        tif: tif(str_of(order, "tif")),
+        cloid: order["cloid"].as_str().map(str::to_owned),
+    }
+}
+
+fn builder_input(builder: &Value) -> BuilderInput {
+    BuilderInput {
+        address: str_of(builder, "address").to_owned(),
+        fee: u32_of(builder, "fee"),
+        sub_builders: builder["subBuilders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|sub| SubBuilderInput {
+                address: str_of(sub, "address").to_owned(),
+                share: u32_of(sub, "share"),
+            })
+            .collect(),
+    }
+}
+
+/// The action JSON the binding builds from a vector's `coreInput`.
+fn build(core: &Value) -> String {
+    match str_of(core, "kind") {
+        "order" => build_order_action(
+            &core["orders"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(order_input)
+                .collect::<Vec<_>>(),
+            core.get("builder").map(builder_input),
+        ),
+        "cancel" => build_cancel_action(
+            &core["cancels"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| CancelInput {
+                    asset: u64_of(c, "asset"),
+                    oid: u64_of(c, "oid"),
+                })
+                .collect::<Vec<_>>(),
+        ),
+        "modify" => build_modify_action(u64_of(core, "oid"), &order_input(&core["order"])),
+        "setReferrer" => build_set_referrer(str_of(core, "code")),
+        "agentSetAbstraction" => build_agent_set_abstraction(match str_of(core, "abstraction") {
+            "i" => AccountAbstraction::Disabled,
+            "u" => AccountAbstraction::UnifiedAccount,
+            "p" => AccountAbstraction::PortfolioMargin,
+            other => panic!("unknown abstraction {other}"),
+        }),
+        other => panic!("unknown kind {other}"),
+    }
+    .unwrap_or_else(|e| panic!("build {core}: {e}"))
+}
+
+/// Checks one agent-signed vector through the binding: build, then sign the reference text.
+fn check_l1(vector: &Value) {
+    let name = str_of(vector, "name");
+    let built: Value = serde_json::from_str(&build(&vector["coreInput"])).unwrap();
+    assert_eq!(built, vector["action"], "{name}: action");
+
+    let reference = serde_json::to_string(&vector["action"]).unwrap();
+    let signed = sign_agent_action(
+        &reference,
+        u64_of(vector, "nonce"),
+        network(vector),
+        &AGENT_KEY,
+    )
+    .unwrap_or_else(|e| panic!("{name}: sign: {e}"));
+    assert_eq!(
+        signed.action_hash,
+        str_of(vector, "actionHash"),
+        "{name}: hash"
+    );
+    let sig = &vector["signature"];
+    assert_eq!(signed.signature.r, str_of(sig, "r"), "{name}: r");
+    assert_eq!(signed.signature.s, str_of(sig, "s"), "{name}: s");
+    assert_eq!(u64::from(signed.signature.v), u64_of(sig, "v"), "{name}: v");
+}
+
+/// Checks one wallet-signed approval through the binding: the action JSON and the digest.
+fn check_user_signed(vector: &Value) {
+    let name = str_of(vector, "name");
+    let core = &vector["coreInput"];
+    let built = match str_of(core, "kind") {
+        "approveAgent" => approve_agent_typed_data(
+            str_of(core, "agentAddress"),
+            str_of(core, "agentName"),
+            u64_of(core, "nonce"),
+            network(vector),
+        ),
+        "approveBuilderFee" => approve_builder_fee_typed_data(
+            str_of(core, "builderAddress"),
+            str_of(core, "maxFeeRate"),
+            u64_of(core, "nonce"),
+            network(vector),
+        ),
+        other => panic!("unknown kind {other}"),
+    }
+    .unwrap_or_else(|e| panic!("{name}: {e}"));
+    let action: Value = serde_json::from_str(&built.action_json).unwrap();
+    assert_eq!(action, vector["action"], "{name}: action");
+    assert_eq!(built.digest, str_of(vector, "digest"), "{name}: digest");
+}
+
+#[test]
+fn python_and_hip4_vectors_through_the_binding_api() {
+    let python = python();
+    let hip4_l1 = hip4_l1();
+    let hip4_user_signed = hip4_user_signed();
+    let sets = [
+        (&python["l1"], &python["userSigned"]),
+        (&hip4_l1["vectors"], &hip4_user_signed["vectors"]),
+    ];
+    let mut counts = (0, 0);
+    for (l1, user_signed) in sets {
+        for vector in l1.as_array().unwrap() {
+            check_l1(vector);
+            counts.0 += 1;
+        }
+        for vector in user_signed.as_array().unwrap() {
+            check_user_signed(vector);
+            counts.1 += 1;
+        }
+    }
+    // Python 36 + hip4 42 agent actions; 12 + 12 approvals. A file that lost vectors fails.
+    assert_eq!(counts, (78, 24));
+}
+
+#[test]
+fn agent_address_of_throwaway_key() {
+    assert_eq!(
+        agent_address(&AGENT_KEY).unwrap(),
+        "0x1563915e194d8cfba1943570603f7606a3115508"
+    );
+}
+
+/// A sample agent action the key tests sign.
+fn sample_action() -> String {
+    build_set_referrer("OUTCOME").unwrap()
+}
+
+#[test]
+fn binding_refuses_bad_key_lengths() {
+    let mut keys: Vec<Vec<u8>> = vec![
+        vec![],
+        vec![0x22; 31],
+        vec![0x22; 33],
+        vec![0x22; 64],
+        vec![0; 32],
+        vec![0xff; 32],
+    ];
+    // The group order n itself: the smallest value at or above n.
+    keys.push(
+        alloy_hex("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141").to_vec(),
+    );
+    for key in &keys {
+        let address = agent_address(key).unwrap_err();
+        let signed = sign_agent_action(&sample_action(), 1, Network::Mainnet, key).unwrap_err();
+        for e in [address, signed] {
+            assert!(
+                matches!(e, CoreError::InvalidKey),
+                "{} bytes: {e:?}",
+                key.len()
+            );
+            let text = format!("{e:?} {e}");
+            assert!(!text.contains("2222"), "key bytes in {text}");
+            assert!(!text.contains("ffff"), "key bytes in {text}");
+        }
+    }
+}
+
+fn alloy_hex(text: &str) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    for (i, byte) in out.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap();
+    }
+    out
+}
+
+#[test]
+fn a_key_slice_inside_a_larger_buffer_signs_like_the_key() {
+    // What a platform hands over when the key sits at an offset in a larger buffer: the
+    // binding reads exactly the slice it is given.
+    let mut buffer = vec![0xee; 8];
+    buffer.extend_from_slice(&AGENT_KEY);
+    buffer.extend_from_slice(&[0xdd; 8]);
+    let action = sample_action();
+    let fresh = sign_agent_action(&action, 7, Network::Testnet, &AGENT_KEY).unwrap();
+    let sliced = sign_agent_action(&action, 7, Network::Testnet, &buffer[8..40]).unwrap();
+    assert_eq!(fresh, sliced);
+    // The whole buffer is not a key.
+    assert!(matches!(
+        sign_agent_action(&action, 7, Network::Testnet, &buffer),
+        Err(CoreError::InvalidKey)
+    ));
+}
+
+#[test]
+fn sign_agent_action_refuses_unknown_type() {
+    let batch = r#"{"type":"batchModify","modifies":[]}"#;
+    let e = sign_agent_action(batch, 1, Network::Mainnet, &AGENT_KEY).unwrap_err();
+    assert!(
+        matches!(&e, CoreError::UnsupportedAction { kind } if kind == "batchModify"),
+        "{e:?}"
+    );
+}
+
+/// A valid order action in wire form, to mutate.
+const ORDER: &str = r#"{"type":"order","orders":[{"a":100014800,"b":true,"p":"0.5","s":"10","r":false,"t":{"limit":{"tif":"Gtc"}}}],"grouping":"na"}"#;
+
+#[test]
+fn sign_agent_action_signs_the_wire_form() {
+    assert!(sign_agent_action(ORDER, 1, Network::Mainnet, &AGENT_KEY).is_ok());
+}
+
+#[test]
+fn sign_agent_action_refuses_a_struct_written_as_an_array() {
+    // serde's derive would read the order from a JSON array; the strict reader must not.
+    let as_array = r#"{"type":"order","orders":[[100014800,true,"0.5","10",false,{"limit":{"tif":"Gtc"}}]],"grouping":"na"}"#;
+    let e = sign_agent_action(as_array, 1, Network::Mainnet, &AGENT_KEY).unwrap_err();
+    assert!(matches!(e, CoreError::InvalidInput { .. }), "{e:?}");
+}
+
+#[test]
+fn sign_agent_action_refuses_an_escaped_price() {
+    // `"0\u002e5"` reads as "0.5" but is not the text the wire writes.
+    let escaped = ORDER.replace(r#""p":"0.5""#, r#""p":"0\u002e5""#);
+    assert_ne!(escaped, ORDER);
+    let e = sign_agent_action(&escaped, 1, Network::Mainnet, &AGENT_KEY).unwrap_err();
+    assert!(matches!(e, CoreError::InvalidInput { .. }), "{e:?}");
+}
+
+#[test]
+fn sign_agent_action_refuses_other_non_wire_json() {
+    for bad in [
+        ORDER.replace(r#""p":"0.5""#, r#""p":"0.50""#),
+        ORDER.replace(r#""grouping":"na""#, r#""grouping":"na","builder":null"#),
+        ORDER.replace("100014800", "100014800.0"),
+        ORDER.replace(r#""p":"0.5""#, r#""p":"0""#),
+        format!("{ORDER}{{}}"),
+        String::new(),
+        "[]".to_owned(),
+    ] {
+        match sign_agent_action(&bad, 1, Network::Mainnet, &AGENT_KEY) {
+            Err(CoreError::InvalidInput { .. }) => {}
+            other => panic!("{bad}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn sign_agent_action_refuses_oversized_json() {
+    // Whitespace pads a valid action past the cap; refused before it is read.
+    let padded = format!("{ORDER}{}", " ".repeat(MAX_ACTION_JSON_BYTES));
+    let e = sign_agent_action(&padded, 1, Network::Mainnet, &AGENT_KEY).unwrap_err();
+    assert!(
+        matches!(e, CoreError::InputTooLarge { len, max } if len == padded.len() as u64 && max == MAX_ACTION_JSON_BYTES as u64),
+        "{e:?}"
+    );
+}
+
+#[test]
+fn errors_trim_long_echoed_input() {
+    let long_code = "x".repeat(10_000);
+    let e = build_cancel_action(&[]).unwrap_err();
+    assert!(matches!(e, CoreError::InvalidInput { .. }));
+    let price = format!("0.{long_code}");
+    let e = format_outcome_price(&price).unwrap_err();
+    let text = e.to_string();
+    assert!(text.len() < 400, "{} bytes: {text}", text.len());
+    let order = OrderInput {
+        asset: 100_014_800,
+        is_buy: true,
+        price: format!("0.5{}", "0".repeat(10_000)),
+        size: "1".to_owned(),
+        reduce_only: false,
+        tif: TimeInForce::Gtc,
+        cloid: None,
+    };
+    let text = build_order_action(&[order], None).unwrap_err().to_string();
+    assert!(text.len() < 400, "{} bytes: {text}", text.len());
+}
+
+#[test]
+fn builders_refuse_bad_input() {
+    let order = |price: &str, size: &str| OrderInput {
+        asset: 100_014_800,
+        is_buy: true,
+        price: price.to_owned(),
+        size: size.to_owned(),
+        reduce_only: false,
+        tif: TimeInForce::Gtc,
+        cloid: None,
+    };
+    for (price, size) in [("0.50", "1"), ("0", "1"), ("0.5", "0"), ("0.5", "1.0")] {
+        assert!(
+            matches!(
+                build_order_action(&[order(price, size)], None),
+                Err(CoreError::InvalidInput { .. })
+            ),
+            "{price} {size}"
+        );
+    }
+    let mut bad_asset = order("0.5", "1");
+    bad_asset.asset = 1;
+    assert!(build_order_action(&[bad_asset], None).is_err());
+    assert!(build_order_action(&[], None).is_err());
+    let mut bad_cloid = order("0.5", "1");
+    bad_cloid.cloid = Some("0x1234".to_owned());
+    assert!(build_order_action(&[bad_cloid], None).is_err());
+    for address in [
+        "",
+        "0x1234",
+        "ab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+        "0xzz5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+    ] {
+        let builder = BuilderInput {
+            address: address.to_owned(),
+            fee: 10,
+            sub_builders: vec![],
+        };
+        assert!(
+            matches!(
+                build_order_action(&[order("0.5", "1")], Some(builder)),
+                Err(CoreError::InvalidInput { .. })
+            ),
+            "{address:?}"
+        );
+    }
+    assert!(build_set_referrer("").is_err());
+    assert!(
+        approve_builder_fee_typed_data(
+            "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+            "1.0%",
+            1,
+            Network::Mainnet
+        )
+        .is_err()
+    );
+    assert!(approve_agent_typed_data("0x12", "x", 1, Network::Mainnet).is_err());
+}
+
+#[test]
+fn a_checksummed_builder_is_written_lowercase() {
+    let order = OrderInput {
+        asset: 100_014_800,
+        is_buy: true,
+        price: "0.5".to_owned(),
+        size: "10".to_owned(),
+        reduce_only: false,
+        tif: TimeInForce::Gtc,
+        cloid: None,
+    };
+    let builder = BuilderInput {
+        address: "0xAb5DBc057628Bc18523c4CDfc0e1E2eBDbeCB704".to_owned(),
+        fee: 10,
+        sub_builders: vec![],
+    };
+    let json = build_order_action(&[order], Some(builder)).unwrap();
+    assert!(
+        json.ends_with(r#""builder":{"b":"0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704","f":10}}"#),
+        "{json}"
+    );
+}
+
+#[test]
+fn core_version_is_the_crate_version() {
+    assert_eq!(core_version(), env!("CARGO_PKG_VERSION"));
+}
