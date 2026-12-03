@@ -62,6 +62,27 @@ pub enum Error {
         found: usize,
     },
 
+    /// A question settlement repeats an outcome.
+    #[error("duplicate settlement for outcome {outcome}")]
+    DuplicateSettlement {
+        /// Repeated outcome ID.
+        outcome: u64,
+    },
+
+    /// A question outcome must pay exactly zero or one.
+    #[error("question outcome {outcome} requires a binary settlement fraction")]
+    NonBinarySettlement {
+        /// Outcome with the invalid fraction.
+        outcome: u64,
+    },
+
+    /// Exactly one outcome in the settlement batch must win.
+    #[error("expected one winning outcome, found {winners}")]
+    SettlementWinnerCount {
+        /// Number of winning outcomes supplied.
+        winners: usize,
+    },
+
     /// The nominated winner is not awaiting settlement.
     #[error("winner {winner} is not one of the unsettled named outcomes: {unsettled:?}")]
     WinnerNotUnsettled {

@@ -85,14 +85,13 @@ pub fn settle_question(
         settlements.push(OutcomeSettlement::new(outcome, fraction)?);
     }
 
-    Ok(OutcomeDeploy::new(
-        venue,
-        Operation::SettleQuestion2(SettleQuestion {
-            question: question.question,
-            outcome_settlements: settlements,
-            name_and_description: [question.name.clone(), question.description.clone()],
-        }),
-    ))
+    let batch = SettleQuestion {
+        question: question.question,
+        outcome_settlements: settlements,
+        name_and_description: [question.name.clone(), question.description.clone()],
+    };
+    batch.validate()?;
+    Ok(OutcomeDeploy::new(venue, Operation::SettleQuestion2(batch)))
 }
 
 #[cfg(test)]
