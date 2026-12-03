@@ -76,20 +76,27 @@ vectors:
     # one failure worth catching automatically. Nothing else needs Python: the
     # vectors are committed, and `just test` reads them from the repository.
     set -euo pipefail
+    # Generator and committed file, in pairs. A generator writes the JSON to stdout
+    # and anything else to stderr.
+    pairs=(
+      signing/tests/parity/generate-deployer-vectors.py  signing/tests/parity/deployer-vectors.json
+      deployer/tests/parity/generate-deployer-vectors.py deployer/tests/parity/deployer-vectors.json
+      trading/tests/parity/generate-trading-vectors.py   trading/tests/parity/trading-vectors.json
+    )
     venv=$(mktemp -d)/venv
     trap 'rm -rf "$(dirname "$venv")"' EXIT
     print "installing the reference SDK"
     python3 -m venv "$venv"
     "$venv/bin/pip" install --quiet hyperliquid-python-sdk
     drifted=0
-    for crate in signing deployer; do
+    for generator file in "${pairs[@]}"; do
       out=$(mktemp)
-      "$venv/bin/python" "$crate/tests/parity/generate-deployer-vectors.py" > "$out"
-      if diff -q "$crate/tests/parity/deployer-vectors.json" "$out" >/dev/null; then
-        print "ok       $crate vectors match the reference"
+      "$venv/bin/python" "$generator" > "$out"
+      if diff -q "$file" "$out" >/dev/null; then
+        print "ok       $file matches the reference"
       else
-        print -u2 "drifted  $crate vectors differ from the reference:"
-        diff "$crate/tests/parity/deployer-vectors.json" "$out" >&2 || true
+        print -u2 "drifted  $file differs from the reference:"
+        diff "$file" "$out" >&2 || true
         drifted=1
       fi
       rm -f "$out"
@@ -102,14 +109,20 @@ vectors-update:
     # Review the diff before committing: a change here changes what every
     # signature in the suite is checked against.
     set -euo pipefail
+    pairs=(
+      signing/tests/parity/generate-deployer-vectors.py  signing/tests/parity/deployer-vectors.json
+      deployer/tests/parity/generate-deployer-vectors.py deployer/tests/parity/deployer-vectors.json
+      trading/tests/parity/generate-trading-vectors.py   trading/tests/parity/trading-vectors.json
+    )
     venv=$(mktemp -d)/venv
     trap 'rm -rf "$(dirname "$venv")"' EXIT
     python3 -m venv "$venv"
     "$venv/bin/pip" install --quiet hyperliquid-python-sdk
-    "$venv/bin/python" signing/tests/parity/generate-deployer-vectors.py \
-      > signing/tests/parity/deployer-vectors.json
-    cp signing/tests/parity/deployer-vectors.json deployer/tests/parity/deployer-vectors.json
-    print "updated  both crates; review with: git diff"
+    for generator file in "${pairs[@]}"; do
+      "$venv/bin/python" "$generator" > "$file"
+      print "updated  $file"
+    done
+    print "review with: git diff"
 
 # Dry-run publishing the crates that can be checked. Uploads nothing.
 publish-check:

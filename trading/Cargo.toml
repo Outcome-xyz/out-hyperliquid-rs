@@ -23,4 +23,5 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+outcome-hip4-signer = { version = "0.1.0", path = "../signer" }
 rmp-serde.workspace = true
