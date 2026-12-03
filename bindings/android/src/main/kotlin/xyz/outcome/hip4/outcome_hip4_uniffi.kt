@@ -914,10 +914,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_agent_address() and 0xFFFF) != 19130) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_approve_agent_typed_data() and 0xFFFF) != 24233) {
+    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_approve_agent_typed_data() and 0xFFFF) != 11028) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_approve_builder_fee_typed_data() and 0xFFFF) != 54011) {
+    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_approve_builder_fee_typed_data() and 0xFFFF) != 7354) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_build_agent_set_abstraction() and 0xFFFF) != 52782) {
@@ -926,19 +926,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_build_cancel_action() and 0xFFFF) != 17498) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_build_modify_action() and 0xFFFF) != 2739) {
+    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_build_modify_action() and 0xFFFF) != 49409) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_build_order_action() and 0xFFFF) != 25455) {
+    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_build_order_action() and 0xFFFF) != 53555) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_build_set_referrer() and 0xFFFF) != 21166) {
+    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_build_set_referrer() and 0xFFFF) != 3542) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_core_version() and 0xFFFF) != 6314) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_format_outcome_price() and 0xFFFF) != 6072) {
+    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_format_outcome_price() and 0xFFFF) != 26088) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_sign_agent_action() and 0xFFFF) != 35872) {
@@ -1690,12 +1690,13 @@ sealed class CoreException: kotlin.Exception() {
     }
     
     /**
-     * Action JSON longer than `MAX_ACTION_JSON_BYTES` (256 KiB).
+     * Text longer than `MAX_INPUT_BYTES` (256 KiB) in one call, all string arguments and
+     * record fields together.
      */
     class InputTooLarge(
         
         /**
-         * The length given, in bytes.
+         * The text given, in bytes.
          */
         val `len`: kotlin.ULong, 
         
@@ -2088,7 +2089,8 @@ public object FfiConverterSequenceTypeSubBuilderInput: FfiConverterRustBuffer<Li
          *
          * # Errors
          *
-         * [`CoreError::InvalidInput`] if `agent_address` is not `0x` and 40 hex digits.
+         * [`CoreError::InputTooLarge`] if the text is longer than 256 KiB in all; [`CoreError::InvalidInput`]
+         * if `agent_address` is not `0x` and 40 hex digits.
          */
     @Throws(CoreException::class) fun `approveAgentTypedData`(`agentAddress`: kotlin.String, `agentName`: kotlin.String, `nonce`: kotlin.ULong, `network`: Network): UserSignedAction {
             return FfiConverterTypeUserSignedAction.lift(
@@ -2111,8 +2113,9 @@ public object FfiConverterSequenceTypeSubBuilderInput: FfiConverterRustBuffer<Li
          *
          * # Errors
          *
-         * [`CoreError::InvalidInput`] if the address is not `0x` and 40 hex digits, or the rate is
-         * not a canonical decimal followed by `%`.
+         * [`CoreError::InputTooLarge`] if the text is longer than 256 KiB in all; [`CoreError::InvalidInput`]
+         * if the address is not `0x` and 40 hex digits, or the rate is not a canonical decimal
+         * followed by `%`.
          */
     @Throws(CoreException::class) fun `approveBuilderFeeTypedData`(`builderAddress`: kotlin.String, `maxFeeRate`: kotlin.String, `nonce`: kotlin.ULong, `network`: Network): UserSignedAction {
             return FfiConverterTypeUserSignedAction.lift(
@@ -2172,7 +2175,8 @@ public object FfiConverterSequenceTypeSubBuilderInput: FfiConverterRustBuffer<Li
          *
          * # Errors
          *
-         * [`CoreError::InvalidInput`] if the order is refused, as for `build_order_action`.
+         * [`CoreError::InputTooLarge`] if the text is longer than 256 KiB in all; [`CoreError::InvalidInput`]
+         * if the order is refused, as for `build_order_action`.
          */
     @Throws(CoreException::class) fun `buildModifyAction`(`oid`: kotlin.ULong, `order`: OrderInput): kotlin.String {
             return FfiConverterString.lift(
@@ -2195,8 +2199,9 @@ public object FfiConverterSequenceTypeSubBuilderInput: FfiConverterRustBuffer<Li
          *
          * # Errors
          *
-         * [`CoreError::InvalidInput`] if the list is empty, or a price, size, asset id, client
-         * order id, builder address or sub-builder list is refused.
+         * [`CoreError::InputTooLarge`] if the text is longer than 256 KiB in all; [`CoreError::InvalidInput`]
+         * if the list is empty, or a price, size, asset id, client order id, builder address or
+         * sub-builder list is refused.
          */
     @Throws(CoreException::class) fun `buildOrderAction`(`orders`: List<OrderInput>, `builder`: BuilderInput?): kotlin.String {
             return FfiConverterString.lift(
@@ -2216,7 +2221,8 @@ public object FfiConverterSequenceTypeSubBuilderInput: FfiConverterRustBuffer<Li
          *
          * # Errors
          *
-         * [`CoreError::InvalidInput`] if `code` is empty.
+         * [`CoreError::InputTooLarge`] if the text is longer than 256 KiB in all; [`CoreError::InvalidInput`]
+         * if `code` is empty.
          */
     @Throws(CoreException::class) fun `buildSetReferrer`(`code`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
@@ -2251,7 +2257,8 @@ public object FfiConverterSequenceTypeSubBuilderInput: FfiConverterRustBuffer<Li
          *
          * # Errors
          *
-         * [`CoreError::InvalidInput`] unless `price` is a plain unsigned decimal.
+         * [`CoreError::InputTooLarge`] if `price` is longer than 256 KiB;
+         * [`CoreError::InvalidInput`] unless it is a plain unsigned decimal.
          */
     @Throws(CoreException::class) fun `formatOutcomePrice`(`price`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(

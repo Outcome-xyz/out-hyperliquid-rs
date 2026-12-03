@@ -1290,11 +1290,12 @@ enum CoreError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
          */kind: String
     )
     /**
-     * Action JSON longer than `MAX_ACTION_JSON_BYTES` (256 KiB).
+     * Text longer than `MAX_INPUT_BYTES` (256 KiB) in one call, all string arguments and
+     * record fields together.
      */
     case InputTooLarge(
         /**
-         * The length given, in bytes.
+         * The text given, in bytes.
          */len: UInt64, 
         /**
          * The limit, in bytes.
@@ -1722,7 +1723,8 @@ public func agentAddress(key: Data)throws  -> String  {
  *
  * # Errors
  *
- * [`CoreError::InvalidInput`] if `agent_address` is not `0x` and 40 hex digits.
+ * [`CoreError::InputTooLarge`] if the text is longer than 256 KiB in all; [`CoreError::InvalidInput`]
+ * if `agent_address` is not `0x` and 40 hex digits.
  */
 public func approveAgentTypedData(agentAddress: String, agentName: String, nonce: UInt64, network: Network)throws  -> UserSignedAction  {
     return try  FfiConverterTypeUserSignedAction_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -1741,8 +1743,9 @@ public func approveAgentTypedData(agentAddress: String, agentName: String, nonce
  *
  * # Errors
  *
- * [`CoreError::InvalidInput`] if the address is not `0x` and 40 hex digits, or the rate is
- * not a canonical decimal followed by `%`.
+ * [`CoreError::InputTooLarge`] if the text is longer than 256 KiB in all; [`CoreError::InvalidInput`]
+ * if the address is not `0x` and 40 hex digits, or the rate is not a canonical decimal
+ * followed by `%`.
  */
 public func approveBuilderFeeTypedData(builderAddress: String, maxFeeRate: String, nonce: UInt64, network: Network)throws  -> UserSignedAction  {
     return try  FfiConverterTypeUserSignedAction_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -1790,7 +1793,8 @@ public func buildCancelAction(cancels: [CancelInput])throws  -> String  {
  *
  * # Errors
  *
- * [`CoreError::InvalidInput`] if the order is refused, as for `build_order_action`.
+ * [`CoreError::InputTooLarge`] if the text is longer than 256 KiB in all; [`CoreError::InvalidInput`]
+ * if the order is refused, as for `build_order_action`.
  */
 public func buildModifyAction(oid: UInt64, order: OrderInput)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -1809,8 +1813,9 @@ public func buildModifyAction(oid: UInt64, order: OrderInput)throws  -> String  
  *
  * # Errors
  *
- * [`CoreError::InvalidInput`] if the list is empty, or a price, size, asset id, client
- * order id, builder address or sub-builder list is refused.
+ * [`CoreError::InputTooLarge`] if the text is longer than 256 KiB in all; [`CoreError::InvalidInput`]
+ * if the list is empty, or a price, size, asset id, client order id, builder address or
+ * sub-builder list is refused.
  */
 public func buildOrderAction(orders: [OrderInput], builder: BuilderInput?)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -1826,7 +1831,8 @@ public func buildOrderAction(orders: [OrderInput], builder: BuilderInput?)throws
  *
  * # Errors
  *
- * [`CoreError::InvalidInput`] if `code` is empty.
+ * [`CoreError::InputTooLarge`] if the text is longer than 256 KiB in all; [`CoreError::InvalidInput`]
+ * if `code` is empty.
  */
 public func buildSetReferrer(code: String)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -1854,7 +1860,8 @@ public func coreVersion() -> String  {
  *
  * # Errors
  *
- * [`CoreError::InvalidInput`] unless `price` is a plain unsigned decimal.
+ * [`CoreError::InputTooLarge`] if `price` is longer than 256 KiB;
+ * [`CoreError::InvalidInput`] unless it is a plain unsigned decimal.
  */
 public func formatOutcomePrice(price: String)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -1914,10 +1921,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_outcome_hip4_uniffi_checksum_func_agent_address() != 19130) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_outcome_hip4_uniffi_checksum_func_approve_agent_typed_data() != 24233) {
+    if (uniffi_outcome_hip4_uniffi_checksum_func_approve_agent_typed_data() != 11028) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_outcome_hip4_uniffi_checksum_func_approve_builder_fee_typed_data() != 54011) {
+    if (uniffi_outcome_hip4_uniffi_checksum_func_approve_builder_fee_typed_data() != 7354) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_outcome_hip4_uniffi_checksum_func_build_agent_set_abstraction() != 52782) {
@@ -1926,19 +1933,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_outcome_hip4_uniffi_checksum_func_build_cancel_action() != 17498) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_outcome_hip4_uniffi_checksum_func_build_modify_action() != 2739) {
+    if (uniffi_outcome_hip4_uniffi_checksum_func_build_modify_action() != 49409) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_outcome_hip4_uniffi_checksum_func_build_order_action() != 25455) {
+    if (uniffi_outcome_hip4_uniffi_checksum_func_build_order_action() != 53555) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_outcome_hip4_uniffi_checksum_func_build_set_referrer() != 21166) {
+    if (uniffi_outcome_hip4_uniffi_checksum_func_build_set_referrer() != 3542) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_outcome_hip4_uniffi_checksum_func_core_version() != 6314) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_outcome_hip4_uniffi_checksum_func_format_outcome_price() != 6072) {
+    if (uniffi_outcome_hip4_uniffi_checksum_func_format_outcome_price() != 26088) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_outcome_hip4_uniffi_checksum_func_sign_agent_action() != 35872) {

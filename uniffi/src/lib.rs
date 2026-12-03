@@ -2,9 +2,9 @@
 //!
 //! This crate is glue: each exported function converts plain records into the types of
 //! `outcome-hip4-trading` and `outcome-hip4-signer`, calls them, and converts back. It adds
-//! three rules at the boundary and no other: a size cap on action JSON
-//! ([`MAX_ACTION_JSON_BYTES`]); errors that carry codes and public values only, with echoed
-//! input trimmed; and one way to sign, [`sign_agent_action`], which reads the action through
+//! three rules at the boundary and no other: a size cap on the text each call takes
+//! ([`MAX_INPUT_BYTES`]); errors that carry codes and public values only, with echoed
+//! input escaped and trimmed; and one way to sign, [`sign_agent_action`], which reads the action through
 //! the strict reader and signs it under a nonce and nothing else (no vault, no expiry).
 //! No function signs an arbitrary digest.
 //!
@@ -34,12 +34,14 @@ use trading::{
 
 uniffi::setup_scaffolding!();
 
-/// The largest action JSON [`sign_agent_action`] reads, in bytes (256 KiB). A real action
-/// is a few hundred bytes; anything longer than this is refused before it is parsed.
-pub const MAX_ACTION_JSON_BYTES: usize = 256 * 1024;
+/// The most text one call takes, in bytes (256 KiB), counting every string argument and
+/// every string inside its records together. A real action is a few hundred bytes; longer
+/// text is refused before anything is read.
+pub const MAX_INPUT_BYTES: usize = 256 * 1024;
 
-/// The most characters of caller input an error message echoes back.
-const MAX_ECHO_CHARS: usize = 200;
+/// The most characters an error reason carries. The core already cuts each echoed value to
+/// [`trading::MAX_ECHO_CHARS`], so this only bounds the message around it.
+const MAX_REASON_CHARS: usize = 400;
 
 /// The Hyperliquid network an action is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -203,10 +205,11 @@ pub enum CoreError {
         /// The action's `type`.
         kind: String,
     },
-    /// Action JSON longer than `MAX_ACTION_JSON_BYTES` (256 KiB).
-    #[error("action JSON is {len} bytes; the limit is {max}")]
+    /// Text longer than `MAX_INPUT_BYTES` (256 KiB) in one call, all string arguments and
+    /// record fields together.
+    #[error("input is {len} bytes; the limit is {max}")]
     InputTooLarge {
-        /// The length given, in bytes.
+        /// The text given, in bytes.
         len: u64,
         /// The limit, in bytes.
         max: u64,
@@ -219,19 +222,43 @@ pub enum CoreError {
     },
 }
 
-/// Cuts `text` to [`MAX_ECHO_CHARS`] characters, marking the cut.
+/// Every reason goes through here: control characters escaped (so a newline or NUL in
+/// caller input cannot reach a log line), then cut to [`MAX_REASON_CHARS`] characters.
 fn trim(text: &str) -> String {
-    match text.char_indices().nth(MAX_ECHO_CHARS) {
-        Some((end, _)) => format!("{}… ({} bytes in all)", &text[..end], text.len()),
-        None => text.to_owned(),
+    trading::echo(text, MAX_REASON_CHARS)
+}
+
+/// Refuses a call whose text is longer than [`MAX_INPUT_BYTES`] in all.
+fn cap<'a>(texts: impl IntoIterator<Item = &'a str>) -> Result<(), CoreError> {
+    let len = texts
+        .into_iter()
+        .map(str::len)
+        .fold(0usize, usize::saturating_add);
+    if len > MAX_INPUT_BYTES {
+        return Err(CoreError::InputTooLarge {
+            len: len as u64,
+            max: MAX_INPUT_BYTES as u64,
+        });
     }
+    Ok(())
+}
+
+fn order_texts(input: &OrderInput) -> impl Iterator<Item = &str> {
+    [input.price.as_str(), input.size.as_str()]
+        .into_iter()
+        .chain(input.cloid.as_deref())
+}
+
+fn builder_texts(input: &BuilderInput) -> impl Iterator<Item = &str> {
+    std::iter::once(input.address.as_str())
+        .chain(input.sub_builders.iter().map(|sub| sub.address.as_str()))
 }
 
 impl From<trading::Error> for CoreError {
     fn from(error: trading::Error) -> Self {
         match error {
-            // The trading crate has already escaped the control characters in the `type`,
-            // so a newline or NUL cannot reach a log line.
+            // `trim` escapes control characters, so a newline or NUL in the `type` cannot
+            // reach a log line.
             trading::Error::UnsupportedAction(kind) => {
                 Self::UnsupportedAction { kind: trim(&kind) }
             }
@@ -269,8 +296,8 @@ fn address(text: &str, what: &str) -> Result<Address, CoreError> {
         && text.bytes().skip(2).all(|b| b.is_ascii_hexdigit());
     if !well_formed {
         return Err(invalid(format!(
-            "{what} is not 0x and 40 hex digits: {:?}",
-            trim(text)
+            "{what} is not 0x and 40 hex digits: \"{}\"",
+            trading::echo(text, trading::MAX_ECHO_CHARS)
         )));
     }
     Address::from_str(text).map_err(|_| invalid(format!("{what} is not an address")))
@@ -320,13 +347,18 @@ fn to_json<T: serde::Serialize>(action: &T) -> Result<String, CoreError> {
 ///
 /// # Errors
 ///
-/// [`CoreError::InvalidInput`] if the list is empty, or a price, size, asset id, client
-/// order id, builder address or sub-builder list is refused.
+/// [`CoreError::InputTooLarge`] if the text is longer than 256 KiB in all; [`CoreError::InvalidInput`]
+/// if the list is empty, or a price, size, asset id, client order id, builder address or
+/// sub-builder list is refused.
 #[uniffi::export]
 pub fn build_order_action(
     orders: &[OrderInput],
     builder: Option<BuilderInput>,
 ) -> Result<String, CoreError> {
+    cap(orders
+        .iter()
+        .flat_map(order_texts)
+        .chain(builder.iter().flat_map(builder_texts)))?;
     let orders = orders.iter().map(order).collect::<Result<_, _>>()?;
     let builder = builder.map(|b| self::builder(&b)).transpose()?;
     to_json(&OrderAction::new(orders, builder)?)
@@ -355,9 +387,11 @@ pub fn build_cancel_action(cancels: &[CancelInput]) -> Result<String, CoreError>
 ///
 /// # Errors
 ///
-/// [`CoreError::InvalidInput`] if the order is refused, as for `build_order_action`.
+/// [`CoreError::InputTooLarge`] if the text is longer than 256 KiB in all; [`CoreError::InvalidInput`]
+/// if the order is refused, as for `build_order_action`.
 #[uniffi::export]
 pub fn build_modify_action(oid: u64, order: &OrderInput) -> Result<String, CoreError> {
+    cap(order_texts(order))?;
     to_json(&ModifyAction::new(oid, self::order(order)?)?)
 }
 
@@ -365,9 +399,11 @@ pub fn build_modify_action(oid: u64, order: &OrderInput) -> Result<String, CoreE
 ///
 /// # Errors
 ///
-/// [`CoreError::InvalidInput`] if `code` is empty.
+/// [`CoreError::InputTooLarge`] if the text is longer than 256 KiB in all; [`CoreError::InvalidInput`]
+/// if `code` is empty.
 #[uniffi::export]
 pub fn build_set_referrer(code: &str) -> Result<String, CoreError> {
+    cap([code])?;
     to_json(&SetReferrer::new(code)?)
 }
 
@@ -404,12 +440,7 @@ pub fn sign_agent_action(
     network: Network,
     key: &[u8],
 ) -> Result<SignedAgentAction, CoreError> {
-    if action_json.len() > MAX_ACTION_JSON_BYTES {
-        return Err(CoreError::InputTooLarge {
-            len: action_json.len() as u64,
-            max: MAX_ACTION_JSON_BYTES as u64,
-        });
-    }
+    cap([action_json])?;
     // A bad key is reported as such, whatever the JSON holds.
     outcome_hip4_signer::address_of(key)?;
     let action = AgentAction::from_json(action_json)?;
@@ -430,7 +461,8 @@ pub fn sign_agent_action(
 ///
 /// # Errors
 ///
-/// [`CoreError::InvalidInput`] if `agent_address` is not `0x` and 40 hex digits.
+/// [`CoreError::InputTooLarge`] if the text is longer than 256 KiB in all; [`CoreError::InvalidInput`]
+/// if `agent_address` is not `0x` and 40 hex digits.
 #[uniffi::export]
 pub fn approve_agent_typed_data(
     agent_address: &str,
@@ -438,6 +470,7 @@ pub fn approve_agent_typed_data(
     nonce: u64,
     network: Network,
 ) -> Result<UserSignedAction, CoreError> {
+    cap([agent_address, agent_name])?;
     let approval = ApproveAgent::new(
         network.into(),
         address(agent_address, "agent address")?,
@@ -455,8 +488,9 @@ pub fn approve_agent_typed_data(
 ///
 /// # Errors
 ///
-/// [`CoreError::InvalidInput`] if the address is not `0x` and 40 hex digits, or the rate is
-/// not a canonical decimal followed by `%`.
+/// [`CoreError::InputTooLarge`] if the text is longer than 256 KiB in all; [`CoreError::InvalidInput`]
+/// if the address is not `0x` and 40 hex digits, or the rate is not a canonical decimal
+/// followed by `%`.
 #[uniffi::export]
 pub fn approve_builder_fee_typed_data(
     builder_address: &str,
@@ -464,6 +498,7 @@ pub fn approve_builder_fee_typed_data(
     nonce: u64,
     network: Network,
 ) -> Result<UserSignedAction, CoreError> {
+    cap([builder_address, max_fee_rate])?;
     let approval = ApproveBuilderFee::new(
         network.into(),
         address(builder_address, "builder address")?,
@@ -483,9 +518,11 @@ pub fn approve_builder_fee_typed_data(
 ///
 /// # Errors
 ///
-/// [`CoreError::InvalidInput`] unless `price` is a plain unsigned decimal.
+/// [`CoreError::InputTooLarge`] if `price` is longer than 256 KiB;
+/// [`CoreError::InvalidInput`] unless it is a plain unsigned decimal.
 #[uniffi::export]
 pub fn format_outcome_price(price: &str) -> Result<String, CoreError> {
+    cap([price])?;
     Ok(trading::format_outcome_price(price)?)
 }
 

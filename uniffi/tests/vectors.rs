@@ -3,8 +3,8 @@
 //! and against the inputs it must refuse.
 
 use outcome_hip4_uniffi::{
-    AccountAbstraction, BuilderInput, CancelInput, CoreError, MAX_ACTION_JSON_BYTES, Network,
-    OrderInput, SubBuilderInput, TimeInForce, agent_address, approve_agent_typed_data,
+    AccountAbstraction, BuilderInput, CancelInput, CoreError, MAX_INPUT_BYTES, Network, OrderInput,
+    SubBuilderInput, TimeInForce, agent_address, approve_agent_typed_data,
     approve_builder_fee_typed_data, build_agent_set_abstraction, build_cancel_action,
     build_modify_action, build_order_action, build_set_referrer, core_version,
     format_outcome_price, sign_agent_action,
@@ -359,10 +359,10 @@ fn sign_agent_action_refuses_other_non_wire_json() {
 #[test]
 fn sign_agent_action_refuses_oversized_json() {
     // Whitespace pads a valid action past the cap; refused before it is read.
-    let padded = format!("{ORDER}{}", " ".repeat(MAX_ACTION_JSON_BYTES));
+    let padded = format!("{ORDER}{}", " ".repeat(MAX_INPUT_BYTES));
     let e = sign_agent_action(&padded, 1, Network::Mainnet, &AGENT_KEY).unwrap_err();
     assert!(
-        matches!(e, CoreError::InputTooLarge { len, max } if len == padded.len() as u64 && max == MAX_ACTION_JSON_BYTES as u64),
+        matches!(e, CoreError::InputTooLarge { len, max } if len == padded.len() as u64 && max == MAX_INPUT_BYTES as u64),
         "{e:?}"
     );
 }
@@ -474,4 +474,93 @@ fn a_checksummed_builder_is_written_lowercase() {
 #[test]
 fn core_version_is_the_crate_version() {
     assert_eq!(core_version(), env!("CARGO_PKG_VERSION"));
+}
+
+#[test]
+fn invalid_input_escapes_control_characters_in_an_unknown_key() {
+    // serde_json names an unknown field as given; a newline or NUL in it must not reach
+    // the reason an app may log.
+    let forged =
+        r#"{"type":"cancel","cancels":[{"a":100014800,"o":1}],"x\n[ERROR] forged\u0000":1}"#;
+    let e = sign_agent_action(forged, 1, Network::Mainnet, &AGENT_KEY).unwrap_err();
+    let CoreError::InvalidInput { reason } = &e else {
+        panic!("{e:?}");
+    };
+    assert!(!reason.chars().any(char::is_control), "{reason:?}");
+    assert!(reason.contains(r"x\n[ERROR] forged\0"), "{reason:?}");
+}
+
+#[test]
+fn every_text_input_is_capped() {
+    let big = "1".repeat(MAX_INPUT_BYTES + 1);
+    let address = "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704";
+    let too_large = |result: Result<String, CoreError>, what: &str| {
+        assert!(
+            matches!(result, Err(CoreError::InputTooLarge { max, .. }) if max == MAX_INPUT_BYTES as u64),
+            "{what}"
+        );
+    };
+    too_large(format_outcome_price(&big), "price text");
+    too_large(build_set_referrer(&big), "referrer code");
+    too_large(
+        approve_agent_typed_data(address, &big, 1, Network::Mainnet).map(|a| a.action_json),
+        "agent name",
+    );
+    too_large(
+        approve_agent_typed_data(&big, "x", 1, Network::Mainnet).map(|a| a.action_json),
+        "agent address",
+    );
+    too_large(
+        approve_builder_fee_typed_data(address, &big, 1, Network::Mainnet).map(|a| a.action_json),
+        "fee rate",
+    );
+    let order = |price: &str, size: &str, cloid: Option<String>| OrderInput {
+        asset: 100_014_800,
+        is_buy: true,
+        price: price.to_owned(),
+        size: size.to_owned(),
+        reduce_only: false,
+        tif: TimeInForce::Gtc,
+        cloid,
+    };
+    too_large(build_order_action(&[order(&big, "1", None)], None), "price");
+    too_large(
+        build_order_action(&[order("0.5", &big, None)], None),
+        "size",
+    );
+    too_large(
+        build_order_action(&[order("0.5", "1", Some(big.clone()))], None),
+        "cloid",
+    );
+    too_large(
+        build_modify_action(1, &order(&big, "1", None)),
+        "modify price",
+    );
+    // The cap is on the call's text in all, not on each string.
+    let half = "1".repeat(MAX_INPUT_BYTES / 2 + 1);
+    too_large(
+        build_order_action(&[order(&half, "1", None), order(&half, "1", None)], None),
+        "two halves",
+    );
+    let builder = BuilderInput {
+        address: big.clone(),
+        fee: 10,
+        sub_builders: vec![],
+    };
+    too_large(
+        build_order_action(&[order("0.5", "1", None)], Some(builder)),
+        "builder address",
+    );
+    let builder = BuilderInput {
+        address: address.to_owned(),
+        fee: 10,
+        sub_builders: vec![SubBuilderInput {
+            address: big.clone(),
+            share: 1,
+        }],
+    };
+    too_large(
+        build_order_action(&[order("0.5", "1", None)], Some(builder)),
+        "sub-builder address",
+    );
 }
