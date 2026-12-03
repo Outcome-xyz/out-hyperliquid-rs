@@ -26,6 +26,8 @@ sys.exit("no available iPhone simulator")
 name=${udid#*$'\t'}
 udid=${udid%%$'\t'*}
 echo "device   $name ($udid)"
+# xcodebuild boots the device and shuts it down itself; this covers an interrupted run.
+trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true' EXIT
 
 schemes=$(xcodebuild -list 2>/dev/null)
 scheme=
