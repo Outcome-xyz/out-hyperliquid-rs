@@ -231,3 +231,81 @@ fn recovers_known_ethereum_address() {
         .unwrap();
     assert_eq!(sign(&key, digest).recover(digest).unwrap(), expected);
 }
+
+mod local_signer {
+    use alloy_primitives::{Address, B256};
+    use outcome_hip4_signing::{Error, LocalSigner, Signature};
+
+    const KEY: &str = "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn derives_the_standard_address() {
+        let one = format!("{:064x}", 1);
+        let expected: Address = "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf"
+            .parse()
+            .unwrap();
+        assert_eq!(LocalSigner::from_hex(&one).unwrap().address(), expected);
+    }
+
+    /// Reference values from Python `eth-account` (`Account.unsafe_sign_hash`), the library
+    /// the Hyperliquid Python SDK signs with. `s` has a leading zero nibble, which pins the
+    /// zero-padded rendering shared with `Signature::from_parts`.
+    #[test]
+    fn matches_eth_account() {
+        let signer = LocalSigner::from_hex(KEY).unwrap();
+        let digest: B256 = "0x8f1e0c3b7b5f2e9a4d6c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a098f7e6d5"
+            .parse()
+            .unwrap();
+        let expected_address: Address = "0xFCAd0B19bB29D4674531d6f115237E16AfCE377c"
+            .parse()
+            .unwrap();
+        assert_eq!(signer.address(), expected_address);
+        assert_eq!(
+            signer.sign(digest),
+            Signature {
+                r: "0x54e02b4c9fa75629c47856438d2438d107e5536a93fa87dd40146f8f756195c8".into(),
+                s: "0x0821f030daead00e35c899aae1665bd041e384cc17a901bae30382f73ca917c9".into(),
+                v: 28,
+            }
+        );
+        let signature = signer.sign(digest);
+        assert_eq!(
+            signature.recover_canonical(digest).unwrap(),
+            expected_address
+        );
+        signature.verify(digest, signer.address()).unwrap();
+        let callback = signer.callback();
+        assert_eq!(callback(digest).unwrap(), signature);
+    }
+
+    #[test]
+    fn reads_key_files_and_rejects_bad_keys() {
+        let plain = LocalSigner::from_hex(KEY.trim_start_matches("0x")).unwrap();
+        let file = LocalSigner::from_hex(&format!("  {KEY}\n")).unwrap();
+        assert_eq!(plain.address(), file.address());
+        for bad in [
+            "",
+            "0x",
+            "0x1234",
+            &format!("{KEY}00"),
+            &format!("0x{}", "00".repeat(32)),
+        ] {
+            assert!(
+                matches!(LocalSigner::from_hex(bad), Err(Error::PrivateKey)),
+                "{bad}"
+            );
+        }
+        assert!(matches!(
+            LocalSigner::from_slice(&[1; 31]),
+            Err(Error::PrivateKey)
+        ));
+    }
+
+    #[test]
+    fn debug_shows_the_address_not_the_key() {
+        let signer = LocalSigner::from_hex(KEY).unwrap();
+        let shown = format!("{signer:?}");
+        assert!(shown.contains("address"));
+        assert!(!shown.to_lowercase().contains("0123456789abcdef"));
+    }
+}

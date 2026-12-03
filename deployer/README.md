@@ -17,6 +17,12 @@ let digest = l1_action_digest(&action, Context::new(nonce), Chain::Testnet)?;
 
 Submit it with `outcome_hip4_client::ExchangeClient::submit`, or sign and post it yourself.
 
+## Before you deploy
+
+- **Activate the account as a deployer.** `DeployerActivation::Activate(venue)` claims a venue name and locks the deployer's stake for at least 183 days. The account must use Standard account abstraction; set it in the Hyperliquid app, because the SDK can't set it yet. Deactivation is permanent, and the venue name stays reserved either way.
+- **Choose who signs.** Actions can be signed by the deployer account, its approved agent, or a sub-deployer granted that specific operation with `set_sub_deployers`. Signer setup, the `Context` and nonce rules are the same as for trading: see [Before you trade](../client/README.md#before-you-trade).
+- **Expect irreversible effects.** Registration uses up venue capacity, so check the new outcome ID and its text before settling. Settlement pays out immediately. Never resend an `Unconfirmed` submission until you have checked the live and settled outcomes.
+
 ## Actions
 
 | Builder | Action |

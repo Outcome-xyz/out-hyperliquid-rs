@@ -1,33 +1,22 @@
 //! Testnet-only retail example. Use the same working directory across invocations.
 use alloy_primitives::{Address, B128, B256};
-use k256::ecdsa::SigningKey;
 use outcome_hip4_client::{
     ExchangeClient,
     read::{InfoClient, Side},
     trading::{Direction, LimitOrder, OrderId, OrderReceipt, TimeInForce},
 };
-use outcome_hip4_signing::{Chain, Context, Signature};
+use outcome_hip4_signing::{Chain, Context, LocalSigner, NonceCounter, Signature};
 use std::{
     fs::OpenOptions,
     io::{self, Write},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn sign(digest: B256) -> Result<Signature, Error> {
     if let Some(path) = std::env::var_os("HL_TESTNET_AGENT_KEY_FILE") {
-        let contents = std::fs::read_to_string(path)?;
-        let hex_key = contents.trim();
-        let bytes = alloy_primitives::hex::decode(hex_key.strip_prefix("0x").unwrap_or(hex_key))
-            .map_err(|_| "expected a hex-encoded agent private key")?;
-        let key = SigningKey::from_slice(&bytes).map_err(|_| "invalid agent private key")?;
-        let (signature, parity) = key.sign_prehash_recoverable(digest.as_slice());
-        return Ok(Signature::from_parts(
-            &signature.r().to_bytes(),
-            &signature.s().to_bytes(),
-            parity.to_byte(),
-        )?);
+        let signer = LocalSigner::from_hex(&std::fs::read_to_string(path)?)?;
+        return Ok(signer.sign(digest));
     }
     eprintln!("Sign testnet raw digest {digest} locally and paste signature JSON (r,s,v)");
     let mut input = String::new();
@@ -120,10 +109,7 @@ fn main() -> Result<(), Error> {
     let id = OrderId::new(outcome, side, cloid)?;
     let signer = signer.parse()?;
     let client = ExchangeClient::new(Chain::Testnet)?;
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)?
-        .as_millis()
-        .try_into()?;
+    let nonce = NonceCounter::new().next();
     let ctx = Context::new(nonce);
     let (original_oid, terms) = if cmd == "modify" {
         let [old_id, direction, ..] = terms else {
