@@ -268,8 +268,7 @@ fn account_reads_keep_only_outcome_sides_and_exact_wire_values() {
 #[test]
 fn market_snapshots_match_pinned_sdk_and_preserve_unquoted_sides() {
     use outcome_hip4_core::read::{MarketPrice, Side};
-    let f: Value =
-        serde_json::from_str(include_str!("../../docs/parity/market-data.json")).unwrap();
+    let f: Value = serde_json::from_str(include_str!("parity/market-data.json")).unwrap();
     let mids = serde_json::from_value(f["mids"].clone()).unwrap();
     for (i, id) in [7, 8, 9].into_iter().enumerate() {
         let p = MarketPrice::from_mids(id, &mids);

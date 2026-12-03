@@ -33,7 +33,7 @@ struct Params {
 fn discovery_matches_typescript() {
     let source = match std::env::var_os("HIP4_EVENT_FIXTURE") {
         Some(path) => std::fs::read_to_string(path).unwrap(),
-        None => include_str!("../../docs/parity/events.json").to_owned(),
+        None => include_str!("parity/events.json").to_owned(),
     };
     let f: Fixture = serde_json::from_str(&source).unwrap();
     let catalog = EventCatalog::from_snapshot(&f.meta, &f.templates);
@@ -78,7 +78,7 @@ fn discovery_matches_typescript() {
 
 #[test]
 fn replacing_mids_clears_an_unquoted_side() {
-    let f: Fixture = serde_json::from_str(include_str!("../../docs/parity/events.json")).unwrap();
+    let f: Fixture = serde_json::from_str(include_str!("parity/events.json")).unwrap();
     let mut catalog = EventCatalog::from_snapshot(&f.meta, &f.templates);
     let event = catalog.list(EventQuery::default()).next().unwrap();
     let id = event.id.clone();
