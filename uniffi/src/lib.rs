@@ -230,9 +230,11 @@ fn trim(text: &str) -> String {
 impl From<trading::Error> for CoreError {
     fn from(error: trading::Error) -> Self {
         match error {
-            trading::Error::UnsupportedAction(kind) => {
-                Self::UnsupportedAction { kind: trim(&kind) }
-            }
+            // Escaped as `{:?}` would, without the quotes, so a newline or NUL in the
+            // `type` cannot reach a log line; escaped first so the trim bounds the result.
+            trading::Error::UnsupportedAction(kind) => Self::UnsupportedAction {
+                kind: trim(&kind.escape_debug().to_string()),
+            },
             trading::Error::Signing(e) => Self::Internal {
                 reason: trim(&e.to_string()),
             },
@@ -381,11 +383,13 @@ pub fn build_agent_set_abstraction(abstraction: AccountAbstraction) -> Result<St
 
 /// Signs an agent action with the agent key, for `network`, under `nonce`.
 ///
-/// `action_json` is read by the strict reader: it must be exactly the wire form of an
-/// `order`, `cancel`, `modify`, `setReferrer` or `agentSetAbstraction` action, as the build
-/// functions return it. Anything that would be signed as different JSON is refused, never
-/// normalised. The action is signed under the nonce only: no vault and no expiry. The key
-/// is borrowed for the call and nothing keeps it.
+/// `action_json` is read by the strict reader: it must be the wire form of an `order`,
+/// `cancel`, `modify`, `setReferrer` or `agentSetAbstraction` action, as the build functions
+/// return it. Key order and whitespace between tokens are accepted, since they do not change
+/// what is signed; any other departure from the wire form (an escaped string, a number
+/// written differently, an unknown or `null` field) is refused, never normalised. The
+/// action is signed under the nonce only: no vault and no expiry. The key is borrowed for
+/// the call and nothing keeps it.
 ///
 /// # Errors
 ///

@@ -287,6 +287,28 @@ fn sign_agent_action_refuses_unknown_type() {
     );
 }
 
+#[test]
+fn unsupported_action_escapes_control_characters_in_the_type() {
+    // JSON `\n` and `\u0000` decode to a real newline and NUL; the message must not carry them.
+    let odd = r#"{"type":"a\nb\u0000c\u001bd","x":1}"#;
+    let e = sign_agent_action(odd, 1, Network::Mainnet, &AGENT_KEY).unwrap_err();
+    let CoreError::UnsupportedAction { kind } = &e else {
+        panic!("{e:?}");
+    };
+    assert_eq!(kind, r"a\nb\0c\u{1b}d");
+    let text = e.to_string();
+    assert!(!text.chars().any(char::is_control), "{text:?}");
+}
+
+#[test]
+fn unsupported_action_trims_a_long_type() {
+    let long = format!(r#"{{"type":"{}","x":1}}"#, r"\n".repeat(10_000));
+    let e = sign_agent_action(&long, 1, Network::Mainnet, &AGENT_KEY).unwrap_err();
+    assert!(matches!(e, CoreError::UnsupportedAction { .. }), "{e:?}");
+    let text = e.to_string();
+    assert!(text.len() < 400, "{} bytes: {text}", text.len());
+}
+
 /// A valid order action in wire form, to mutate.
 const ORDER: &str = r#"{"type":"order","orders":[{"a":100014800,"b":true,"p":"0.5","s":"10","r":false,"t":{"limit":{"tif":"Gtc"}}}],"grouping":"na"}"#;
 
