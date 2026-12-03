@@ -1312,3 +1312,123 @@ fn rounded_limit_price_matches_display_and_typescript_signature() {
         );
     }
 }
+
+#[test]
+fn mixed_market_and_limit_batch_matches_typescript() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{
+            BatchOrder, Direction, NotionalCheck, OrderId, OrderReceipt, OrderSizing, TimeInForce,
+        },
+    };
+    let reference: Value =
+        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let v = &reference["mixedBatch"];
+    let (url, task) = server(vec![
+        json!({"status":"ok","response":{"type":"order","data":{"statuses":v["statuses"]}}}),
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let id = |byte| {
+        OrderId::new(
+            27_590,
+            Side::First,
+            alloy_primitives::B128::repeat_byte(byte),
+        )
+        .unwrap()
+    };
+    let sizing = OrderSizing::default();
+    assert_eq!(sizing.min_order_notional(), "1");
+    assert_eq!(
+        OrderSizing::new("10.500").unwrap().min_order_notional(),
+        "10.5"
+    );
+    let limit = |byte, sz| {
+        sizing
+            .limit(
+                id(byte),
+                Direction::Buy,
+                "0.51",
+                sz,
+                NotionalCheck::LimitPrice,
+            )
+            .map(|o| BatchOrder::from(&o.with_time_in_force(TimeInForce::PostOnly)))
+    };
+    let orders = [
+        BatchOrder::market(id(1), Direction::Sell, "2.500"),
+        limit(2, "1"),
+        limit(3, "20"),
+    ];
+    let results = client
+        .place_orders(orders, Context::new(1), signer, |d| {
+            assert_eq!(
+                d,
+                outcome_hip4_signing::agent_digest(
+                    Chain::Testnet,
+                    v["connectionId"].as_str().unwrap().parse().unwrap()
+                )
+            );
+            Ok(sign(&key, d))
+        })
+        .unwrap();
+    assert_eq!(
+        json!(results.iter().map(Result::is_ok).collect::<Vec<_>>()),
+        v["accepted"]
+    );
+    assert!(matches!(
+        &results[..],
+        [
+            Ok(OrderReceipt::PartiallyFilled { .. }),
+            Err(ExchangeError::InvalidOrder(_)),
+            Ok(OrderReceipt::Resting { .. })
+        ]
+    ));
+    assert_eq!(task.join().unwrap()[0]["action"], v["action"]);
+}
+
+#[test]
+fn portfolio_snapshots_and_activity_match_typescript() {
+    let source = std::env::var_os("HIP4_PORTFOLIO_FIXTURE").map_or_else(
+        || include_str!("../../docs/parity/portfolio.json").to_owned(),
+        |p| std::fs::read_to_string(p).unwrap(),
+    );
+    let f: Value = serde_json::from_str(&source).unwrap();
+    let s = &f["snapshot"];
+    let replies = vec![
+        json!({"balances":s["balances"]}),
+        s["mids"].clone(),
+        s["meta"].clone(),
+        s["templates"].clone(),
+        s["fills"].clone(),
+        json!([{"hash":"0xabc","time":99,"delta":{"type":"transfer","newField":7}}]),
+        json!({"balances":s["balances"]}),
+        json!([]),
+    ];
+    let (url, task) = server(replies);
+    let info = InfoClient::new(&url).unwrap();
+    let user = Address::repeat_byte(3);
+    let positions = info.position_updates(user).next().unwrap().unwrap();
+    assert_eq!(serde_json::to_value(positions).unwrap(), f["positions"]);
+    assert_eq!(
+        serde_json::to_value(info.activity_by_time(user, 10, 200).unwrap()).unwrap(),
+        f["activity"]
+    );
+    assert_eq!(info.ledger_updates(user).unwrap()[0].delta["newField"], 7);
+    assert_eq!(
+        info.spot_balances(user).unwrap().len(),
+        s["balances"].as_array().unwrap().len()
+    );
+    assert!(info.open_orders(user).unwrap().is_empty());
+    assert!(info.fills_by_time(user, 201, 200).is_err());
+    let reqs = task.join().unwrap();
+    assert_eq!(
+        reqs[4],
+        json!({"type":"userFillsByTime","user":format!("{user:#x}"),"startTime":10,"endTime":200,"aggregateByTime":true,"reversed":true,"dex":"ALL_DEXS"})
+    );
+    assert_eq!(
+        reqs[5],
+        json!({"type":"userNonFundingLedgerUpdates","user":format!("{user:#x}")})
+    );
+}

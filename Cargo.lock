@@ -1023,6 +1023,7 @@ name = "outcome-hip4-core"
 version = "0.1.0"
 dependencies = [
  "alloy-primitives",
+ "bigdecimal",
  "chrono",
  "reqwest",
  "serde",

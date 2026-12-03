@@ -102,13 +102,21 @@ impl InfoClient {
     /// # Errors
     /// Returns HTTP and response decoding errors.
     pub fn outcome_balances(&self, user: Address) -> Result<Vec<Balance>, Error> {
+        let mut balances = self.spot_balances(user)?;
+        balances.retain(|b| outcome_coin(&b.coin));
+        Ok(balances)
+    }
+
+    /// All spot balances, including collateral and outcome shares.
+    /// # Errors
+    /// Returns HTTP and response decoding errors.
+    pub fn spot_balances(&self, user: Address) -> Result<Vec<Balance>, Error> {
         #[derive(Deserialize)]
         struct Account {
             balances: Vec<Balance>,
         }
-        let mut state: Account =
+        let state: Account =
             self.post(&json!({"type":"spotClearinghouseState","user":format!("{user:#x}")}))?;
-        state.balances.retain(|b| outcome_coin(&b.coin));
         Ok(state.balances)
     }
 
@@ -116,11 +124,18 @@ impl InfoClient {
     /// # Errors
     /// Returns HTTP and response decoding errors.
     pub fn outcome_open_orders(&self, user: Address) -> Result<Vec<OpenOrder>, Error> {
-        let mut orders: Vec<OpenOrder> = self.post(
-            &json!({"type":"frontendOpenOrders","user":format!("{user:#x}"),"dex":"ALL_DEXS"}),
-        )?;
+        let mut orders = self.open_orders(user)?;
         orders.retain(|o| outcome_coin(&o.coin));
         Ok(orders)
+    }
+
+    /// Outstanding orders on all venues and assets.
+    /// # Errors
+    /// Returns HTTP and response decoding errors.
+    pub fn open_orders(&self, user: Address) -> Result<Vec<OpenOrder>, Error> {
+        self.post(
+            &json!({"type":"frontendOpenOrders","user":format!("{user:#x}"),"dex":"ALL_DEXS"}),
+        )
     }
 
     /// Filter the account's latest exchange fill window to outcomes. Earlier outcome fills

@@ -51,10 +51,15 @@ HTTP calls are blocking. In a Tokio application, run them on a blocking thread. 
 `ws::MarketStream` is async. After a disconnect, continue polling to restore subscriptions.
 Each `Connected` event starts a new session. Refresh the book and account for possible gaps in trades.
 
-Read outcome balances, open orders, and recent fills with a public trading account address.
-Run `cargo run -p outcome-hip4-client --example account -- mainnet "$ACCOUNT"` from a checkout.
-Use the address that owns the account when trading through an agent. The fill list covers
-only the exchange's recent account-wide window.
+Run `cargo run --example account -- testnet "$ACCOUNT"` to read all spot balances,
+open orders across venues, named outcome positions, 30-day outcome trade activity,
+and non-funding ledger updates. Use the address that owns the account. For a
+specific Unix millisecond interval, use `activity_by_time` (outcome trades) or
+`fills_by_time` (all fills). Both return the exchange's available response window.
+`position_updates(account)` is a blocking iterator that fetches immediately and polls
+at ten-second intervals while consumed. Drop it to stop. A missing midprice is valued
+at zero, following the TypeScript account adapter.
+
 [Market browsing example](client/examples/browse.rs) · [Streaming example](client/examples/stream.rs) · [HIP-4 read API](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-4-deployer-actions#read-api)
 
 ## Trade an outcome on testnet
@@ -165,6 +170,20 @@ use outcome_hip4_client::trading::ShareConversion;
 let split = ShareConversion::SplitOutcome { outcome: 5, amount: "12.5" };
 client.convert_shares(split, context, signer, sign)?;
 ```
+
+To mix limits and native market orders in one signed batch:
+
+```rust
+let entries = [
+    Ok(BatchOrder::from(&limit)),
+    BatchOrder::market(market_order_id, Direction::Sell, "2.5"),
+];
+let results = client.place_orders(entries, context, signer, sign)?;
+```
+
+Here `market_order_id` is an `OrderId` with its own client order ID. Results retain
+input order, including local validation errors. Read the configured limit-order
+floor with `sizing.min_order_notional()`.
 
 For batches, use `ExchangeClient::place_limits` with distinct client IDs or
 `cancel_orders` with exchange order IDs and their outcome sides. Each call signs

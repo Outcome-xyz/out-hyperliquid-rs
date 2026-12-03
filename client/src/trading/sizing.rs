@@ -44,6 +44,12 @@ impl Default for OrderSizing {
 }
 
 impl OrderSizing {
+    /// Minimum limit-order notional in dollars, as a canonical decimal string.
+    #[must_use]
+    pub fn min_order_notional(&self) -> String {
+        self.minimum.normalized().to_plain_string()
+    }
+
     /// Set a minimum notional in dollars for limit orders.
     /// # Errors
     /// Requires a plain decimal of at least one dollar.
