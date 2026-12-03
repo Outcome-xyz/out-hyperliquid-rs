@@ -3,11 +3,17 @@ use outcome_hip4_client::read::{InfoClient, Side, side_coin};
 use outcome_hip4_core::{find, read_deployed_outcomes, render};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let selected = std::env::args()
-        .nth(1)
-        .map(|id| id.parse::<u64>())
-        .transpose()?;
-    let info = InfoClient::new("https://api.hyperliquid.xyz/info")?;
+    let mut args = std::env::args().skip(1).peekable();
+    let endpoint = if args.next_if(|arg| arg == "--testnet").is_some() {
+        "https://api.hyperliquid-testnet.xyz/info"
+    } else {
+        "https://api.hyperliquid.xyz/info"
+    };
+    let selected = args.next().map(|id| id.parse::<u64>()).transpose()?;
+    if args.next().is_some() {
+        return Err("usage: browse [--testnet] [OUTCOME_ID]".into());
+    }
+    let info = InfoClient::new(endpoint)?;
     let snapshot = info.outcome_meta()?;
     let templates = info.templates()?;
     let decoded = read_deployed_outcomes(&snapshot.outcomes, &snapshot.questions, None);

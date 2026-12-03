@@ -250,3 +250,73 @@ fn resting_and_filled_receipts_use_the_exchange_order_id() {
     );
     assert_eq!(task.join().unwrap().len(), 2);
 }
+
+#[test]
+fn partial_execution_reconciles_after_canceling_remainder() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, LimitOrder, OrderId, OrderReceipt},
+    };
+    let cloid = alloy_primitives::B128::repeat_byte(3);
+    let oid = 66_405_125_062_u64;
+    let snapshot = |status| {
+        json!({"status":"order","order":{"status":status,"statusTimestamp":3,
+        "order":{"coin":"#275900","side":"B","limitPx":"0.51","sz":"7.0","origSz":"20.0",
+        "oid":oid,"timestamp":1,"cloid":format!("{cloid:#x}")}}})
+    };
+    let (url, task) = server(vec![
+        json!({"status":"ok","response":{"type":"order","data":{"statuses":[{"filled":{"oid":oid,"totalSz":"13.0","avgPx":"0.51"}}]}}}),
+        snapshot("open"),
+        json!({"status":"ok","response":{"type":"cancel","data":{"statuses":["success"]}}}),
+        snapshot("canceled"),
+        json!([{"oid":oid,"coin":"#275900","px":"0.51","sz":"13.0","fee":"0.0","feeToken":"USDC","tid":4,"side":"B","time":2}]),
+        json!({"balances":[{"coin":"+275900","total":"13.0","hold":"0.0","entryNtl":"6.63"}]}),
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let info = InfoClient::new(&url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let owner = Address::repeat_byte(2);
+    let id = OrderId::new(27_590, Side::First, cloid).unwrap();
+    let order = LimitOrder::new(id, Direction::Buy, "0.51", 20.try_into().unwrap()).unwrap();
+    let receipt = client
+        .place_limit(&order, Context::new(1), signer, |d| Ok(sign(&key, d)))
+        .unwrap();
+    assert!(
+        matches!(receipt,OrderReceipt::PartiallyFilled{oid:actual,total_sz,avg_px} if actual==oid && total_sz=="13.0" && avg_px=="0.51")
+    );
+    let check_state = |state| {
+        let s = info.order_status(owner, cloid).unwrap().unwrap();
+        assert_eq!(s.order.oid, oid);
+        assert_eq!(s.status, state);
+        assert_eq!(s.order.orig_sz, "20.0");
+        assert_eq!(s.order.sz, "7.0");
+    };
+    check_state("open");
+    client
+        .cancel_order(id, Context::new(2), signer, |d| Ok(sign(&key, d)))
+        .unwrap();
+    check_state("canceled");
+    let fills = info.recent_outcome_fills(owner).unwrap();
+    let [fill] = fills.as_slice() else {
+        panic!("expected one fill")
+    };
+    assert_eq!(fill.oid, oid);
+    assert_eq!(fill.px, "0.51");
+    assert_eq!(fill.sz, "13.0");
+    assert_eq!((&*fill.fee, &*fill.fee_token), ("0.0", "USDC"));
+    let balances = info.outcome_balances(owner).unwrap();
+    let [shares] = balances.as_slice() else {
+        panic!("expected one outcome balance")
+    };
+    assert_eq!(shares.coin, "+275900");
+    assert_eq!(shares.total, fill.sz);
+    assert_eq!(shares.entry_ntl, "6.63");
+    let requests = task.join().unwrap();
+    assert_eq!(requests[0]["action"]["orders"][0]["s"], "20");
+    assert_eq!(
+        requests[2]["action"]["cancels"][0]["cloid"],
+        format!("{cloid:#x}")
+    );
+}

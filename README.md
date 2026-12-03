@@ -43,7 +43,8 @@ only the exchange's recent account-wide window.
 ## Trade an outcome on testnet
 
 Use a funded testnet trading account and its own signer or an approved API wallet.
-Choose an outcome on **testnet**, its first or second side, a limit price strictly
+List markets with `cargo run --example browse -- --testnet`. Add an outcome ID to see
+both sides and their best prices. Choose a side, a limit price strictly
 between 0 and 1, and a positive whole number of shares. Orders are good until canceled.
 Generate a fresh 16-byte client order ID for each new order and save it.
 
@@ -51,8 +52,17 @@ Generate a fresh 16-byte client order ID for each new order and save it.
 CLOID="0x$(openssl rand -hex 16)"
 cargo run --example retail -- place "$ACCOUNT" "$CLOID" "$SIGNER" "$OUTCOME" first buy "$PRICE" "$SHARES"
 cargo run --example retail -- status "$ACCOUNT" "$CLOID"
+# To cancel an open remainder:
 cargo run --example retail -- cancel "$ACCOUNT" "$CLOID" "$SIGNER" "$OUTCOME" first
+cargo run --example retail -- status "$ACCOUNT" "$CLOID"
+cargo run --example account -- testnet "$ACCOUNT"
 ```
+
+A placement can execute immediately and leave shares open. For example, buying 20
+shares and executing 13 at 0.51 costs 6.63 before fees. The receipt reports a
+partial fill. Check `status` for the remaining 7. After cancellation those shares
+are unexecuted and the 13 executed shares remain in the account. Match the receipt’s
+exchange order ID to recent fills to check the execution price and fee.
 
 For unattended signing, set `SIGNER` to the approved testnet agent’s public address and
 `HL_TESTNET_AGENT_KEY_FILE` to the path of a local file containing its hex private key.
