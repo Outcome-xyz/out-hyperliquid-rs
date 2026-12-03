@@ -69,6 +69,28 @@ async function scheduleVector(time, nonce) {
   return { nonce, deadline: time, action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })) };
 }
 
+async function sizingVector() {
+  let action;
+  const statuses = [{ filled: { oid, totalSz: "2.5", avgPx: "0.5" } }, { resting: { oid: oid+1 } }];
+  const client = { testnet: true, log() {}, placeOrder(request) {
+    action = request;
+    return { status: "ok", response: { type: "order", data: { statuses } } };
+  }};
+  const signer = { signTypedData: async () => ({ r: "0x1", s: "0x1", v: 27 }) };
+  const trading = new HIP4TradingAdapter(client, { getSigner: () => signer }, { minOrderNotional: 1.25 });
+  const params = [
+    { price: "0.499994", amount: "2.5" },
+    { price: "0.499995", amount: "2.5000" },
+    { price: "0.75", markPx: 0.75, amount: "4.999" },
+    { price: "0.123456", amount: "0.010", skipMinNotionalCheck: true },
+  ];
+  const result = await trading.placeOrders(params.map(p => ({ ...source, ...p })));
+  if (!action || !result.results) throw Error(JSON.stringify(result));
+  action.orders.forEach((order, i) => { order.c = "0x" + ["02", "04"][i].repeat(16); });
+  return { action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })), statuses,
+    accepted: result.results.map(r => r.success) };
+}
+
 async function main() {
   const vectors = await Promise.all(cases.map(vector));
   const market = await Promise.all([
@@ -77,6 +99,6 @@ async function main() {
     ["unmatched", undefined, { error: "Market order could not immediately match" }, { type: "market", side: "buy", price: undefined }],
   ].map(vector));
   const schedules = await Promise.all([1800000060000, 1800000120000, null].map((time, i) => scheduleVector(time, 1800000000000 + i)));
-  console.log(JSON.stringify({ nonce, clientId, vectors, market, modify: await modifyVector(), batchModify: batchModifyVector(), schedules }, null, 2));
+  console.log(JSON.stringify({ nonce, clientId, vectors, market, sizing: await sizingVector(), modify: await modifyVector(), batchModify: batchModifyVector(), schedules }, null, 2));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

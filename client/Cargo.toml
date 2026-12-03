@@ -15,6 +15,7 @@ workspace = true
 ws = ["dep:futures-util", "dep:tokio", "dep:tokio-tungstenite"]
 
 [dependencies]
+bigdecimal = "0.4.11"
 outcome-hip4-core = { version = "0.1.0", path = "../core", features = ["http"] }
 outcome-hip4-deployer = { version = "0.1.0", path = "../deployer" }
 outcome-hip4-signing = { version = "0.1.0", path = "../signing" }

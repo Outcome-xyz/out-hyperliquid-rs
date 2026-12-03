@@ -111,7 +111,16 @@ use the original client ID to check status before taking further action.
 
 For a native market order, call `client.place_market(id, direction, shares, context, signer, sign)`.
 This uses `FrontendMarket` with a wire price of 0.99999 for buys or 0.00001 for sells.
-Use the protected helpers when you need a tighter price bound.
+Use `place_market_decimal` for a decimal share amount. Use the protected helpers when you need a tighter price bound.
+
+For decimal limit sizes and a local minimum-notional check, use
+`OrderSizing::default().limit(id, direction, price, shares, NotionalCheck::LimitPrice)`.
+Pass price and shares as decimal strings. The builder rounds the price half-up to
+five places and defaults to a $1 minimum. Use `OrderSizing::new("2.50")` for a
+higher floor, `MarkPrice(mark)` to check against an outcome mark, or `Skip` to
+bypass the local notional check. The exchange determines allowed size precision.
+Pass the builder results to `place_checked_limits` to submit valid entries and
+receive each local error or exchange receipt in input order.
 
 For batches, use `ExchangeClient::place_limits` with distinct client IDs or
 `cancel_orders` with exchange order IDs and their outcome sides. Each call signs
