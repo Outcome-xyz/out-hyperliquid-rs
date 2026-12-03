@@ -146,6 +146,29 @@ impl ExchangeClient {
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<Option<Value>, ExchangeError> {
+        let response = self.send_envelope(action, context, signer, sign)?;
+        if let Some(message) = response
+            .as_ref()
+            .and_then(|value| value.pointer("/data/statuses"))
+            .and_then(Value::as_array)
+            .and_then(|entries| {
+                entries
+                    .iter()
+                    .find_map(|s| s.get("error").and_then(Value::as_str))
+            })
+        {
+            return Err(ExchangeError::Rejected(message.to_owned()));
+        }
+        Ok(response)
+    }
+
+    pub(crate) fn send_envelope<A: Serialize>(
+        &self,
+        action: &A,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<Option<Value>, ExchangeError> {
         let digest = l1_action_digest(action, context, self.chain)?;
         let signature = sign(digest).map_err(ExchangeError::Signer)?;
         let (r, s, odd) = signature.scalars()?;
@@ -182,21 +205,7 @@ impl ExchangeClient {
             return Err(unknown("response exceeds 1 MiB".into()));
         }
         match serde_json::from_slice::<Reply>(&bytes) {
-            Ok(Reply::Ok { response }) if status.is_success() => {
-                if let Some(message) = response
-                    .as_ref()
-                    .and_then(|value| value.pointer("/data/statuses"))
-                    .and_then(Value::as_array)
-                    .and_then(|entries| {
-                        entries
-                            .iter()
-                            .find_map(|s| s.get("error").and_then(Value::as_str))
-                    })
-                {
-                    return Err(ExchangeError::Rejected(message.to_owned()));
-                }
-                Ok(response)
-            }
+            Ok(Reply::Ok { response }) if status.is_success() => Ok(response),
             Ok(Reply::Err { response }) => Err(ExchangeError::Rejected(response)),
             _ => Err(unknown(format!(
                 "unexpected exchange response (HTTP {status})"

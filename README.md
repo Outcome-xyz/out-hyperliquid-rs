@@ -96,6 +96,11 @@ file and reuse the same directory. If submission times out, run `status` with th
 original account and ID. An unknown ID can mean the order has yet to appear.
 [Retail example](client/examples/retail.rs) · [Exchange API](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint)
 
+For batches, use `ExchangeClient::place_limits` with distinct client IDs or
+`cancel_orders` with exchange order IDs and their outcome sides. Each call signs
+one request. Inspect every result in input order: some entries can succeed while
+others are rejected. Reconcile uncertain entries before retrying.
+
 ## Choose a crate
 
 | If you want to… | Use |

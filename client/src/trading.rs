@@ -29,15 +29,43 @@ impl OrderId {
     /// # Errors
     /// Returns an error if the outcome exceeds the exchange asset index range.
     pub fn new(outcome: u64, side: Side, cloid: B128) -> Result<Self, ExchangeError> {
-        let offset = 100_000_000 + u32::from(matches!(side, Side::Second));
-        let asset = u32::try_from(outcome)
-            .ok()
-            .and_then(|n| n.checked_mul(10))
-            .and_then(|n| n.checked_add(offset))
-            .ok_or(ExchangeError::InvalidOrder("asset index overflow"))?;
+        let asset = outcome_asset(outcome, side)?;
         Ok(Self { asset, cloid })
     }
 }
+
+fn outcome_asset(outcome: u64, side: Side) -> Result<u32, ExchangeError> {
+    let offset = 100_000_000 + u32::from(matches!(side, Side::Second));
+    u32::try_from(outcome)
+        .ok()
+        .and_then(|n| n.checked_mul(10))
+        .and_then(|n| n.checked_add(offset))
+        .ok_or(ExchangeError::InvalidOrder("asset index overflow"))
+}
+
+/// Target an exchange order ID on a specific outcome side in a batch cancel.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct CancelTarget {
+    #[serde(rename = "a")]
+    asset: u32,
+    #[serde(rename = "o")]
+    oid: u64,
+}
+
+impl CancelTarget {
+    /// Build a cancellation for an order on this outcome side.
+    /// # Errors
+    /// Returns an error if the outcome exceeds the exchange asset index range.
+    pub fn new(outcome: u64, side: Side, oid: u64) -> Result<Self, ExchangeError> {
+        Ok(Self {
+            asset: outcome_asset(outcome, side)?,
+            oid,
+        })
+    }
+}
+
+/// One result per input, in submission order. A per-entry error leaves other results intact.
+pub type BatchResults<T> = Vec<Result<T, ExchangeError>>;
 
 /// How the exchange handles the unexecuted quantity of a limit order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
@@ -113,9 +141,13 @@ impl LimitOrder {
         kind: &str,
         nonce: u64,
     ) -> Result<OrderReceipt, ExchangeError> {
+        self.entry_receipt(status(reply, kind, nonce)?, nonce)
+    }
+
+    fn entry_receipt(&self, entry: Value, nonce: u64) -> Result<OrderReceipt, ExchangeError> {
         let unknown = |reason| ExchangeError::Unconfirmed { nonce, reason };
-        let receipt = serde_json::from_value(status(reply, kind, nonce)?)
-            .map_err(|e| unknown(e.to_string()))?;
+        let receipt =
+            serde_json::from_value(check_entry(entry)?).map_err(|e| unknown(e.to_string()))?;
         match receipt {
             WireReceipt::Resting { oid } => Ok(OrderReceipt::Resting { oid }),
             WireReceipt::Filled {
@@ -223,6 +255,34 @@ fn status(reply: &Value, kind: &str, nonce: u64) -> Result<Value, ExchangeError>
     })
 }
 
+fn check_entry(entry: Value) -> Result<Value, ExchangeError> {
+    if let Some(error) = entry.get("error").and_then(Value::as_str) {
+        return Err(ExchangeError::Rejected(error.to_owned()));
+    }
+    Ok(entry)
+}
+
+fn batch_entries(
+    reply: Option<Value>,
+    kind: &str,
+    count: usize,
+    nonce: u64,
+) -> Result<Vec<Value>, ExchangeError> {
+    if let Some(mut reply) = reply
+        && reply["type"] == kind
+        && let Some(entries) = reply
+            .pointer_mut("/data/statuses")
+            .and_then(Value::as_array_mut)
+        && entries.len() == count
+    {
+        return Ok(std::mem::take(entries));
+    }
+    Err(ExchangeError::Unconfirmed {
+        nonce,
+        reason: format!("expected {count} {kind} statuses"),
+    })
+}
+
 impl ExchangeClient {
     /// Sign and place one limit order. Reconcile unconfirmed writes using the original ID.
     /// # Errors
@@ -237,6 +297,76 @@ impl ExchangeClient {
         let action = json!({"type":"order","orders":[order.wire()],"grouping":"na"});
         let reply = self.send(&action, context, signer, sign)?;
         order.receipt(&reply, "order", context.nonce)
+    }
+
+    /// Place multiple limit orders with one signature. Empty input performs no write.
+    /// Persist distinct client IDs for reconciliation before submitting.
+    /// # Errors
+    /// Request-level failures are returned separately from index-matched per-order outcomes.
+    pub fn place_limits(
+        &self,
+        orders: &[LimitOrder],
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<BatchResults<OrderReceipt>, ExchangeError> {
+        if orders.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut ids = std::collections::HashSet::with_capacity(orders.len());
+        if !orders.iter().all(|order| ids.insert(order.id.cloid)) {
+            return Err(ExchangeError::InvalidOrder(
+                "duplicate client order ID in batch",
+            ));
+        }
+        let wires: Vec<_> = orders.iter().map(LimitOrder::wire).collect();
+        let reply = self.send_envelope(
+            &json!({"type":"order","orders":wires,"grouping":"na"}),
+            context,
+            signer,
+            sign,
+        )?;
+        let entries = batch_entries(reply, "order", orders.len(), context.nonce)?;
+        Ok(orders
+            .iter()
+            .zip(entries)
+            .map(|(order, entry)| order.entry_receipt(entry, context.nonce))
+            .collect())
+    }
+
+    /// Cancel one or more exchange order IDs with one signature.
+    /// # Errors
+    /// Rejects empty input. Each item reports success, rejection, or an unconfirmed result.
+    pub fn cancel_orders(
+        &self,
+        targets: &[CancelTarget],
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<BatchResults<()>, ExchangeError> {
+        if targets.is_empty() {
+            return Err(ExchangeError::InvalidOrder("empty cancel batch"));
+        }
+        let reply = self.send_envelope(
+            &json!({"type":"cancel","cancels":targets}),
+            context,
+            signer,
+            sign,
+        )?;
+        let entries = batch_entries(reply, "cancel", targets.len(), context.nonce)?;
+        Ok(entries
+            .into_iter()
+            .map(|entry| {
+                if check_entry(entry)? == "success" {
+                    Ok(())
+                } else {
+                    Err(ExchangeError::Unconfirmed {
+                        nonce: context.nonce,
+                        reason: "unexpected cancel status".into(),
+                    })
+                }
+            })
+            .collect())
     }
 
     /// Amend an existing exchange order ID in one signed request. Supply the complete

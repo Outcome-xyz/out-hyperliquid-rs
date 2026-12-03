@@ -509,3 +509,84 @@ fn modify_order_matches_reference_and_reconciles_ambiguous_responses() {
     assert_eq!(requests[0]["action"], reference["action"]);
     assert_eq!(requests.len(), 10);
 }
+
+#[test]
+fn batches_preserve_mixed_results_in_input_order() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{CancelTarget, Direction, LimitOrder, OrderId, OrderReceipt},
+    };
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let submit = |d| Ok(sign(&key, d));
+    let orders = [1, 2].map(|n| {
+        LimitOrder::new(
+            OrderId::new(27_590, Side::First, alloy_primitives::B128::repeat_byte(n)).unwrap(),
+            Direction::Buy,
+            "0.49",
+            21.try_into().unwrap(),
+        )
+        .unwrap()
+    });
+    let targets = [20, 21].map(|oid| CancelTarget::new(27_590, Side::First, oid).unwrap());
+    let reply =
+        |kind, entries| json!({"status":"ok","response":{"type":kind,"data":{"statuses":entries}}});
+    let (url, task) = server(vec![
+        reply(
+            "order",
+            json!([{"error":"price rejected"},{"resting":{"oid":21}}]),
+        ),
+        reply("cancel", json!(["success",{"error":"already filled"}])),
+        reply("order", json!([{"resting":{"oid":20}}])),
+        reply("cancel", json!([null, "success"])),
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    assert!(
+        client
+            .place_limits(&[], Context::new(1), signer, |_| panic!(
+                "empty batch signed"
+            ))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(matches!(
+        client.cancel_orders(&[], Context::new(1), signer, |_| panic!(
+            "empty batch signed"
+        )),
+        Err(ExchangeError::InvalidOrder(_))
+    ));
+    let placed = client
+        .place_limits(&orders, Context::new(1), signer, submit)
+        .unwrap();
+    assert!(
+        matches!(&placed[..],[Err(ExchangeError::Rejected(msg)),Ok(OrderReceipt::Resting{oid:21})] if msg=="price rejected")
+    );
+    let canceled = client
+        .cancel_orders(&targets, Context::new(2), signer, submit)
+        .unwrap();
+    assert!(
+        matches!(&canceled[..],[Ok(()),Err(ExchangeError::Rejected(msg))] if msg=="already filled")
+    );
+    assert!(matches!(
+        client.place_limits(&orders, Context::new(3), signer, submit),
+        Err(ExchangeError::Unconfirmed { nonce: 3, .. })
+    ));
+    let uncertain = client
+        .cancel_orders(&targets, Context::new(4), signer, submit)
+        .unwrap();
+    assert!(matches!(
+        &uncertain[..],
+        [Err(ExchangeError::Unconfirmed { nonce: 4, .. }), Ok(())]
+    ));
+    let requests = task.join().unwrap();
+    assert_eq!(requests.len(), 4);
+    assert_eq!(
+        requests[0]["action"]["orders"][1]["c"],
+        format!("{:#x}", alloy_primitives::B128::repeat_byte(2))
+    );
+    assert_eq!(
+        requests[1]["action"],
+        json!({"type":"cancel","cancels":[{"a":100_275_900,"o":20},{"a":100_275_900,"o":21}]})
+    );
+}
