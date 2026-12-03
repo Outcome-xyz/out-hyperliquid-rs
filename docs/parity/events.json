@@ -1,0 +1,326 @@
+{
+  "meta": {
+    "questions": [
+      {
+        "question": 1,
+        "name": "template:race",
+        "description": "team:Falcons|end:20260102-0130",
+        "namedOutcomes": [
+          3,
+          98
+        ],
+        "settledNamedOutcomes": [
+          98
+        ],
+        "fallbackOutcome": 2
+      },
+      {
+        "question": 9,
+        "name": "Finished",
+        "description": "",
+        "namedOutcomes": [
+          9
+        ],
+        "settledNamedOutcomes": [
+          9
+        ]
+      }
+    ],
+    "outcomes": [
+      {
+        "outcome": 1,
+        "name": "Recurring",
+        "description": "class:priceBinary|underlying:BTC|expiry:20260102|targetPrice:90000|period:1d",
+        "sideSpecs": [
+          {
+            "name": "Yes"
+          },
+          {
+            "name": "No"
+          }
+        ]
+      },
+      {
+        "outcome": 2,
+        "name": "template:fallback",
+        "description": "",
+        "sideSpecs": [
+          {
+            "name": "template:Yes"
+          },
+          {
+            "name": "No"
+          }
+        ]
+      },
+      {
+        "outcome": 3,
+        "name": "Falcons",
+        "description": "home",
+        "sideSpecs": [
+          {
+            "name": "Yes"
+          },
+          {
+            "name": "No"
+          }
+        ]
+      },
+      {
+        "outcome": 4,
+        "name": "Custom market",
+        "description": "Falcons playoff",
+        "sideSpecs": [
+          {
+            "name": "Yes"
+          },
+          {
+            "name": "No"
+          }
+        ]
+      },
+      {
+        "outcome": 7,
+        "name": "Recurring",
+        "description": "unstructured",
+        "sideSpecs": [
+          {
+            "name": "Yes"
+          },
+          {
+            "name": "No"
+          }
+        ]
+      },
+      {
+        "outcome": 9,
+        "name": "Finished market",
+        "description": "",
+        "sideSpecs": [
+          {
+            "name": "Yes"
+          },
+          {
+            "name": "No"
+          }
+        ]
+      }
+    ]
+  },
+  "templates": [
+    {
+      "id": "race",
+      "role": "question",
+      "name": "{team} by {end}?",
+      "description": "",
+      "keywords": [
+        [
+          "team",
+          "string"
+        ],
+        [
+          "end",
+          "dateTime"
+        ]
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "q1",
+      "title": "template:race",
+      "display_title": "Falcons by Jan 2, 01:30 UTC?",
+      "description": "team:Falcons|end:20260102-0130",
+      "category": "custom",
+      "active": true,
+      "markets": [
+        {
+          "outcome": 3,
+          "name": "Falcons",
+          "sides": [
+            {
+              "name": "Yes",
+              "coin": "#30"
+            },
+            {
+              "name": "No",
+              "coin": "#31"
+            }
+          ]
+        },
+        {
+          "outcome": 2,
+          "name": "Other",
+          "sides": [
+            {
+              "name": "Yes",
+              "coin": "#20"
+            },
+            {
+              "name": "No",
+              "coin": "#21"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "q9",
+      "title": "Finished",
+      "display_title": "Finished",
+      "description": "",
+      "category": "custom",
+      "active": false,
+      "markets": [
+        {
+          "outcome": 9,
+          "name": "Finished market",
+          "sides": [
+            {
+              "name": "Yes",
+              "coin": "#90"
+            },
+            {
+              "name": "No",
+              "coin": "#91"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "o1",
+      "title": "BTC > $90000 (1d)",
+      "display_title": "BTC > $90000 (1d)",
+      "description": "Will BTC be above $90000 by 20260102?",
+      "category": "recurring",
+      "active": true,
+      "markets": [
+        {
+          "outcome": 1,
+          "name": "Will BTC be above $90000 by 20260102?",
+          "sides": [
+            {
+              "name": "Yes",
+              "coin": "#10"
+            },
+            {
+              "name": "No",
+              "coin": "#11"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "o4",
+      "title": "Custom market",
+      "display_title": "Custom market",
+      "description": "Falcons playoff",
+      "category": "custom",
+      "active": true,
+      "markets": [
+        {
+          "outcome": 4,
+          "name": "Custom market",
+          "sides": [
+            {
+              "name": "Yes",
+              "coin": "#40"
+            },
+            {
+              "name": "No",
+              "coin": "#41"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "o7",
+      "title": "Outcome #7",
+      "display_title": "Outcome #7",
+      "description": "unstructured",
+      "category": "recurring",
+      "active": true,
+      "markets": [
+        {
+          "outcome": 7,
+          "name": "unstructured",
+          "sides": [
+            {
+              "name": "Yes",
+              "coin": "#70"
+            },
+            {
+              "name": "No",
+              "coin": "#71"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "params": {},
+      "ids": [
+        "q1",
+        "q9",
+        "o1",
+        "o4",
+        "o7"
+      ]
+    },
+    {
+      "params": {
+        "category": "recurring"
+      },
+      "ids": [
+        "o1",
+        "o7"
+      ]
+    },
+    {
+      "params": {
+        "active": true
+      },
+      "ids": [
+        "q1",
+        "o1",
+        "o4",
+        "o7"
+      ]
+    },
+    {
+      "params": {
+        "query": "FaLcOnS"
+      },
+      "ids": [
+        "q1",
+        "o4"
+      ]
+    },
+    {
+      "params": {
+        "category": "custom",
+        "active": true,
+        "offset": 1,
+        "limit": 2
+      },
+      "ids": [
+        "o4"
+      ]
+    },
+    {
+      "params": {
+        "limit": 0
+      },
+      "ids": []
+    }
+  ],
+  "categories": [
+    "custom",
+    "recurring"
+  ]
+}

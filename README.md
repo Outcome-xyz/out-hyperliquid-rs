@@ -25,6 +25,21 @@ read -r side_coin
 cargo run -p outcome-hip4-client --features ws --example stream -- "$side_coin"
 ```
 
+### Find a market by event
+
+List event categories, search titles and descriptions, or look up a listed event ID:
+
+```sh
+cargo run --example events -- categories
+cargo run --example events -- --testnet list recurring BTC
+cargo run --example events -- --testnet get "$event_id"
+```
+
+Set `event_id` to an ID from the listing. Question IDs start with `q` and standalone
+outcome IDs start with `o`. Each result includes numeric outcome IDs for trading and
+side coins for book and trade queries. In an app, call `InfoClient::event_catalog()`
+once and reuse the snapshot with `list(EventQuery)` and `get(id)`. Call it again to refresh.
+
 ## Use it in your app
 
 ```sh
