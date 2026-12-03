@@ -2,6 +2,8 @@
 
 A Rust SDK for [Hyperliquid HIP-4 outcome markets](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-4-outcome-markets). Use it to decode market data, build deployer actions, or prepare a transaction for your wallet to sign.
 
+Support for [HIP-3 builder-deployed perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals) is planned.
+
 ## Quick start
 
 Read a market snapshot and print the underlying asset and threshold for each price market that has both. You’ll need Rust 1.94.1 or later.
