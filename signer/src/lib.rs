@@ -34,9 +34,8 @@
 //! ```
 
 use alloy_primitives::{Address, B256};
-use k256::NonZeroScalar;
+use k256::SecretKey;
 use k256::ecdsa::{RecoveryId, SigningKey};
-use k256::elliptic_curve::zeroize::Zeroize;
 use outcome_hip4_signing::{Chain, Context, Signature, agent_digest, connection_id};
 use serde::Serialize;
 
@@ -113,9 +112,9 @@ pub fn check_key(key: &[u8]) -> Result<(), Error> {
     if key.len() != 32 {
         return Err(Error::InvalidKey);
     }
-    let mut scalar = NonZeroScalar::try_from(key).map_err(|_| Error::InvalidKey)?;
-    // Best effort, as for the signing key: `NonZeroScalar` does not wipe itself on drop.
-    scalar.zeroize();
+    // `SecretKey` reads the 32 bytes by reference, refuses zero and values from `n` up, and
+    // wipes itself on drop; no public key is derived.
+    SecretKey::from_slice(key).map_err(|_| Error::InvalidKey)?;
     Ok(())
 }
 
