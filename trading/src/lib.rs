@@ -34,7 +34,7 @@
 macro_rules! wire_tag {
     ($(#[$doc:meta])* $tag:ident, $literal:literal) => {
         $(#[$doc])*
-        #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub(crate) struct $tag;
 
         impl serde::Serialize for $tag {

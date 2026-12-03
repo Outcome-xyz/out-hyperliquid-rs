@@ -162,7 +162,10 @@ fn cancel_modify_referrer_abstraction_json() {
         json(&SetReferrer::new("OUTCOME").unwrap()),
         r#"{"type":"setReferrer","code":"OUTCOME"}"#
     );
-    assert!(matches!(SetReferrer::new(""), Err(Error::EmptyList(_))));
+    assert!(matches!(
+        SetReferrer::new(""),
+        Err(Error::EmptyReferrerCode)
+    ));
 
     for (mode, text) in [
         (Abstraction::Disabled, "i"),
@@ -204,6 +207,18 @@ fn asset_id_rule() {
     ));
     assert!(matches!(AssetId::try_from(14_800), Err(Error::AssetId(_))));
     assert_eq!(AssetId::try_from(100_014_801).unwrap().get(), 100_014_801);
+
+    // The highest id `asset_id` can make is the highest `TryFrom` takes.
+    let max = 100_000_000 + u64::from(u32::MAX) * 10 + 1;
+    assert_eq!(
+        AssetId::try_from(max).unwrap(),
+        asset_id(u32::MAX, 1).unwrap()
+    );
+    assert!(matches!(AssetId::try_from(max + 9), Err(Error::AssetId(_))));
+    assert!(matches!(
+        AssetId::try_from(u64::MAX - 4),
+        Err(Error::AssetId(_))
+    ));
 }
 
 #[test]

@@ -32,7 +32,7 @@ pub enum Error {
     SideIndex(u8),
     /// A sub-builder list the exchange would refuse.
     #[error("invalid sub-builders: {0}")]
-    SubBuilders(&'static str),
+    SubBuilders(String),
     /// An address that is not `0x` followed by 40 hex digits, or not in the required case.
     #[error("invalid address: {0:?}")]
     Address(String),
@@ -45,6 +45,9 @@ pub enum Error {
     /// A list that must hold at least one entry was empty.
     #[error("{0} must not be empty")]
     EmptyList(&'static str),
+    /// An empty referral code for `setReferrer`.
+    #[error("referrer code must not be empty")]
+    EmptyReferrerCode,
     /// JSON that does not read as the wire form of a supported action.
     #[error("invalid action JSON: {0}")]
     Json(String),

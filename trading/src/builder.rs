@@ -31,7 +31,7 @@ impl SubBuilder {
     /// [`Error::SubBuilders`] if `share` is zero.
     pub fn new(address: Address, share: u32) -> Result<Self, Error> {
         if share == 0 {
-            return Err(Error::SubBuilders("a sub-builder share must be above zero"));
+            return Err(zero_share());
         }
         Ok(Self {
             b: LowerAddress(address),
@@ -101,17 +101,24 @@ impl Builder {
 /// The list rules. Each share is already above zero (checked by [`SubBuilder::new`]).
 fn check_sub_builders(subs: &[SubBuilder]) -> Result<(), Error> {
     if subs.len() > MAX_SUB_BUILDERS {
-        return Err(Error::SubBuilders("at most 5 sub-builders"));
+        return Err(Error::SubBuilders(format!(
+            "at most {MAX_SUB_BUILDERS} sub-builders, got {}",
+            subs.len()
+        )));
     }
     if subs.iter().any(|sub| sub.s == 0) {
-        return Err(Error::SubBuilders("a sub-builder share must be above zero"));
+        return Err(zero_share());
     }
     // Summed in u64: five u32 shares can overflow u32, and overflow checks would panic.
     let total: u64 = subs.iter().map(|sub| u64::from(sub.s)).sum();
     if total > u64::from(SUB_BUILDER_SHARE_TOTAL) {
-        return Err(Error::SubBuilders(
-            "sub-builder shares must not exceed 100000 (100%) in total",
-        ));
+        return Err(Error::SubBuilders(format!(
+            "sub-builder shares must not exceed {SUB_BUILDER_SHARE_TOTAL} (100%) in total, got {total}"
+        )));
     }
     Ok(())
+}
+
+fn zero_share() -> Error {
+    Error::SubBuilders("a sub-builder share must be above zero".to_owned())
 }

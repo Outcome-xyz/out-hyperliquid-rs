@@ -28,10 +28,10 @@ impl SetReferrer {
     ///
     /// # Errors
     ///
-    /// [`Error::EmptyList`] if `code` is empty.
+    /// [`Error::EmptyReferrerCode`] if `code` is empty.
     pub fn new(code: &str) -> Result<Self, Error> {
         if code.is_empty() {
-            return Err(Error::EmptyList("referrer code"));
+            return Err(Error::EmptyReferrerCode);
         }
         Ok(Self {
             kind: SetReferrerTag,

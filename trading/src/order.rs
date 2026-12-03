@@ -12,9 +12,13 @@ use crate::{Builder, Error, WirePrice, WireSize, format_outcome_price};
 /// The first HIP-4 outcome asset id. Outcome `n`, side `k` trades as `100_000_000 + n * 10 + k`.
 const OUTCOME_ASSET_BASE: u64 = 100_000_000;
 
+/// The highest asset id [`asset_id`] can make: outcome `u32::MAX`, side 1.
+const MAX_OUTCOME_ASSET: u64 = OUTCOME_ASSET_BASE + u32::MAX as u64 * 10 + 1;
+
 /// The asset id of one side of a HIP-4 outcome, as orders and cancels carry it.
 ///
-/// Always at least `100_000_000` with a last digit of 0 or 1 (the side index).
+/// Always between `100_000_000` and the id of outcome `u32::MAX`, side 1, with a last digit
+/// of 0 or 1 (the side index): exactly the ids [`asset_id`] can make.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AssetId(u64);
 
@@ -33,9 +37,10 @@ impl TryFrom<u64> for AssetId {
     ///
     /// # Errors
     ///
-    /// [`Error::AssetId`] below `100_000_000` or with a last digit other than 0 or 1.
+    /// [`Error::AssetId`] below `100_000_000`, above the id of outcome `u32::MAX` side 1,
+    /// or with a last digit other than 0 or 1.
     fn try_from(id: u64) -> Result<Self, Error> {
-        if id >= OUTCOME_ASSET_BASE && id % 10 <= 1 {
+        if (OUTCOME_ASSET_BASE..=MAX_OUTCOME_ASSET).contains(&id) && id % 10 <= 1 {
             Ok(Self(id))
         } else {
             Err(Error::AssetId(id))
