@@ -1,0 +1,188 @@
+use std::{io::Read, time::Duration};
+
+use alloy_primitives::{Address, B256};
+use outcome_hip4_deployer::{DeployerActivation, OutcomeDeploy};
+use outcome_hip4_signing::{Chain, Context, LowerAddress, Signature, l1_action_digest};
+use reqwest::blocking::Client;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+const LIMIT: u64 = 1024 * 1024;
+
+/// Errors before signing, explicit rejection, or an unconfirmed submission.
+#[derive(Debug, thiserror::Error)]
+pub enum ExchangeError {
+    /// HTTP client setup failed before any submission.
+    #[error("client setup: {0}")]
+    Setup(reqwest::Error),
+    /// Action validation failed before the signer was called.
+    #[error(transparent)]
+    InvalidAction(#[from] outcome_hip4_deployer::Error),
+    /// Encoding or checking the signature failed before submission.
+    #[error(transparent)]
+    Signing(#[from] outcome_hip4_signing::Error),
+    /// The caller's signer declined or failed.
+    #[error("signer: {0}")]
+    Signer(#[source] Box<dyn std::error::Error + Send + Sync>),
+    /// Hyperliquid explicitly rejected the request.
+    #[error("exchange rejected the action: {0}")]
+    Rejected(String),
+    /// Transmission or response failed; reconcile state before sending another action.
+    #[error("submission with nonce {nonce} is unconfirmed: {reason}")]
+    Unconfirmed {
+        /// Submitted nonce.
+        nonce: u64,
+        /// Transport or protocol diagnostic.
+        reason: String,
+    },
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Request<'a, A> {
+    action: &'a A,
+    nonce: u64,
+    signature: Signature,
+    vault_address: Option<LowerAddress>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expires_after: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "status", content = "response", rename_all = "lowercase")]
+enum Reply {
+    Ok(Value),
+    Err(String),
+}
+
+/// Synchronous exchange client. Signed requests are never automatically retried.
+pub struct ExchangeClient {
+    http: Client,
+    endpoint: String,
+    chain: Chain,
+}
+
+impl ExchangeClient {
+    /// Use the official exchange URL for this network.
+    /// # Errors
+    /// Returns an error if the HTTP transport cannot be initialized.
+    pub fn new(chain: Chain) -> Result<Self, ExchangeError> {
+        let endpoint = match chain {
+            Chain::Mainnet => "https://api.hyperliquid.xyz/exchange",
+            Chain::Testnet => "https://api.hyperliquid-testnet.xyz/exchange",
+        };
+        Self::with_endpoint(chain, endpoint)
+    }
+
+    /// Use an explicit trusted exchange URL and signing network.
+    /// # Errors
+    /// Returns an error if the HTTP transport cannot be initialized.
+    pub fn with_endpoint(chain: Chain, endpoint: impl Into<String>) -> Result<Self, ExchangeError> {
+        let http = Client::builder()
+            .timeout(Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .build()
+            .map_err(ExchangeError::Setup)?;
+        Ok(Self {
+            http,
+            chain,
+            endpoint: endpoint.into(),
+        })
+    }
+
+    /// Revalidate a deployer action, sign its digest, verify the expected signer and POST once.
+    /// The caller allocates the nonce and can supply a hardware or remote signer.
+    /// Returns the exchange's response payload.
+    /// # Errors
+    /// See [`ExchangeError`]. An unconfirmed write may already have taken effect.
+    pub fn submit(
+        &self,
+        action: &OutcomeDeploy,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<Value, ExchangeError> {
+        action.revalidate()?;
+        self.send(action, context, signer, sign)
+    }
+
+    /// Sign and submit a venue activation or deactivation.
+    /// # Errors
+    /// See [`ExchangeError`].
+    pub fn submit_activation(
+        &self,
+        action: &DeployerActivation,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<Value, ExchangeError> {
+        self.send(action, context, signer, sign)
+    }
+
+    fn send<A: Serialize>(
+        &self,
+        action: &A,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<Value, ExchangeError> {
+        let digest = l1_action_digest(action, context, self.chain)?;
+        let signature = sign(digest).map_err(ExchangeError::Signer)?;
+        let (r, s, odd) = signature.scalars()?;
+        let signature = Signature::from_parts(
+            &r.to_be_bytes::<32>(),
+            &s.to_be_bytes::<32>(),
+            u8::from(odd),
+        )?;
+        signature.verify(digest, signer)?;
+        let request = Request {
+            action,
+            nonce: context.nonce,
+            signature,
+            vault_address: context.vault.map(LowerAddress),
+            expires_after: context.expires_after,
+        };
+        let unknown = |reason| ExchangeError::Unconfirmed {
+            nonce: context.nonce,
+            reason,
+        };
+        let response = self
+            .http
+            .post(&self.endpoint)
+            .json(&request)
+            .send()
+            .map_err(|e| unknown(e.to_string()))?;
+        let status = response.status();
+        let mut bytes = Vec::new();
+        response
+            .take(LIMIT + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| unknown(e.to_string()))?;
+        if bytes.len() as u64 > LIMIT {
+            return Err(unknown("response exceeds 1 MiB".into()));
+        }
+        match serde_json::from_slice::<Reply>(&bytes) {
+            Ok(Reply::Ok(value))
+                if status.is_success() && value.get("type").is_some_and(Value::is_string) =>
+            {
+                if let Some(message) = value
+                    .pointer("/data/statuses")
+                    .and_then(Value::as_array)
+                    .and_then(|entries| {
+                        entries
+                            .iter()
+                            .find_map(|s| s.get("error").and_then(Value::as_str))
+                    })
+                {
+                    return Err(ExchangeError::Rejected(message.to_owned()));
+                }
+                Ok(value)
+            }
+            Ok(Reply::Err(message)) => Err(ExchangeError::Rejected(message)),
+            _ => Err(unknown(format!(
+                "unexpected exchange response (HTTP {status})"
+            ))),
+        }
+    }
+}
