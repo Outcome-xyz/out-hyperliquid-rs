@@ -441,8 +441,9 @@ pub fn sign_agent_action(
     key: &[u8],
 ) -> Result<SignedAgentAction, CoreError> {
     cap([action_json])?;
-    // A bad key is reported as such, whatever the JSON holds.
-    outcome_hip4_signer::address_of(key)?;
+    // A bad key is reported as such, whatever the JSON holds. A range check only: the
+    // public key is derived once, by the signature.
+    outcome_hip4_signer::check_key(key)?;
     let action = AgentAction::from_json(action_json)?;
     let signed = outcome_hip4_signer::sign_l1_action(&action, nonce, network.into(), key)?;
     Ok(SignedAgentAction {

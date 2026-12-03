@@ -1,7 +1,7 @@
 //! The signer against known keys, its own recovery, and hip4's agent signatures.
 
 use alloy_primitives::{Address, B256, address, b256, keccak256};
-use outcome_hip4_signer::{Error, address_of, sign_digest, sign_l1_action};
+use outcome_hip4_signer::{Error, address_of, check_key, sign_digest, sign_l1_action};
 use outcome_hip4_signing::{Chain, Context, Signature, agent_digest, connection_id};
 use outcome_hip4_trading::AgentAction;
 
@@ -103,6 +103,10 @@ fn invalid_keys_are_refused() {
     for key in bad {
         let len = key.len();
         assert!(
+            matches!(check_key(key), Err(Error::InvalidKey)),
+            "check_key, {len} bytes"
+        );
+        assert!(
             matches!(address_of(key), Err(Error::InvalidKey)),
             "address_of, {len} bytes"
         );
@@ -124,6 +128,9 @@ fn invalid_keys_are_refused() {
     assert!(address_of(&order_plus(-1)).is_ok());
     let mut one = [0u8; 32];
     one[31] = 1;
+    for key in [order_plus(-1), one, USER_KEY, AGENT_KEY] {
+        assert!(check_key(&key).is_ok());
+    }
     // The key 1 signs as the generator point G.
     assert_eq!(
         address_of(&one).unwrap(),

@@ -34,7 +34,9 @@
 //! ```
 
 use alloy_primitives::{Address, B256};
+use k256::NonZeroScalar;
 use k256::ecdsa::{RecoveryId, SigningKey};
+use k256::elliptic_curve::zeroize::Zeroize;
 use outcome_hip4_signing::{Chain, Context, Signature, agent_digest, connection_id};
 use serde::Serialize;
 
@@ -99,6 +101,22 @@ fn sign_with(signing_key: &SigningKey, digest: B256) -> Result<Signature, Error>
     let v = if recovery.is_y_odd() { 28 } else { 27 };
     Signature::from_parts(&signature.r().to_bytes(), &signature.s().to_bytes(), v)
         .map_err(|_| Error::Signing)
+}
+
+/// Checks that `key` is a private key, without deriving its public key: 32 bytes holding a
+/// value in `1..n`. A range check only, so it is cheap to call before other work.
+///
+/// # Errors
+///
+/// [`Error::InvalidKey`] if `key` is not 32 bytes or not a value in `1..n`.
+pub fn check_key(key: &[u8]) -> Result<(), Error> {
+    if key.len() != 32 {
+        return Err(Error::InvalidKey);
+    }
+    let mut scalar = NonZeroScalar::try_from(key).map_err(|_| Error::InvalidKey)?;
+    // Best effort, as for the signing key: `NonZeroScalar` does not wipe itself on drop.
+    scalar.zeroize();
+    Ok(())
 }
 
 /// The address of the key, as the exchange derives it.
