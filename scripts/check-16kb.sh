@@ -3,16 +3,18 @@
 # targeting Android 15 on Google Play).
 #
 #   scripts/check-16kb.sh <apk>...   every lib/*/*.so in the APK, the ABI folders, and zipalign
+#   scripts/check-16kb.sh <aar>...   every jni/*/*.so in the AAR, and the ABI folders
 #   scripts/check-16kb.sh <so>...    a library on its own (scripts/build-android.sh uses this)
 #
-# A library passes when every ELF LOAD segment is aligned to at least 0x4000. An APK also
-# needs exactly the arm64-v8a and x86_64 folders, and its uncompressed libraries aligned to
-# 16 KB inside the zip (`zipalign -c -P 16`). Needs ANDROID_NDK_HOME (llvm-readelf) and, for
-# an APK, ANDROID_HOME (build-tools 35.0.0 zipalign).
+# A library passes when every ELF LOAD segment is aligned to at least 0x4000. An APK or AAR
+# also needs exactly the arm64-v8a and x86_64 folders, each with at least one library. An APK
+# also needs its uncompressed libraries aligned to 16 KB inside the zip (`zipalign -c -P 16`).
+# Needs ANDROID_NDK_HOME (llvm-readelf) and, for an APK, ANDROID_HOME (build-tools 35.0.0
+# zipalign).
 set -euo pipefail
 
 if (($# == 0)); then
-  echo "usage: scripts/check-16kb.sh <apk|so>..." >&2
+  echo "usage: scripts/check-16kb.sh <apk|aar|so>..." >&2
   exit 2
 fi
 if [[ -z "${ANDROID_NDK_HOME:-}" || ! -d "$ANDROID_NDK_HOME" ]]; then
@@ -60,37 +62,61 @@ check_so() {
   fi
 }
 
-check_apk() {
-  local apk=$1 tmp so libs=()
+# check_archive <apk|aar> <folder>: the libraries under <folder>/ (lib for an APK, jni for an
+# AAR), their ABI folders, and for an APK zipalign.
+check_archive() {
+  local archive=$1 dir=$2 name tmp so rc abi count libs=()
+  name=$(basename "$archive")
   tmp=$(mktemp -d)
   # shellcheck disable=SC2064 # expand now: the folder is this call's
   trap "rm -rf '$tmp'" RETURN
-  unzip -q "$apk" 'lib/*' -d "$tmp" || true
-  if [[ ! -d "$tmp/lib" ]]; then
-    echo "failed   $(basename "$apk"): no native libraries (lib/) in the APK" >&2
+  # unzip exits 11 when nothing matched (no libraries, reported below); anything else non-zero
+  # is a damaged or unreadable archive.
+  rc=0
+  unzip -q "$archive" "$dir/*" -d "$tmp" || rc=$?
+  if ((rc != 0 && rc != 11)); then
+    echo "failed   $name: unzip exited $rc" >&2
+    failed=1
+    return
+  fi
+  if [[ ! -d "$tmp/$dir" ]]; then
+    echo "failed   $name: no native libraries ($dir/) in it" >&2
     failed=1
     return
   fi
   local abis
-  abis=$(cd "$tmp/lib" && find . -mindepth 1 -maxdepth 1 -type d | sed 's|^\./||' | LC_ALL=C sort | tr '\n' ' ')
+  abis=$(cd "$tmp/$dir" && find . -mindepth 1 -maxdepth 1 -type d | sed 's|^\./||' | LC_ALL=C sort | tr '\n' ' ')
   if [[ "$abis" == "arm64-v8a x86_64 " ]]; then
-    echo "ok       $(basename "$apk"): ABI folders arm64-v8a, x86_64"
+    echo "ok       $name: ABI folders arm64-v8a, x86_64"
   else
-    echo "failed   $(basename "$apk"): ABI folders are: ${abis:-none} (want exactly arm64-v8a x86_64)" >&2
+    echo "failed   $name: ABI folders are: ${abis:-none} (want exactly arm64-v8a x86_64)" >&2
     failed=1
   fi
-  while IFS= read -r so; do libs+=("$so"); done < <(cd "$tmp" && find lib -name '*.so' | LC_ALL=C sort)
-  for so in "${libs[@]}"; do
-    check_so "$tmp/$so" "${so#lib/}"
+  for abi in $abis; do
+    count=$(find "$tmp/$dir/$abi" -name '*.so' | wc -l | tr -d ' ')
+    if [[ "$count" == 0 ]]; then
+      echo "failed   $name: $dir/$abi holds no .so" >&2
+      failed=1
+    fi
   done
+  while IFS= read -r so; do libs+=("$so"); done < <(cd "$tmp" && find "$dir" -name '*.so' | LC_ALL=C sort)
+  # Guarded: an empty array is "unbound" under set -u on bash 3.2.
+  if ((${#libs[@]} > 0)); then
+    for so in "${libs[@]}"; do
+      check_so "$tmp/$so" "${so#"$dir"/}"
+    done
+  fi
+  if [[ "$dir" != lib ]]; then
+    return
+  fi
   local zipalign=${ANDROID_HOME:-}/build-tools/35.0.0/zipalign
   if [[ ! -x "$zipalign" ]]; then
     echo "failed   no zipalign at $zipalign (set ANDROID_HOME; build-tools 35.0.0)" >&2
     failed=1
-  elif "$zipalign" -c -P 16 -v 4 "$apk" >/dev/null; then
-    echo "ok       $(basename "$apk"): zipalign -c -P 16 passes"
+  elif "$zipalign" -c -P 16 -v 4 "$archive" >/dev/null; then
+    echo "ok       $name: zipalign -c -P 16 passes"
   else
-    echo "failed   $(basename "$apk"): zipalign -c -P 16 fails" >&2
+    echo "failed   $name: zipalign -c -P 16 fails" >&2
     failed=1
   fi
 }
@@ -100,7 +126,9 @@ for file in "$@"; do
     echo "failed   $file: not a file" >&2
     failed=1
   elif [[ "$file" == *.apk ]]; then
-    check_apk "$file"
+    check_archive "$file" lib
+  elif [[ "$file" == *.aar ]]; then
+    check_archive "$file" jni
   else
     check_so "$file" "$(basename "$(dirname "$file")")/$(basename "$file")"
   fi
