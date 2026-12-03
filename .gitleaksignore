@@ -1,0 +1,3 @@
+# Deterministic tokenDelegate envelope hashes in historical Python SDK parity fixtures.
+b3b4b2bb85d15caba4ee85cdb7daf6e2706d0a82:crates/outcome-hip4-deployer/tests/parity/deployer-vectors.json:generic-api-key:42
+491d0e91af98b978f3019492b93f5197fbd59ed1:crates/outcome-hip4-signing/tests/parity/deployer-vectors.json:generic-api-key:42

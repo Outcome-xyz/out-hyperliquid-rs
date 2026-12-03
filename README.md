@@ -70,4 +70,4 @@ Run `just test` for the workspace tests or `just ci` for the full checks, includ
 
 ## Licence
 
-Outcome Labs has yet to select a licence for the Rust SDK. The `MIT OR Apache-2.0` entry in the workspace manifest is a placeholder.
+[MIT](LICENSE) © 2026 Outcome Labs.

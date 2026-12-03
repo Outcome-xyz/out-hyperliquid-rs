@@ -5,7 +5,7 @@ members = ["core", "deployer", "signing"]
 [workspace.package]
 edition = "2024"
 rust-version = "1.94.1"
-license = "MIT OR Apache-2.0"
+license = "MIT"
 repository = "https://github.com/Outcome-xyz/out-hyperliquid-rs"
 homepage = "https://github.com/Outcome-xyz/out-hyperliquid-rs"
 authors = ["Outcome Labs"]

@@ -13,9 +13,9 @@ use serde_json::json;
 
 /// A fixed, throwaway key. Any 32 bytes below the group order will do.
 fn signing_key() -> SigningKey {
-    SigningKey::from_bytes(&k256::FieldBytes::clone_from_slice(&const_hex_decode(
+    SigningKey::from_slice(&const_hex_decode(
         "e908f86dbb4d55ac876378565aafeabc187f6690f046459397b17d9b9a19688e",
-    )))
+    ))
     .unwrap()
 }
 
@@ -79,7 +79,7 @@ fn a_signature_over_our_digest_recovers_to_its_signer() {
 #[test]
 fn a_signature_from_the_wrong_key_is_caught() {
     let digest = l1_action_digest(&an_action(), Context::new(1), Chain::Testnet).unwrap();
-    let wrong = SigningKey::from_bytes(&k256::FieldBytes::clone_from_slice(&[7u8; 32])).unwrap();
+    let wrong = SigningKey::from_slice(&[7u8; 32]).unwrap();
     let sig = sign(&wrong, digest);
 
     let expected = address_of(&signing_key());
