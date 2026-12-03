@@ -5,4 +5,6 @@ mod exchange;
 pub mod trading;
 pub use exchange::{ExchangeClient, ExchangeError};
 #[cfg(feature = "ws")]
+pub mod chart;
+#[cfg(feature = "ws")]
 pub mod ws;
