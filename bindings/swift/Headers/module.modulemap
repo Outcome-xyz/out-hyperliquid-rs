@@ -1,0 +1,7 @@
+module OutcomeHip4FFI {
+    header "OutcomeHip4FFI.h"
+    export *
+    use "Darwin"
+    use "_Builtin_stdbool"
+    use "_Builtin_stdint"
+}

@@ -41,7 +41,7 @@ deny:
     cargo deny --locked check
 
 # All quality gates and tests, as CI runs them.
-ci: check test features msrv deny pins phone-tree-check
+ci: check test features msrv deny pins phone-tree-check bindings-check
 
 # Check the pinned dependencies resolve to exactly the reviewed versions, and the phone
 # library links none of the binding generator's tooling.
@@ -115,6 +115,14 @@ phone-tree-check:
       print "ok       a bare root build keeps cargo_metadata out of outcome-hip4-uniffi"
     fi
     exit "$failed"
+
+# Regenerate the checked-in Swift and Kotlin bindings from the library.
+bindings:
+    scripts/check-bindings.sh --write
+
+# Fail if the checked-in Swift and Kotlin bindings differ from what the library generates.
+bindings-check:
+    scripts/check-bindings.sh
 
 # Format the workspace in place.
 fmt:
