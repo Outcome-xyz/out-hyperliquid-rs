@@ -17,9 +17,10 @@ workspace = true
 
 [features]
 default = []
-http = ["dep:reqwest", "dep:serde_json"]
+http = ["dep:reqwest", "dep:serde_json", "dep:alloy-primitives"]
 
 [dependencies]
+alloy-primitives = { workspace = true, optional = true }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"], optional = true }
 serde.workspace = true

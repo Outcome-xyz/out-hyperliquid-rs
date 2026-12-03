@@ -989,6 +989,7 @@ dependencies = [
 name = "outcome-hip4-core"
 version = "0.1.0"
 dependencies = [
+ "alloy-primitives",
  "chrono",
  "reqwest",
  "serde",

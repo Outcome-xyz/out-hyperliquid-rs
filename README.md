@@ -34,7 +34,10 @@ HTTP calls are blocking. In a Tokio application, run them on a blocking thread. 
 `ws::MarketStream` is async. After a disconnect, continue polling to restore subscriptions.
 Each `Connected` event starts a new session. Refresh the book and account for possible gaps in trades.
 
-Retail order placement, cancellation, open orders, and account fills are outside this release.
+Read outcome balances, open orders, and recent fills with a public trading account address.
+Run `cargo run -p outcome-hip4-client --example account -- mainnet "$ACCOUNT"` from a checkout.
+Use the address that owns the account when trading through an agent. The fill list covers
+only the exchange's recent account-wide window. Order placement and cancellation are planned.
 [Market browsing example](client/examples/browse.rs) · [Streaming example](client/examples/stream.rs) · [HIP-4 read API](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-4-deployer-actions#read-api)
 
 ## Choose a crate

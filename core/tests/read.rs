@@ -215,3 +215,52 @@ fn info_response_body_has_a_hard_budget() {
     );
     task.join().unwrap();
 }
+
+#[test]
+fn account_reads_keep_only_outcome_sides_and_exact_wire_values() {
+    use alloy_primitives::Address;
+    let user = Address::repeat_byte(0xab);
+    let account = format!("{user:#x}");
+    let (url, task) = response(
+        r#"{"balances":[{"coin":"USDC","total":"10","hold":"0","entryNtl":"0"},{"coin":"+71","total":"17.0001","hold":"2","entryNtl":"8.15"}]}"#,
+        200,
+    );
+    let balances = InfoClient::new(url)
+        .unwrap()
+        .outcome_balances(user)
+        .unwrap();
+    assert_eq!(balances.len(), 1);
+    assert_eq!(balances[0].total, "17.0001");
+    assert_eq!(
+        body(&task.join().unwrap()),
+        json!({"type":"spotClearinghouseState","user":account})
+    );
+    let (url, task) = response(
+        r##"[{"coin":"#71","side":"B","limitPx":"0.51","sz":"17","origSz":"20","oid":42,"timestamp":1,"cloid":null},{"coin":"@71","side":"B","limitPx":"1","sz":"1","origSz":"1","oid":43,"timestamp":1}]"##,
+        200,
+    );
+    let orders = InfoClient::new(url)
+        .unwrap()
+        .outcome_open_orders(user)
+        .unwrap();
+    assert_eq!(orders.len(), 1);
+    assert_eq!(orders[0].oid, 42);
+    assert_eq!(
+        body(&task.join().unwrap()),
+        json!({"type":"frontendOpenOrders","user":account,"dex":"ALL_DEXS"})
+    );
+    let (url, task) = response(
+        r##"[{"coin":"#71","side":"B","px":"0.5","sz":"3","time":2,"oid":42,"tid":9,"fee":"0.01","feeToken":"USDC"},{"coin":"BTC","side":"A","px":"1","sz":"1","time":2,"oid":43,"tid":8,"fee":"0","feeToken":"USDC"}]"##,
+        200,
+    );
+    let fills = InfoClient::new(url)
+        .unwrap()
+        .recent_outcome_fills(user)
+        .unwrap();
+    assert_eq!(fills.len(), 1);
+    assert_eq!(fills[0].sz, "3");
+    assert_eq!(
+        body(&task.join().unwrap()),
+        json!({"type":"userFills","user":account,"aggregateByTime":false})
+    );
+}

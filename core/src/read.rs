@@ -1,5 +1,8 @@
-//! Public snapshots only. No account state, credentials, signing or exchange actions.
+//! Public market and account snapshots. Requests require no wallet signature.
 //! Amounts remain decimal strings; consumers choose their exact arithmetic policy.
+
+mod account;
+pub use account::{Balance, Fill, OpenOrder};
 
 use std::{io::Read, time::Duration};
 
