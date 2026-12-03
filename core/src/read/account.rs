@@ -108,3 +108,52 @@ impl InfoClient {
         Ok(fills)
     }
 }
+
+/// Exchange status for an order, including its remaining size and exchange ID.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrderStatus {
+    /// Order details at the last update.
+    pub order: OpenOrder,
+    /// Exchange status, e.g. open, filled, canceled or a rejection reason.
+    pub status: String,
+    /// Last transition in Unix milliseconds.
+    pub status_timestamp: u64,
+}
+
+impl InfoClient {
+    /// Look up a client order ID on the trading account. None means the exchange
+    /// does not currently recognize the ID. A delayed submission may still arrive.
+    /// # Errors
+    /// Returns transport, decoding or mismatched order identity errors.
+    pub fn order_status(
+        &self,
+        user: Address,
+        id: alloy_primitives::B128,
+    ) -> Result<Option<OrderStatus>, Error> {
+        #[derive(Deserialize)]
+        #[serde(tag = "status")]
+        enum Reply {
+            #[serde(rename = "unknownOid")]
+            Unknown,
+            #[serde(rename = "order")]
+            Found { order: OrderStatus },
+        }
+        let id = format!("{id:#x}");
+        match self.post(&json!({"type":"orderStatus","user":format!("{user:#x}"),"oid":id}))? {
+            Reply::Unknown => Ok(None),
+            Reply::Found { order }
+                if order
+                    .order
+                    .cloid
+                    .as_ref()
+                    .is_some_and(|c| c.eq_ignore_ascii_case(&id)) =>
+            {
+                Ok(Some(order))
+            }
+            Reply::Found { .. } => Err(Error::Protocol(
+                "orderStatus returned a different client order ID".into(),
+            )),
+        }
+    }
+}

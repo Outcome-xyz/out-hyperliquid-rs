@@ -37,14 +37,40 @@ Each `Connected` event starts a new session. Refresh the book and account for po
 Read outcome balances, open orders, and recent fills with a public trading account address.
 Run `cargo run -p outcome-hip4-client --example account -- mainnet "$ACCOUNT"` from a checkout.
 Use the address that owns the account when trading through an agent. The fill list covers
-only the exchange's recent account-wide window. Order placement and cancellation are planned.
+only the exchange's recent account-wide window.
 [Market browsing example](client/examples/browse.rs) · [Streaming example](client/examples/stream.rs) · [HIP-4 read API](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-4-deployer-actions#read-api)
+
+## Trade an outcome on testnet
+
+Use a funded testnet trading account and its own signer or an approved API wallet.
+Choose an outcome on **testnet**, its first or second side, a limit price strictly
+between 0 and 1, and a positive whole number of shares. Orders are good until canceled.
+Generate a fresh 16-byte client order ID for each new order and save it.
+
+```sh
+CLOID="0x$(openssl rand -hex 16)"
+cargo run --example retail -- place "$ACCOUNT" "$CLOID" "$SIGNER" "$OUTCOME" first buy "$PRICE" "$SHARES"
+cargo run --example retail -- status "$ACCOUNT" "$CLOID"
+cargo run --example retail -- cancel "$ACCOUNT" "$CLOID" "$SIGNER" "$OUTCOME" first
+```
+
+For unattended signing, set `SIGNER` to the approved testnet agent’s public address and
+`HL_TESTNET_AGENT_KEY_FILE` to the path of a local file containing its hex private key.
+Keep the file outside the checkout and readable only by its owner. Use the funded
+account address for `ACCOUNT`. With the key file unset, the example prompts for an
+external signature. Status queries require only the account address and client order ID.
+
+The example displays the request before signing.
+It records each placement attempt in the current directory before signing. Keep that
+file and reuse the same directory. If submission times out, run `status` with the
+original account and ID. An unknown ID can mean the order has yet to appear.
+[Retail example](client/examples/retail.rs) · [Exchange API](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint)
 
 ## Choose a crate
 
 | If you want to… | Use |
 | --- | --- |
-| Fetch snapshots, submit signed deployer actions, or stream public market data | [`outcome-hip4-client`](client/src/lib.rs) |
+| Read accounts and markets, place or cancel orders, submit deployer actions, or stream market data | [`outcome-hip4-client`](client/src/lib.rs) |
 | Decode outcomes and their parent questions, inspect venue permissions, or validate and render market templates | [`outcome-hip4-core`](core/src/lib.rs) |
 | Build actions to activate a venue, register or settle markets, or grant sub-deployer permissions | [`outcome-hip4-deployer`](deployer/src/lib.rs) |
 | Compute signing digests for a single signer or multisig, or recover the address that signed a digest | [`outcome-hip4-signing`](signing/src/lib.rs) |

@@ -12,6 +12,9 @@ const LIMIT: u64 = 1024 * 1024;
 /// Errors before signing, explicit rejection, or an unconfirmed submission.
 #[derive(Debug, thiserror::Error)]
 pub enum ExchangeError {
+    /// Retail order inputs failed local validation.
+    #[error("invalid order: {0}")]
+    InvalidOrder(&'static str),
     /// HTTP client setup failed before any submission.
     #[error("client setup: {0}")]
     Setup(reqwest::Error),
@@ -120,7 +123,7 @@ impl ExchangeClient {
         self.send(action, context, signer, sign)
     }
 
-    fn send<A: Serialize>(
+    pub(crate) fn send<A: Serialize>(
         &self,
         action: &A,
         context: Context,

@@ -2,7 +2,7 @@
 //! Amounts remain decimal strings; consumers choose their exact arithmetic policy.
 
 mod account;
-pub use account::{Balance, Fill, OpenOrder};
+pub use account::{Balance, Fill, OpenOrder, OrderStatus};
 
 use std::{io::Read, time::Duration};
 
