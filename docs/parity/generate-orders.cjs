@@ -1,0 +1,35 @@
+// Run against the compiled CommonJS entry point of the pinned TypeScript SDK.
+const { HIP4TradingAdapter, bytesToHex, createL1ActionHash } = require(process.argv[2]);
+const nonce = 1;
+const clientId = "0x" + "03".repeat(16);
+const oid = 66405125062;
+const source = { marketId: "27590", outcome: "#275900", side: "buy", type: "limit", amount: "20", price: "0.51" };
+const cases = [
+  ["default", undefined, { filled: { oid, totalSz: "13.0", avgPx: "0.51" } }],
+  ["immediateOrCancel", "FAK", { filled: { oid, totalSz: "13.0", avgPx: "0.51" } }],
+  ["postOnlyReject", "ALO", { error: "Post only order would have immediately matched" }],
+  ["postOnlyRest", "ALO", { resting: { oid } }],
+];
+
+async function vector([name, timeInForce, status]) {
+  const response = { status: "ok", response: { type: "order", data: { statuses: [status] } } };
+  let action;
+  const client = {
+    testnet: true, log() {},
+    placeOrder(request) { action = request; return response; },
+  };
+  // No network or private key. The adapter only requires a structurally valid signature.
+  const signer = { signTypedData: async () => ({ r: "0x1", s: "0x1", v: 27 }) };
+  const trading = new HIP4TradingAdapter(client, { getSigner: () => signer });
+  const result = await trading.placeOrder({ ...source, timeInForce });
+  if (!action) throw Error(JSON.stringify(result));
+  // The TS high-level builder omits c; Rust requires a client ID for reconciliation.
+  action.orders[0].c = clientId;
+  return { name, action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })), response, typescriptResult: result };
+}
+
+async function main() {
+  const vectors = await Promise.all(cases.map(vector));
+  console.log(JSON.stringify({ nonce, clientId, vectors }, null, 2));
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });
