@@ -1,0 +1,273 @@
+{
+  "snapshot": {
+    "meta": {
+      "questions": [
+        {
+          "question": 1,
+          "name": "template:race",
+          "description": "team:Falcons|end:20260102-0130",
+          "namedOutcomes": [
+            3,
+            98
+          ],
+          "settledNamedOutcomes": [
+            98
+          ],
+          "fallbackOutcome": 2
+        },
+        {
+          "question": 9,
+          "name": "Finished",
+          "description": "",
+          "namedOutcomes": [
+            9
+          ],
+          "settledNamedOutcomes": [
+            9
+          ]
+        }
+      ],
+      "outcomes": [
+        {
+          "outcome": 1,
+          "name": "Recurring",
+          "description": "class:priceBinary|underlying:BTC|expiry:20260102|targetPrice:90000|period:1d",
+          "sideSpecs": [
+            {
+              "name": "Yes"
+            },
+            {
+              "name": "No"
+            }
+          ]
+        },
+        {
+          "outcome": 2,
+          "name": "template:fallback",
+          "description": "",
+          "sideSpecs": [
+            {
+              "name": "template:Yes"
+            },
+            {
+              "name": "No"
+            }
+          ]
+        },
+        {
+          "outcome": 3,
+          "name": "Falcons",
+          "description": "home",
+          "sideSpecs": [
+            {
+              "name": "Yes"
+            },
+            {
+              "name": "No"
+            }
+          ]
+        },
+        {
+          "outcome": 4,
+          "name": "Custom market",
+          "description": "Falcons playoff",
+          "sideSpecs": [
+            {
+              "name": "Yes"
+            },
+            {
+              "name": "No"
+            }
+          ]
+        },
+        {
+          "outcome": 7,
+          "name": "Recurring",
+          "description": "unstructured",
+          "sideSpecs": [
+            {
+              "name": "Yes"
+            },
+            {
+              "name": "No"
+            }
+          ]
+        },
+        {
+          "outcome": 9,
+          "name": "Finished market",
+          "description": "",
+          "sideSpecs": [
+            {
+              "name": "Yes"
+            },
+            {
+              "name": "No"
+            }
+          ]
+        }
+      ]
+    },
+    "templates": [
+      {
+        "id": "race",
+        "role": "question",
+        "name": "{team} by {end}?",
+        "description": "",
+        "keywords": [
+          [
+            "team",
+            "string"
+          ],
+          [
+            "end",
+            "dateTime"
+          ]
+        ]
+      }
+    ],
+    "mids": {
+      "#30": "0.68",
+      "@3": "0.7"
+    },
+    "balances": [
+      {
+        "coin": "USDC",
+        "total": "10",
+        "hold": "0",
+        "entryNtl": "0"
+      },
+      {
+        "coin": "+30",
+        "total": "2.5",
+        "hold": "0",
+        "entryNtl": "1"
+      },
+      {
+        "coin": "@3",
+        "total": "1",
+        "hold": "0",
+        "entryNtl": "0.1"
+      },
+      {
+        "coin": "#991",
+        "total": "3",
+        "hold": "0",
+        "entryNtl": "1"
+      },
+      {
+        "coin": "+31",
+        "total": "0",
+        "hold": "0",
+        "entryNtl": "0"
+      }
+    ],
+    "fills": [
+      {
+        "coin": "BTC",
+        "tid": 1,
+        "side": "B",
+        "oid": 20,
+        "time": 100,
+        "px": "0.68",
+        "sz": "2.5",
+        "fee": "0.01",
+        "feeToken": "USDC"
+      },
+      {
+        "coin": "+30",
+        "tid": 2,
+        "side": "B",
+        "oid": 20,
+        "time": 100,
+        "px": "0.68",
+        "sz": "2.5",
+        "fee": "0.01",
+        "feeToken": "USDC"
+      },
+      {
+        "coin": "#991",
+        "tid": 3,
+        "side": "A",
+        "oid": 20,
+        "time": 100,
+        "px": "0.68",
+        "sz": "2.5",
+        "fee": "0.01",
+        "feeToken": "USDC"
+      }
+    ]
+  },
+  "positions": [
+    {
+      "marketId": "3",
+      "eventTitle": "template:race",
+      "parsedEventTitle": "Falcons by Jan 2, 01:30 UTC?",
+      "marketQuestion": "Falcons",
+      "parsedMarketQuestion": "Falcons",
+      "outcome": "+30",
+      "outcomeName": "Yes",
+      "parsedOutcomeName": "Yes",
+      "shares": "2.500000",
+      "avgCost": "0.400000",
+      "currentPrice": "0.68",
+      "unrealizedPnl": "0.700000",
+      "potentialPayout": "2.500000",
+      "eventStatus": "active"
+    },
+    {
+      "marketId": "3",
+      "eventTitle": "template:race",
+      "parsedEventTitle": "Falcons by Jan 2, 01:30 UTC?",
+      "marketQuestion": "Falcons",
+      "parsedMarketQuestion": "Falcons",
+      "outcome": "@3",
+      "outcomeName": "@3",
+      "parsedOutcomeName": "@3",
+      "shares": "1.000000",
+      "avgCost": "0.100000",
+      "currentPrice": "0.7",
+      "unrealizedPnl": "0.600000",
+      "potentialPayout": "1.000000",
+      "eventStatus": "active"
+    },
+    {
+      "marketId": "99",
+      "eventTitle": "",
+      "parsedEventTitle": "",
+      "marketQuestion": "",
+      "parsedMarketQuestion": "",
+      "outcome": "#991",
+      "outcomeName": "Side 1",
+      "parsedOutcomeName": "Side 1",
+      "shares": "3.000000",
+      "avgCost": "0.333333",
+      "currentPrice": "0",
+      "unrealizedPnl": "-1.000000",
+      "potentialPayout": "3.000000",
+      "eventStatus": "active"
+    }
+  ],
+  "activity": [
+    {
+      "id": "2",
+      "type": "trade",
+      "marketId": "3",
+      "outcome": "+30",
+      "side": "buy",
+      "price": "0.68",
+      "size": "2.5",
+      "timestamp": 100
+    },
+    {
+      "id": "3",
+      "type": "trade",
+      "marketId": "99",
+      "outcome": "#991",
+      "side": "sell",
+      "price": "0.68",
+      "size": "2.5",
+      "timestamp": 100
+    }
+  ]
+}

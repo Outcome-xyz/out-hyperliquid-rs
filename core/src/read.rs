@@ -1,6 +1,8 @@
 //! Public market and account snapshots. Requests require no wallet signature.
 //! Amounts remain decimal strings; consumers choose their exact arithmetic policy.
 
+mod portfolio;
+pub use portfolio::{Activity, LedgerUpdate, Position};
 mod account;
 pub use account::{Balance, Fill, OpenOrder, OrderStatus};
 

@@ -659,5 +659,59 @@
       },
       "connectionId": "0x3f564d58caff6002ed0861702b595dcc105ceed5e6f39ce285a1dd39ad4c3781"
     }
-  ]
+  ],
+  "mixedBatch": {
+    "action": {
+      "type": "order",
+      "orders": [
+        {
+          "a": 100275900,
+          "b": false,
+          "p": "0.00001",
+          "s": "2.5",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "FrontendMarket"
+            }
+          },
+          "c": "0x01010101010101010101010101010101"
+        },
+        {
+          "a": 100275900,
+          "b": true,
+          "p": "0.51",
+          "s": "20",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Alo"
+            }
+          },
+          "c": "0x03030303030303030303030303030303"
+        }
+      ],
+      "grouping": "na"
+    },
+    "statuses": [
+      {
+        "filled": {
+          "oid": 66405125062,
+          "totalSz": "1.25",
+          "avgPx": "0.51"
+        }
+      },
+      {
+        "resting": {
+          "oid": 66405125063
+        }
+      }
+    ],
+    "accepted": [
+      true,
+      false,
+      true
+    ],
+    "connectionId": "0xc136caaa1ddfcb9f0dcdf2a43d0fab0a53c6844679d4fdc1d177ad0ed0b91a51"
+  }
 }
