@@ -114,6 +114,12 @@ For batches, use `ExchangeClient::place_limits` with distinct client IDs or
 one request. Inspect every result in input order: some entries can succeed while
 others are rejected. Reconcile uncertain entries before retrying.
 
+To amend several resting orders in one request, pass `modify_orders` a slice of
+`(original_exchange_order_id, replacement_limit_order)` pairs. Save a fresh client ID
+for each replacement before signing. Inspect each returned result in input order.
+If the exchange only acknowledges the batch (`Ok(None)`) or the submission is
+unconfirmed, check the original orders and replacement client IDs before retrying.
+
 Use `ExchangeClient::schedule_cancel(Some(deadline_ms), context, signer, sign)` to
 cancel all open orders on the trading account at a Unix timestamp in milliseconds.
 Refresh the deadline with a fresh nonce while the bot is healthy, or pass `None`

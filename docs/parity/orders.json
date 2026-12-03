@@ -219,6 +219,46 @@
       "status": "resting"
     }
   },
+  "batchModify": {
+    "action": {
+      "type": "batchModify",
+      "modifies": [
+        {
+          "oid": 66405125062,
+          "order": {
+            "a": 100275900,
+            "b": true,
+            "p": "0.49",
+            "s": "21",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Alo"
+              }
+            },
+            "c": "0x04040404040404040404040404040404"
+          }
+        },
+        {
+          "oid": 66405125063,
+          "order": {
+            "a": 100275900,
+            "b": true,
+            "p": "0.47",
+            "s": "22",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Alo"
+              }
+            },
+            "c": "0x05050505050505050505050505050505"
+          }
+        }
+      ]
+    },
+    "connectionId": "0x65b7a956cf81b3151d7556b56f578ea389ee05accb79db742af14e12f61e29b8"
+  },
   "schedules": [
     {
       "nonce": 1800000000000,

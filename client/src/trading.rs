@@ -455,6 +455,65 @@ impl ExchangeClient {
         }
     }
 
+    /// Amend multiple resting orders in one signed request. Each pair contains the
+    /// original exchange order ID and the complete replacement with its fresh client ID.
+    /// Returned entry results follow input order. A bare acknowledgement returns
+    /// `Ok(None)`: look up each replacement client ID and inspect the originals.
+    /// Empty input performs no write.
+    /// # Errors
+    /// Rejects duplicate originals or replacement client IDs before signing.
+    /// Request-level failures and mismatched status counts are outer errors.
+    pub fn modify_orders(
+        &self,
+        amendments: &[(u64, LimitOrder)],
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<Option<BatchResults<OrderReceipt>>, ExchangeError> {
+        if amendments.is_empty() {
+            return Ok(Some(Vec::new()));
+        }
+        let mut originals = std::collections::HashSet::with_capacity(amendments.len());
+        let mut replacements = std::collections::HashSet::with_capacity(amendments.len());
+        let mut modifies = Vec::with_capacity(amendments.len());
+        for (oid, order) in amendments {
+            if !originals.insert(*oid) {
+                return Err(ExchangeError::InvalidOrder(
+                    "duplicate original exchange order ID in batch",
+                ));
+            }
+            if !replacements.insert(order.id.cloid) {
+                return Err(ExchangeError::InvalidOrder(
+                    "duplicate replacement client order ID in batch",
+                ));
+            }
+            modifies.push(json!({"oid":oid,"order":order.wire()}));
+        }
+        let action = json!({"type":"batchModify","modifies":modifies});
+        let Some(reply) = self.send_envelope(&action, context, signer, sign)? else {
+            return Ok(None);
+        };
+        let kind = match reply["type"].as_str() {
+            Some("default") if reply.get("data").is_none() => return Ok(None),
+            Some("order") => "order",
+            Some("batchModify") => "batchModify",
+            _ => {
+                return Err(ExchangeError::Unconfirmed {
+                    nonce: context.nonce,
+                    reason: "unexpected batchModify acknowledgement".into(),
+                });
+            }
+        };
+        let entries = batch_entries(Some(reply), kind, amendments.len(), context.nonce)?;
+        Ok(Some(
+            amendments
+                .iter()
+                .zip(entries)
+                .map(|((_, order), entry)| order.entry_receipt(entry, context.nonce))
+                .collect(),
+        ))
+    }
+
     /// Cancel one outcome order by its original client ID.
     /// # Errors
     /// Returns signature, rejection and unconfirmed submission errors.
