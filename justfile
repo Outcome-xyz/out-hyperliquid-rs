@@ -7,22 +7,22 @@ default:
 # Run all non-test quality gates without modifying source files.
 check:
     cargo fmt --all -- --check
-    cargo clippy --workspace --all-targets --all-features -- -D warnings
-    cargo check --workspace --all-targets --all-features
-    cargo doc --workspace --no-deps --all-features
+    cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+    cargo check --locked --workspace --all-targets --all-features
+    cargo doc --locked --workspace --no-deps --all-features
 
 # Run the test suite, including the parity vectors and the doctests.
 test:
-    cargo test --workspace --all-targets --all-features
-    cargo test --workspace --doc --all-features
+    cargo test --locked --workspace --all-targets --all-features
+    cargo test --locked --workspace --doc --all-features
 
 # Build with every feature combination that is published.
 features:
-    cargo check -p outcome-hip4-core --no-default-features
+    cargo check --locked -p outcome-hip4-core --no-default-features
     # Digest-only users can disable signer recovery.
-    cargo check -p outcome-hip4-signing --no-default-features
-    cargo check -p outcome-hip4-signing --all-features
-    cargo test -p outcome-hip4-signing --no-default-features
+    cargo check --locked -p outcome-hip4-signing --no-default-features
+    cargo check --locked -p outcome-hip4-signing --all-features
+    cargo test --locked -p outcome-hip4-signing --no-default-features
 
 # Check the crates still build on the declared MSRV.
 msrv:
@@ -34,10 +34,35 @@ msrv:
       exit 1
     fi
     print "checking against Rust ${version}"
-    cargo "+${version}" check --workspace --all-targets --all-features
+    cargo "+${version}" check --locked --workspace --all-targets --all-features
+
+# Check advisories, licences, duplicate and wildcard dependencies, and sources (deny.toml).
+deny:
+    cargo deny --locked check
 
 # All quality gates and tests, as CI runs them.
-ci: check test features msrv
+ci: check test features msrv deny pins
+
+# Check the pinned dependencies resolve to exactly the reviewed versions.
+pins:
+    #!/usr/bin/env zsh
+    # k256 is the curve under every signature: one copy, the reviewed version, or
+    # the build fails. Two copies in the tree would mean two curve implementations.
+    set -euo pipefail
+    if ! git ls-files --error-unmatch Cargo.lock >/dev/null 2>&1; then
+      print -u2 "missing  Cargo.lock is not tracked, so nothing holds the pins"
+      exit 1
+    fi
+    # The whole tree rather than `-i k256`, which refuses to answer when two
+    # versions are present: that is exactly the case to report.
+    versions=$(cargo tree --locked -e normal,dev --workspace --target all --prefix none -f '{p}' \
+      | sed -n 's/^k256 v\([^ ]*\).*/\1/p' | sort -u)
+    if [[ "$versions" == "0.14.0" ]]; then
+      print "ok       k256 0.14.0"
+    else
+      print -u2 "drifted  k256 resolves to: ${versions//$'\n'/, } (want exactly 0.14.0)"
+      exit 1
+    fi
 
 # Format the workspace in place.
 fmt:
@@ -94,8 +119,8 @@ publish-check:
     # outcome-hip4-deployer cannot be verified until outcome-hip4-signing is
     # actually published. Publish in this order for the same reason.
     set -euo pipefail
-    cargo publish --dry-run -p outcome-hip4-core
-    cargo publish --dry-run -p outcome-hip4-signing
+    cargo publish --locked --dry-run -p outcome-hip4-core
+    cargo publish --locked --dry-run -p outcome-hip4-signing
     print "skipped  outcome-hip4-deployer: depends on outcome-hip4-signing, not yet on crates.io"
 
 # Verify the local toolchain has what the recipes above need.
@@ -103,7 +128,7 @@ doctor:
     #!/usr/bin/env zsh
     set -euo pipefail
     failed=0
-    for tool in cargo rustup python3; do
+    for tool in cargo rustup python3 just; do
       if command -v "$tool" >/dev/null 2>&1; then
         print "ok       $tool"
       else
@@ -126,6 +151,13 @@ doctor:
       print "ok       Rust ${version} (MSRV)"
     else
       print "missing  Rust ${version} (rustup toolchain install ${version})"
+      failed=1
+    fi
+    # `just deny` needs it; 0.21.0 is the newest release that builds on the pinned toolchain.
+    if deny_version=$(cargo deny --version 2>/dev/null); then
+      print "ok       ${deny_version}"
+    else
+      print "missing  cargo-deny (cargo install --locked cargo-deny --version 0.21.0)"
       failed=1
     fi
     # Only `just vectors` needs this, and it builds its own throwaway venv.

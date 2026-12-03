@@ -1,1 +1,11 @@
 target
+dist/
+bindings/swift/*.xcframework
+bindings/swift/.build/
+bindings/swift/.swiftpm/
+bindings/swift/Tests/OutcomeHip4Tests/Vectors/
+bindings/android/src/main/jniLibs/
+bindings/android/build/
+bindings/android/.gradle/
+bindings/android/local.properties
+trading/tests/parity/hip4/node_modules/

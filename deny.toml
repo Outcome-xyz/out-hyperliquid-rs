@@ -1,0 +1,34 @@
+# cargo-deny 0.21.0 configuration. Run with: just deny
+
+[advisories]
+# The default RustSec advisory database.
+yanked = "deny"
+# Each entry is already in the tree before this file existed. Remove an entry when its
+# fix lands.
+ignore = [
+    # paste is unmaintained; a build-time proc-macro of alloy-primitives and syn-solidity.
+    { id = "RUSTSEC-2024-0436", reason = "build-time proc-macro inside alloy; nothing of it is in the built library" },
+    # chrono is unmaintained; outcome-hip4-core's date stamps use it.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no known vulnerability; replacing it is separate work" },
+]
+
+[licenses]
+allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "Unicode-3.0", "MPL-2.0", "Zlib", "ISC"]
+
+# The Mozilla root certificates as data, under the Linux Foundation's permissive data
+# licence. Scoped to the one crate: webpki-roots, under the HTTP client's TLS.
+[[licenses.exceptions]]
+crate = "webpki-roots"
+allow = ["CDLA-Permissive-2.0"]
+
+[licenses.private]
+# The workspace crates themselves are not published yet.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

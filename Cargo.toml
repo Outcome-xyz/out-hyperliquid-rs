@@ -28,3 +28,14 @@ unsafe_code = "forbid"
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 module_name_repetitions = "allow"
+
+# Size matters for the phone libraries; overflow checks and unwinding stay on, so a
+# bug in the core surfaces as an error to the app rather than a wrong number or a crash.
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+overflow-checks = true
+debug = "line-tables-only"
+strip = "none"
