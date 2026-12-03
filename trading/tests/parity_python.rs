@@ -4,24 +4,20 @@
 //! `tests/parity/generate-trading-vectors.py` from `hyperliquid.utils.signing` and
 //! `eth_account`. For every vector this test builds the action from the core's input through
 //! this crate's constructors, checks it writes the reference JSON key for key, reads that
-//! JSON back through the strict reader, and signs it with `outcome-hip4-signer`: the action
-//! hash, the digest and `r`, `s`, `v` must all be the reference's.
+//! JSON back through the strict reader, and hashes it: the action hash and the digest must
+//! be the reference's. The signatures over those digests are checked in
+//! `outcome-hip4-signer`'s own `tests/parity_python.rs`, so this crate needs no signer.
 //!
 //! Regenerate with `just vectors-update`; `just vectors` fails when the reference drifts.
 
 use alloy_primitives::{Address, B256};
-use outcome_hip4_signer::{address_of, sign_digest, sign_l1_action};
-use outcome_hip4_signing::{Chain, Context, Signature, agent_digest};
+use outcome_hip4_signing::{Chain, Context, agent_digest, connection_id};
 use outcome_hip4_trading::{
     Abstraction, AgentAction, AgentSetAbstraction, ApproveAgent, ApproveBuilderFee, AssetId,
     Builder, Cancel, CancelAction, Cloid, ModifyAction, Order, OrderAction, SetReferrer,
     SubBuilder, Tif, WirePrice, WireSize, format_outcome_price,
 };
 use serde_json::Value;
-
-/// Throwaway keys: `0x11…11` signs the approvals, `0x22…22` is the agent. Never fund these.
-const USER_KEY: [u8; 32] = [0x11; 32];
-const AGENT_KEY: [u8; 32] = [0x22; 32];
 
 /// What the generator printed to stderr. A file that silently lost vectors fails here.
 const L1_COUNT: usize = 36;
@@ -69,15 +65,6 @@ fn address(value: &Value, key: &str) -> Address {
 
 fn b256(value: &Value, key: &str) -> B256 {
     str_of(value, key).parse().unwrap()
-}
-
-fn signature(value: &Value) -> Signature {
-    let sig = &value["signature"];
-    Signature {
-        r: str_of(sig, "r").to_owned(),
-        s: str_of(sig, "s").to_owned(),
-        v: u8::try_from(u64_of(sig, "v")).unwrap(),
-    }
 }
 
 fn tif(text: &str) -> Tif {
@@ -193,30 +180,8 @@ fn build_user_signed(input: &Value, chain: Chain) -> (String, B256) {
 }
 
 #[test]
-fn keys_match_the_file() {
-    let v = vectors();
-    let keys = &v["keys"];
-    assert_eq!(
-        b256(keys, "userPrivateKey").as_slice(),
-        USER_KEY.as_slice(),
-        "user key constant"
-    );
-    assert_eq!(
-        b256(keys, "agentPrivateKey").as_slice(),
-        AGENT_KEY.as_slice(),
-        "agent key constant"
-    );
-    assert_eq!(address_of(&USER_KEY).unwrap(), address(keys, "userAddress"));
-    assert_eq!(
-        address_of(&AGENT_KEY).unwrap(),
-        address(keys, "agentAddress")
-    );
-}
-
-#[test]
 fn l1_vectors_match() {
     let v = vectors();
-    let agent = address_of(&AGENT_KEY).unwrap();
     for vector in v["l1"].as_array().unwrap() {
         let name = label(vector);
         let chain = chain(vector);
@@ -231,19 +196,12 @@ fn l1_vectors_match() {
             AgentAction::from_json(&reference).unwrap_or_else(|e| panic!("{name}: from_json: {e}"));
         assert_eq!(parsed, built, "{name}: parsed equals built");
 
-        let signed = sign_l1_action(&parsed, Context::new(nonce), chain, &AGENT_KEY).unwrap();
+        let hash = connection_id(&parsed, Context::new(nonce)).unwrap();
+        assert_eq!(hash, b256(vector, "actionHash"), "{name}: action hash");
         assert_eq!(
-            signed.action_hash,
-            b256(vector, "actionHash"),
-            "{name}: action hash"
-        );
-        let digest = agent_digest(chain, signed.action_hash);
-        assert_eq!(digest, b256(vector, "agentDigest"), "{name}: agent digest");
-        assert_eq!(signed.signature, signature(vector), "{name}: signature");
-        assert_eq!(
-            signed.signature.recover(digest).unwrap(),
-            agent,
-            "{name}: recovers"
+            agent_digest(chain, hash),
+            b256(vector, "agentDigest"),
+            "{name}: agent digest"
         );
     }
 }
@@ -251,7 +209,6 @@ fn l1_vectors_match() {
 #[test]
 fn user_signed_vectors_match() {
     let v = vectors();
-    let user = address_of(&USER_KEY).unwrap();
     for vector in v["userSigned"].as_array().unwrap() {
         let name = label(vector);
         let (json, digest) = build_user_signed(&vector["coreInput"], chain(vector));
@@ -261,9 +218,6 @@ fn user_signed_vectors_match() {
             "{name}: built JSON"
         );
         assert_eq!(digest, b256(vector, "digest"), "{name}: digest");
-        let sig = sign_digest(&USER_KEY, digest).unwrap();
-        assert_eq!(sig, signature(vector), "{name}: signature");
-        assert_eq!(sig.recover(digest).unwrap(), user, "{name}: recovers");
     }
 }
 
@@ -312,8 +266,16 @@ fn vector_set_covers_every_case() {
         "builder without sub-builders"
     );
     assert!(
+        has(&|a: &Value| a["builder"]["s"].as_array().is_some_and(|s| s.len() == 1)),
+        "one sub-builder"
+    );
+    assert!(
         has(&|a: &Value| a["builder"]["s"].as_array().is_some_and(|s| s.len() == 5)),
         "five sub-builders"
+    );
+    assert!(
+        has(&|a: &Value| a["type"] == "order" && a["orders"].as_array().unwrap().len() == 2),
+        "two-order batch"
     );
     let big = 1_u64 << 32;
     assert!(

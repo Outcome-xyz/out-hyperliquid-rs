@@ -1017,6 +1017,7 @@ dependencies = [
  "outcome-hip4-signing",
  "outcome-hip4-trading",
  "serde",
+ "serde_json",
  "thiserror",
 ]
 
@@ -1038,7 +1039,6 @@ name = "outcome-hip4-trading"
 version = "0.1.0"
 dependencies = [
  "alloy-primitives",
- "outcome-hip4-signer",
  "outcome-hip4-signing",
  "rmp-serde",
  "serde",

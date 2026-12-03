@@ -24,3 +24,4 @@ thiserror.workspace = true
 
 [dev-dependencies]
 outcome-hip4-trading = { version = "0.1.0", path = "../trading" }
+serde_json.workspace = true

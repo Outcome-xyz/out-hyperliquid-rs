@@ -27,7 +27,8 @@ app post:
   hex; the number is the same.
 
 The JSON goes to stdout and nothing else does; the vector counts go to stderr.
-Run with the Python SDK installed:
+Generated with hyperliquid-python-sdk 0.24.1 and eth-account 0.13.7 (pinned in
+the justfile). Run with the Python SDK installed:
 
     python3 tests/parity/generate-trading-vectors.py > tests/parity/trading-vectors.json
 """
@@ -91,8 +92,11 @@ APPROVE_BUILDER_FEE_TYPES = [
 
 
 def outcome_price(raw):
-    """hip4's `formatOutcomePrice` for prices below 1: five decimals, half-up,
-    trailing zeros dropped. Every raw price here is below 1."""
+    """The generator's own rendering of hip4's `formatOutcomePrice` for prices
+    below 1: five decimals, half-up, trailing zeros dropped. Every raw price here
+    is below 1. This rounding is not the SDK's (the SDK has no outcome-price
+    helper), so it is only a second implementation; tie and edge prices are pinned
+    by the hip4 vectors in `hip4/vectors/price-format.json`."""
     value = Decimal(raw)
     assert Decimal(0) <= value < Decimal(1), raw
     text = f"{value.quantize(Decimal('0.00001'), rounding=ROUND_HALF_UP):f}"
@@ -136,7 +140,8 @@ def order(asset, is_buy, price, size, tif, reduce_only=False, cloid=None):
         core["cloid"] = cloid
         request["cloid"] = Cloid.from_str(cloid)
     wire = order_request_to_order_wire(request, asset)
-    # The SDK's float rendering must agree with the price text the core signs.
+    # The rounding above is ours; the SDK only confirms that its float rendering
+    # prints the same text back, so the wire string is the one it would sign.
     assert wire["p"] == outcome_price(price), (wire["p"], price)
     assert wire["s"] == size, (wire["s"], size)
     return core, wire
@@ -164,6 +169,9 @@ def cancel_action(cancels):
 
 
 def modify_action(oid, single):
+    # The single `modify` shape is hip4's (`trading.modifyOrder`), not the SDK's:
+    # SDK 0.24.1 only builds `batchModify`. The SDK still hashes and signs it, and
+    # the hip4 vectors pin the shape itself.
     core_order, wire_order = single
     return {"kind": "modify", "oid": oid, "order": core_order}, {
         "type": "modify",

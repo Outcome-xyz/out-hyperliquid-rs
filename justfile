@@ -87,7 +87,9 @@ vectors:
     trap 'rm -rf "$(dirname "$venv")"' EXIT
     print "installing the reference SDK"
     python3 -m venv "$venv"
-    "$venv/bin/pip" install --quiet hyperliquid-python-sdk
+    # Pinned, and bumped on purpose: the committed vectors were generated with exactly
+    # these, so a red run means the code moved, not the reference.
+    "$venv/bin/pip" install --quiet hyperliquid-python-sdk==0.24.1 eth-account==0.13.7
     drifted=0
     for generator file in "${pairs[@]}"; do
       out=$(mktemp)
@@ -117,7 +119,7 @@ vectors-update:
     venv=$(mktemp -d)/venv
     trap 'rm -rf "$(dirname "$venv")"' EXIT
     python3 -m venv "$venv"
-    "$venv/bin/pip" install --quiet hyperliquid-python-sdk
+    "$venv/bin/pip" install --quiet hyperliquid-python-sdk==0.24.1 eth-account==0.13.7
     for generator file in "${pairs[@]}"; do
       "$venv/bin/python" "$generator" > "$file"
       print "updated  $file"
