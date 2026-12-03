@@ -151,6 +151,10 @@ async function main() {
     ["sellPartial", undefined, { filled: { oid, totalSz: "7", avgPx: "0.48" } }, { type: "market", side: "sell", price: undefined }],
     ["unmatched", undefined, { error: "Market order could not immediately match" }, { type: "market", side: "buy", price: undefined }],
   ].map(vector));
+  const roundedLimits = await Promise.all(["0.999994", "0.999995", "0.999999"].map(async input => {
+    const { action, connectionId } = await vector([input, undefined, { resting: { oid } }, { price: input }]);
+    return { input, action, connectionId };
+  }));
   const conversions = await Promise.all([
     ["splitOutcome", { outcome: 5, amount: "12.500" }],
     ["mergeOutcome", { outcome: 5, amount: "10.000" }],
@@ -160,6 +164,6 @@ async function main() {
     ["negateOutcome", { question: 3, outcome: 5, amount: "20" }],
   ].map(conversionVector));
   const schedules = await Promise.all([1800000060000, 1800000120000, null].map((time, i) => scheduleVector(time, 1800000000000 + i)));
-  console.log(JSON.stringify({ nonce, clientId, vectors, market, sizing: await sizingVector(), builder: await builderVector(), approvals: { mainnet: approvalVector(true), testnet: approvalVector(false) }, modify: await modifyVector(), batchModify: batchModifyVector(), schedules, conversions }, null, 2));
+  console.log(JSON.stringify({ nonce, clientId, vectors, market, sizing: await sizingVector(), builder: await builderVector(), approvals: { mainnet: approvalVector(true), testnet: approvalVector(false) }, modify: await modifyVector(), batchModify: batchModifyVector(), schedules, conversions, roundedLimits }, null, 2));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

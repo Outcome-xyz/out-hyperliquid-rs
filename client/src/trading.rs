@@ -164,6 +164,12 @@ impl LimitOrder {
         self
     }
 
+    /// Exact decimal price that will be signed and sent to the exchange.
+    #[must_use]
+    pub fn price(&self) -> &str {
+        &self.price
+    }
+
     /// Set the time in force. New orders default to good-til-canceled.
     #[must_use]
     pub const fn with_time_in_force(mut self, time_in_force: TimeInForce) -> Self {

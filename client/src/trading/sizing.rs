@@ -58,10 +58,12 @@ impl OrderSizing {
     }
 
     /// Build a decimal-size limit order, rounding the price half-up to five places.
+    /// An input below one can round to a wire price of one. Use [`LimitOrder::price`]
+    /// to display the signed price before submitting.
     /// The exchange enforces asset-specific size precision. For a strict price
     /// cap or floor use the exact-price constructors on [`LimitOrder`].
     /// # Errors
-    /// Rejects invalid decimals, zero size, rounded prices outside (0, 1),
+    /// Rejects invalid decimals, zero size, input prices at or above one, prices that round to zero,
     /// invalid mark prices, and orders below the selected minimum.
     pub fn limit(
         &self,
@@ -71,15 +73,19 @@ impl OrderSizing {
         shares: &str,
         check: NotionalCheck<'_>,
     ) -> Result<LimitOrder, ExchangeError> {
-        let price = decimal(price)?
+        let input_price = decimal(price)?;
+        if input_price >= 1 {
+            return Err(ExchangeError::InvalidOrder("input price must be below one"));
+        }
+        let price = input_price
             .with_scale_round(5, RoundingMode::HalfUp)
             .normalized();
         let shares = decimal(shares)?.normalized();
         let one = BigDecimal::from(1);
         let zero = BigDecimal::from(0);
-        if shares == zero || price <= zero || price >= one {
+        if shares == zero || price <= zero {
             return Err(ExchangeError::InvalidOrder(
-                "expected positive shares and a rounded price strictly between zero and one",
+                "expected positive shares and a positive rounded price",
             ));
         }
         let notional = match check {
