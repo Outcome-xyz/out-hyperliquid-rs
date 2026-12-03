@@ -82,6 +82,13 @@ impl AsyncExchangeClient {
         Ok(self)
     }
 
+    /// The network this client signs for. Use it to compute the digest a custody signer
+    /// signs before [`submit_signed`](Self::submit_signed).
+    #[must_use]
+    pub const fn chain(&self) -> Chain {
+        self.chain
+    }
+
     /// Report every submission to `observer`, for metrics or tracing.
     #[must_use]
     pub fn with_observer(mut self, observer: Arc<dyn Observer>) -> Self {

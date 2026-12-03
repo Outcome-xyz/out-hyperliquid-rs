@@ -291,6 +291,7 @@ fn deployer_reads_send_their_exact_variants_and_report_each_call() {
         .unwrap()
         .with_observer(recorder.clone())
         .deployer_limits("out")
+        .unwrap()
         .unwrap();
     assert_eq!(limits.n_daily_outcomes_remaining, 791);
     assert_eq!(

@@ -407,10 +407,10 @@ typed_reads! {
     /// Returns HTTP/JSON errors or an identity mismatch.
     fn trades(coin: &str) -> Vec<Trade> = TradesRequest { coin: coin.into() };
 
-    /// Read a venue's remaining deployer allowance.
+    /// Read a venue's remaining deployer allowance; `None` for an unknown venue.
     /// # Errors
     /// Returns HTTP/JSON errors, including a negative allowance.
-    fn deployer_limits(venue: &str) -> DeployerLimits = DeployerLimitsRequest { venue: venue.into() };
+    fn deployer_limits(venue: &str) -> Option<DeployerLimits> = DeployerLimitsRequest { venue: venue.into() };
 
     /// Read the exchange status, including the server clock.
     /// # Errors

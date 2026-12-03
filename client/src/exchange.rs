@@ -94,7 +94,9 @@ pub fn may_send(entry: &DeployerEntry, user: Address, action: &OutcomeDeploy) ->
 
 /// Reads the identity an accepted deploy response carries, given the action and the payload
 /// [`ExchangeClient::submit`] returned for it. `None` for operations that create no
-/// outcome (settlement, sub-deployer grants). For a registration it reads `data.outcome`
+/// outcome (settlement, sub-deployer grants). A question registration, which creates
+/// several outcomes, is always `Unassigned`. For a single-outcome registration it reads
+/// `data.outcome`
 /// when the reply carries one; anything without a valid index (including every reply
 /// observed so far, which is `{"type":"default"}`) is [`DeployAcceptance::Unassigned`]:
 /// it was accepted, so find it in `outcomeMeta`. Index 0 is treated as no index.
@@ -102,8 +104,9 @@ pub fn may_send(entry: &DeployerEntry, user: Address, action: &OutcomeDeploy) ->
 pub fn deploy_acceptance(action: &OutcomeDeploy, response: &Value) -> Option<DeployAcceptance> {
     match action.operation {
         Operation::RegisterStandaloneOutcomeFromTemplate(_)
-        | Operation::RegisterQuestionFromTemplate(_)
         | Operation::RegisterAndAssociateNamedOutcomeFromTemplate(_) => Some(assignment(response)),
+        // One index cannot name the several outcomes a question registration creates.
+        Operation::RegisterQuestionFromTemplate(_) => Some(DeployAcceptance::Unassigned),
         _ => None,
     }
 }
@@ -303,6 +306,13 @@ impl ExchangeClient {
         self.http = http(timeout)?;
         self.timeout = timeout;
         Ok(self)
+    }
+
+    /// The network this client signs for. Use it to compute the digest a custody signer
+    /// signs before [`submit_signed`](Self::submit_signed).
+    #[must_use]
+    pub const fn chain(&self) -> Chain {
+        self.chain
     }
 
     /// Report every submission to `observer`, for metrics or tracing.

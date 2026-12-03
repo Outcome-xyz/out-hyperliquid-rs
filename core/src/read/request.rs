@@ -228,7 +228,8 @@ pub struct DeployerLimits {
     pub n_active_outcomes_remaining: u64,
 }
 
-/// The remaining allowance of one venue. Negative values are refused by decoding.
+/// The remaining allowance of one venue: `None` when the exchange knows no such venue.
+/// Negative values are refused by decoding.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct DeployerLimitsRequest {
@@ -249,14 +250,14 @@ impl DeployerLimitsRequest {
 impl sealed::Sealed for DeployerLimitsRequest {}
 
 impl Request for DeployerLimitsRequest {
-    type Output = DeployerLimits;
+    type Output = Option<DeployerLimits>;
     fn kind(&self) -> &'static str {
         "outcomeDeployerLimits"
     }
     fn payload(&self) -> Value {
         json!({"type": "outcomeDeployerLimits", "venue": self.venue})
     }
-    fn decode(&self, body: Value) -> Result<DeployerLimits, Error> {
+    fn decode(&self, body: Value) -> Result<Option<DeployerLimits>, Error> {
         Ok(serde_json::from_value(body)?)
     }
 }
@@ -615,11 +616,16 @@ mod tests {
 
     #[test]
     fn deployer_limits_refuse_a_negative_allowance() {
-        let ok = DeployerLimitsRequest {
-            venue: "out".into(),
-        }
-        .decode(json!({"nDailyOutcomesRemaining": 791, "nActiveOutcomesRemaining": 5}))
-        .unwrap();
+        let ok = DeployerLimitsRequest::new("out")
+            .decode(json!({"nDailyOutcomesRemaining": 791, "nActiveOutcomesRemaining": 5}))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            DeployerLimitsRequest::new("zzzz")
+                .decode(Value::Null)
+                .unwrap(),
+            None
+        );
         assert_eq!(ok.n_active_outcomes_remaining, 5);
         assert!(
             DeployerLimitsRequest {
