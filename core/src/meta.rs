@@ -100,6 +100,10 @@ pub struct DeployerEntry {
     pub deployer: String,
     /// Two to four lowercase letters, globally unique and never released.
     pub venue: String,
+    /// Published operation names and their authorized addresses, in wire order.
+    /// Older snapshots omit this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sub_deployers: Option<Vec<(String, Vec<String>)>>,
 }
 
 /// The `outcomeMeta` response.
@@ -209,6 +213,7 @@ mod tests {
             deployers: Some(vec![DeployerEntry {
                 deployer: "0xa8d106881abe9a0b6ffd367788d6af91439d37f6".to_owned(),
                 venue: "zzz".to_owned(),
+                sub_deployers: None,
             }]),
             ..OutcomeMeta::default()
         };

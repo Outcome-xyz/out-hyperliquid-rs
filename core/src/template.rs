@@ -357,7 +357,7 @@ impl ValidateOptions {
 /// One thing wrong with a proposed instantiation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TemplateProblem {
-    /// The keyword at fault.
+    /// The keyword or rendered display field at fault.
     pub keyword: String,
     /// What is wrong with it, ready to show a user.
     pub problem: String,
@@ -411,9 +411,8 @@ pub fn validate_keyword_value(
             }
             None
         }
-        KeywordHint::UInt => {
-            (!is_uint(value)).then(|| "Whole number, no sign or leading zeros".to_owned())
-        }
+        KeywordHint::UInt => (!is_uint(value) || value.parse::<u64>().is_err())
+            .then(|| "Expected a u64 with no sign or leading zeros".to_owned()),
         KeywordHint::UDecimal => (!is_udecimal(value))
             .then(|| "Decimal, no sign, exponent, or trailing zeros".to_owned()),
         KeywordHint::ShortString => (value.chars().count() > MAX_SHORT_STRING_LENGTH)
@@ -495,6 +494,32 @@ pub fn validate_instance(
                 problem,
             });
         }
+    }
+    let mut check_display = |field: &str, text: &str, limit| {
+        // Missing values already have an error; their placeholder length is irrelevant.
+        if placeholders_in(text)
+            .iter()
+            .all(|key| values.contains_key(key))
+            && render(text, values).chars().count() > limit
+        {
+            problems.push(TemplateProblem {
+                keyword: field.to_owned(),
+                problem: format!("Rendered {field} exceeds {limit} characters"),
+            });
+        }
+    };
+    let name_limit = if matches!(template.role, Role::QuestionOutcome { .. }) {
+        25
+    } else {
+        70
+    };
+    check_display("name", &template.name, name_limit);
+    if let Role::StandaloneOutcome {
+        side_names: Some([first, second]),
+    } = &template.role
+    {
+        check_display("sideNames[0]", first, 10);
+        check_display("sideNames[1]", second, 10);
     }
     problems
 }
