@@ -137,6 +137,19 @@ the client default with `LimitOrder::with_builder_fee`. Market orders use the
 selected client's default. All submitted orders in a batch must resolve to the
 same builder, rate, and splits. [Hyperliquid builder codes](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/builder-codes)
 
+Use `ExchangeClient::convert_shares` to split quote tokens into paired Yes and No
+shares, or redeem pairs for quote tokens. Pass the outcome ID from metadata.
+Both outcome and question merges accept `MergeAmount::Exact("12.5")` or
+`MergeAmount::All` for the maximum available. `NegateOutcome` converts No shares
+of one outcome to Yes shares of every other outcome in its question.
+
+```rust
+use outcome_hip4_client::trading::ShareConversion;
+
+let split = ShareConversion::SplitOutcome { outcome: 5, amount: "12.5" };
+client.convert_shares(split, context, signer, sign)?;
+```
+
 For batches, use `ExchangeClient::place_limits` with distinct client IDs or
 `cancel_orders` with exchange order IDs and their outcome sides. Each call signs
 one request. Inspect every result in input order: some entries can succeed while

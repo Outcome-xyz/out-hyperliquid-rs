@@ -58,7 +58,14 @@ struct Request<'a, A> {
 #[serde(tag = "status", rename_all = "lowercase")]
 enum Reply {
     Ok { response: Option<Value> },
-    Err { response: String },
+    Err { response: Rejection },
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Rejection {
+    Message(String),
+    Detail { error: String },
 }
 
 /// Synchronous exchange client. Signed requests are never automatically retried.
@@ -249,7 +256,9 @@ impl ExchangeClient {
         }
         match serde_json::from_slice::<Reply>(&bytes) {
             Ok(Reply::Ok { response }) if status.is_success() => Ok(response),
-            Ok(Reply::Err { response }) => Err(ExchangeError::Rejected(response)),
+            Ok(Reply::Err {
+                response: Rejection::Message(message) | Rejection::Detail { error: message },
+            }) => Err(ExchangeError::Rejected(message)),
             _ => Err(unknown(format!(
                 "unexpected exchange response (HTTP {status})"
             ))),

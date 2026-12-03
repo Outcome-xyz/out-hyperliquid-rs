@@ -1,6 +1,8 @@
 //! Retail outcome orders, amendments and cancellations.
 use std::num::NonZeroU64;
 
+mod conversion;
+pub use conversion::{MergeAmount, ShareConversion};
 mod builder;
 pub use builder::BuilderFee;
 mod sizing;

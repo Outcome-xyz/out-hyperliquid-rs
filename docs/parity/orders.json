@@ -525,5 +525,68 @@
       },
       "connectionId": "0xac7c70247d7c0d20393a37f9fda8a2f375303acf3d94b47933f10841422cdbb5"
     }
+  ],
+  "conversions": [
+    {
+      "action": {
+        "type": "userOutcome",
+        "splitOutcome": {
+          "outcome": 5,
+          "amount": "12.5"
+        }
+      },
+      "connectionId": "0xc19750234a17cf48e0d5de7da06bcf99a346b73260a1b5655b16c0f9e15c5eaa"
+    },
+    {
+      "action": {
+        "type": "userOutcome",
+        "mergeOutcome": {
+          "outcome": 5,
+          "amount": "10"
+        }
+      },
+      "connectionId": "0x028927a8dfa36dc482cac305f6071d25d86db2a90a067097e008cf6be9706664"
+    },
+    {
+      "action": {
+        "type": "userOutcome",
+        "mergeOutcome": {
+          "outcome": 5,
+          "amount": null
+        }
+      },
+      "connectionId": "0x0e11d3e7f36166f78a28c2452461483b3e6fd22d85f0a0a3f7026c575b3545f1"
+    },
+    {
+      "action": {
+        "type": "userOutcome",
+        "mergeQuestion": {
+          "question": 3,
+          "amount": "0.01"
+        }
+      },
+      "connectionId": "0x43bee19ddfe15ab3bc196108fe7e1622a7f4790f9d673e2b5781c4ee9a6df06c"
+    },
+    {
+      "action": {
+        "type": "userOutcome",
+        "mergeQuestion": {
+          "question": 3,
+          "amount": null
+        }
+      },
+      "connectionId": "0x94632a97aeac6c39c2812f374e44c272f132d7c07429f4652a3146ad57be6bf4"
+    },
+    {
+      "action": {
+        "type": "userOutcome",
+        "negateOutcome": {
+          "question": 3,
+          "outcome": 5,
+          "amount": "20"
+        }
+      },
+      "connectionId": "0x46505bf14d81d5e621455d10b20b9f348fc07f6e476b37cd2582117aa6a83a02"
+    }
   ]
 }
