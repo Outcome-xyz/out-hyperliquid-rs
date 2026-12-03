@@ -19,7 +19,9 @@ exclude = ["tests/parity_*.rs"]
 workspace = true
 
 [dependencies]
-outcome-hip4-signing = { version = "0.1.0", path = "../signing" }
+# `recovery` is named rather than taken from the defaults: `Signature::from_parts`, which
+# builds the wire signature, is only compiled with it.
+outcome-hip4-signing = { version = "0.1.0", path = "../signing", default-features = false, features = ["recovery"] }
 alloy-primitives.workspace = true
 k256.workspace = true
 serde.workspace = true
