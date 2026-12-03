@@ -290,14 +290,18 @@ fn sign_agent_action_refuses_unknown_type() {
 #[test]
 fn unsupported_action_escapes_control_characters_in_the_type() {
     // JSON `\n` and `\u0000` decode to a real newline and NUL; the message must not carry them.
-    let odd = r#"{"type":"a\nb\u0000c\u001bd","x":1}"#;
+    // Also DEL (U+007F) and the line separator U+2028, which some log viewers break on.
+    let odd = r#"{"type":"a\nb\u0000c\u001bd\u007fe\u2028f","x":1}"#;
     let e = sign_agent_action(odd, 1, Network::Mainnet, &AGENT_KEY).unwrap_err();
     let CoreError::UnsupportedAction { kind } = &e else {
         panic!("{e:?}");
     };
-    assert_eq!(kind, r"a\nb\0c\u{1b}d");
+    assert_eq!(kind, r"a\nb\0c\u{1b}d\u{7f}e\u{2028}f");
     let text = e.to_string();
-    assert!(!text.chars().any(char::is_control), "{text:?}");
+    assert!(
+        !text.chars().any(|c| c.is_control() || c == '\u{2028}'),
+        "{text:?}"
+    );
 }
 
 #[test]
