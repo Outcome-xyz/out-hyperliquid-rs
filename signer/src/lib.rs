@@ -121,7 +121,9 @@ pub fn sign_digest(key: &[u8], digest: B256) -> Result<Signature, Error> {
 ///
 /// The hash is the action's connection id under `context`; the signed digest is the
 /// phantom `Agent` struct for `chain`. The nonce, and any vault or expiry, come from the
-/// caller's `context`.
+/// caller's `context`. Callers must not set a vault or an expiry: no action in this
+/// workspace is signed with either, and the exchange checks the hash against the fields it
+/// is posted.
 ///
 /// # Errors
 ///

@@ -120,8 +120,18 @@ fn invalid_keys_are_refused() {
         );
     }
 
-    // n - 1 is the largest key there is.
+    // n - 1 is the largest key there is, and 1 the smallest.
     assert!(address_of(&order_plus(-1)).is_ok());
+    let mut one = [0u8; 32];
+    one[31] = 1;
+    // The key 1 signs as the generator point G.
+    assert_eq!(
+        address_of(&one).unwrap(),
+        address!("7E5F4552091A69125d5DfCb7b8C2659029395Bdf")
+    );
+    let digest = keccak256(b"smallest key");
+    let sig = sign_digest(&one, digest).unwrap();
+    assert_eq!(sig.recover(digest).unwrap(), address_of(&one).unwrap());
 }
 
 #[test]
@@ -158,8 +168,8 @@ fn sign_l1_action_hash_matches_connection_id() {
     }
 }
 
-/// Agent-signed actions as `@outcome.xyz/hip4` produced them with the agent key `0x22…22`
-/// (viem `privateKeyToAccount`), read here through the strict reader and signed by this
+/// Agent-signed actions as `@outcome.xyz/hip4` `1.2.0-beta.2` produced them with the agent
+/// key `0x22…22` (viem `privateKeyToAccount`), read here through the strict reader and signed by this
 /// crate: same action hash, same `r`, `s` and `v`.
 #[test]
 fn hip4_agent_signatures_are_reproduced() {
