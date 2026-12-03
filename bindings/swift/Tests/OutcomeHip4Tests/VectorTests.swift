@@ -52,7 +52,9 @@ final class VectorTests: XCTestCase {
     }
 
     private func uint64(_ object: [String: Any], _ key: String) throws -> UInt64 {
-        try XCTUnwrap((object[key] as? NSNumber)?.uint64Value, "\(key) is an integer")
+        // Through the text, so a fractional or negative number fails instead of truncating.
+        try XCTUnwrap(
+            (object[key] as? NSNumber).flatMap { UInt64($0.stringValue) }, "\(key) is an integer")
     }
 
     private func uint32(_ object: [String: Any], _ key: String) throws -> UInt32 {
@@ -84,6 +86,8 @@ final class VectorTests: XCTestCase {
     }
 
     /// Parses JSON text into Foundation objects, for a comparison that ignores key order.
+    /// Foundation equality also takes `true` for `1` and `1` for `1.0`; the exact wire form is
+    /// pinned by the hash and signature checks, which run on the built text.
     private func jsonValue(_ text: String) throws -> NSObject {
         try XCTUnwrap(
             JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])
@@ -270,6 +274,41 @@ final class VectorTests: XCTestCase {
             }
         }
     }
+
+    // MARK: Refusals
+
+    func testOversizedActionJsonThrowsInputTooLarge() throws {
+        var key = try agentKey(vectorFile("l1-actions.json"))
+        defer { key.resetBytes(in: 0 ..< key.count) }
+        // A valid action padded with whitespace past the 256 KiB cap: refused before it is read.
+        let maxBytes = 256 * 1024
+        let padded = try buildSetReferrer(code: "OUTCOME") + String(repeating: " ", count: maxBytes)
+        XCTAssertThrowsError(
+            try signAgentAction(actionJson: padded, nonce: 1, network: .mainnet, key: key)
+        ) { error in
+            guard case let CoreError.InputTooLarge(len, max) = error else {
+                return XCTFail("\(error)")
+            }
+            XCTAssertEqual(len, UInt64(padded.utf8.count))
+            XCTAssertEqual(max, UInt64(maxBytes))
+        }
+    }
+
+    func testUnsupportedActionTypeThrows() throws {
+        var key = try agentKey(vectorFile("l1-actions.json"))
+        defer { key.resetBytes(in: 0 ..< key.count) }
+        let withdraw = #"{"type":"withdraw3","destination":"0x0000000000000000000000000000000000000000","amount":"1","time":1}"#
+        XCTAssertThrowsError(
+            try signAgentAction(actionJson: withdraw, nonce: 1, network: .mainnet, key: key)
+        ) { error in
+            guard case let CoreError.UnsupportedAction(kind) = error else {
+                return XCTFail("\(error)")
+            }
+            XCTAssertEqual(kind, "withdraw3")
+        }
+    }
+
+    // MARK: Key slices
 
     func testKeyDataSliceSignsLikeFreshData() throws {
         let file = try vectorFile("l1-actions.json")
