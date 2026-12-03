@@ -177,9 +177,11 @@ impl Serialize for Cloid {
 
 /// One order on the wire: `{a, b, p, s, r, t, c?}`.
 ///
-/// The fields are public so an order can be read back; [`OrderAction::new`] and
-/// [`crate::ModifyAction::new`] check the price again, so an order put together field by
-/// field obeys the same rule as one from [`Order::limit`].
+/// The fields are public for field access: a caller can read an order's values directly.
+/// That is not deserialisation; JSON is read only through
+/// [`crate::AgentAction::from_json`]. [`OrderAction::new`] and [`crate::ModifyAction::new`]
+/// check the price again, so an order put together field by field obeys the same rule as
+/// one from [`Order::limit`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Order {
     /// Asset id of the outcome side.

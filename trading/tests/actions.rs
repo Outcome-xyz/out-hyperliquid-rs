@@ -1,12 +1,13 @@
 //! The trading actions in wire form: JSON key order, the builder rules and the `MessagePack`
 //! bytes the exchange hashes.
 
-use alloy_primitives::{Address, address};
-use outcome_hip4_signing::encode;
+use alloy_primitives::{Address, B256, address, b256};
+use outcome_hip4_signing::{Chain, encode};
 use outcome_hip4_trading::{
-    Abstraction, AgentAction, AgentSetAbstraction, AssetId, Builder, Cancel, CancelAction, Cloid,
-    Error, MAX_SUB_BUILDERS, ModifyAction, Order, OrderAction, SUB_BUILDER_SHARE_TOTAL,
-    SetReferrer, SubBuilder, Tif, WirePrice, WireSize, asset_id,
+    Abstraction, AgentAction, AgentSetAbstraction, ApproveAgent, ApproveBuilderFee, AssetId,
+    Builder, Cancel, CancelAction, Cloid, Error, MAX_SUB_BUILDERS, ModifyAction, Order,
+    OrderAction, SUB_BUILDER_SHARE_TOTAL, SetReferrer, SubBuilder, Tif, WirePrice, WireSize,
+    asset_id,
 };
 use serde::Serialize;
 
@@ -946,6 +947,167 @@ fn from_json_refuses_non_wire_json() {
         match AgentAction::from_json(json) {
             Ok(action) => panic!("{case}: accepted {json} as {action:?}"),
             Err(error) => assert_eq!(kind(&error), *expected, "{case}: {json}: {error}"),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Approvals (signed by the account's wallet, not by the agent key)
+// ---------------------------------------------------------------------------
+
+/// The address of throwaway key `0x22…22`, checksummed on purpose.
+const AGENT: Address = address!("1563915e194D8CfBA1943570603F7606A3115508");
+
+#[test]
+fn approvals_post_the_hip4_fields() {
+    let agent = ApproveAgent::new(Chain::Mainnet, AGENT, "Outcome-1a2b3c4d", 1);
+    assert_eq!(
+        json(&agent),
+        r#"{"type":"approveAgent","signatureChainId":"0xa4b1","hyperliquidChain":"Mainnet","agentAddress":"0x1563915e194d8cfba1943570603f7606a3115508","agentName":"Outcome-1a2b3c4d","nonce":1}"#
+    );
+    let agent = ApproveAgent::new(Chain::Testnet, AGENT, "Outcome-1a2b3c4d", 1);
+    assert_eq!(
+        json(&agent),
+        r#"{"type":"approveAgent","signatureChainId":"0x66eee","hyperliquidChain":"Testnet","agentAddress":"0x1563915e194d8cfba1943570603f7606a3115508","agentName":"Outcome-1a2b3c4d","nonce":1}"#
+    );
+
+    let fee = ApproveBuilderFee::new(Chain::Mainnet, BUILDER, "1%", 1).unwrap();
+    assert_eq!(
+        json(&fee),
+        r#"{"type":"approveBuilderFee","signatureChainId":"0xa4b1","hyperliquidChain":"Mainnet","maxFeeRate":"1%","builder":"0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704","nonce":1}"#
+    );
+    let fee = ApproveBuilderFee::new(Chain::Testnet, BUILDER, "1%", 1).unwrap();
+    assert_eq!(
+        json(&fee),
+        r#"{"type":"approveBuilderFee","signatureChainId":"0x66eee","hyperliquidChain":"Testnet","maxFeeRate":"1%","builder":"0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704","nonce":1}"#
+    );
+}
+
+#[test]
+fn approval_accessors_return_what_was_given() {
+    let agent = ApproveAgent::new(
+        Chain::Testnet,
+        AGENT,
+        "Outcome valid_until 1767225600000",
+        7,
+    );
+    assert_eq!(agent.chain(), Chain::Testnet);
+    assert_eq!(agent.agent_address(), AGENT);
+    assert_eq!(agent.agent_name(), "Outcome valid_until 1767225600000");
+    assert_eq!(agent.nonce(), 7);
+
+    let fee = ApproveBuilderFee::new(Chain::Mainnet, BUILDER, "0.1%", 9).unwrap();
+    assert_eq!(fee.chain(), Chain::Mainnet);
+    assert_eq!(fee.builder(), BUILDER);
+    assert_eq!(fee.max_fee_rate(), "0.1%");
+    assert_eq!(fee.nonce(), 9);
+}
+
+#[test]
+fn approve_builder_fee_rate_rules() {
+    for ok in ["1%", "0.1%", "0.001%", "10%", "0%", "0.05%", "100%"] {
+        assert!(
+            ApproveBuilderFee::new(Chain::Mainnet, BUILDER, ok, 1).is_ok(),
+            "{ok:?} should be accepted"
+        );
+    }
+    for bad in [
+        "", "1", "1.0%", "0.10%", "01%", "00%", ".1%", "1.%", "-1%", "+1%", " 1%", "1% ", "1%%",
+        "1e-3%", "0x1%", "%", "1,5%", "١%",
+    ] {
+        match ApproveBuilderFee::new(Chain::Mainnet, BUILDER, bad, 1) {
+            Ok(fee) => panic!("{bad:?} accepted as {fee:?}"),
+            Err(error) => assert_eq!(kind(&error), "MaxFeeRate", "{bad:?}: {error}"),
+        }
+    }
+}
+
+/// Digests computed by hip4 `1.4.0`'s `getAgentApprovalTypedData` and
+/// `getBuilderFeeApprovalTypedData`, hashed with viem `2.48.1`'s `hashTypedData`.
+#[test]
+fn approval_digests_match_hip4() {
+    let cases: [(B256, B256); 8] = [
+        (
+            ApproveAgent::new(Chain::Mainnet, AGENT, "Outcome-1a2b3c4d", 1)
+                .digest()
+                .unwrap(),
+            b256!("ba4e7ccb2e358edc3b5c38ebbe075aabe262ed55f7bab8cc509af4bfc26e8e2f"),
+        ),
+        (
+            ApproveAgent::new(Chain::Testnet, AGENT, "Outcome-1a2b3c4d", 1)
+                .digest()
+                .unwrap(),
+            b256!("032990081fa75620a348d0f0ea0d33c052457f6c84d005f191984eb8e37ab5a1"),
+        ),
+        (
+            ApproveAgent::new(
+                Chain::Mainnet,
+                AGENT,
+                "Outcome valid_until 1767225600000",
+                1_733_212_800_000,
+            )
+            .digest()
+            .unwrap(),
+            b256!("1a8b2eb88b7daa982eeebab1c7df87aada11a4f2bc70b6d7308c183371ab8741"),
+        ),
+        (
+            ApproveAgent::new(
+                Chain::Testnet,
+                AGENT,
+                "Outcome valid_until 1767225600000",
+                1_733_212_800_000,
+            )
+            .digest()
+            .unwrap(),
+            b256!("b76b1ad68a2ac643767c04a584c97dab95f4c191d49aad857e830e9449da0f68"),
+        ),
+        (
+            ApproveBuilderFee::new(Chain::Mainnet, BUILDER, "1%", 1)
+                .unwrap()
+                .digest()
+                .unwrap(),
+            b256!("984b9f9cf9facce65db18dd867457a7e6b44da848065537d37f63804dd5ad8fe"),
+        ),
+        (
+            ApproveBuilderFee::new(Chain::Testnet, BUILDER, "1%", 1)
+                .unwrap()
+                .digest()
+                .unwrap(),
+            b256!("cec69012dd1c900aa423ad4f268c579d8df9aa2cb85b5944761c76f2f67e37f2"),
+        ),
+        (
+            ApproveBuilderFee::new(Chain::Mainnet, BUILDER, "0.1%", 1_733_212_800_000)
+                .unwrap()
+                .digest()
+                .unwrap(),
+            b256!("39b3c35a5f756b4732bc6fbdee1c0bd2d8a3f807ca925da1a4462822d818d83a"),
+        ),
+        (
+            ApproveBuilderFee::new(Chain::Testnet, BUILDER, "0.1%", 1_733_212_800_000)
+                .unwrap()
+                .digest()
+                .unwrap(),
+            b256!("5414136e1c31f0497f4d61f70e6896e846afd8e8f25a2fe0eb312cb7467d1c5c"),
+        ),
+    ];
+    for (index, (got, want)) in cases.iter().enumerate() {
+        assert_eq!(got, want, "case {index}");
+    }
+}
+
+#[test]
+fn approvals_are_not_agent_actions() {
+    let agent = json(&ApproveAgent::new(
+        Chain::Mainnet,
+        AGENT,
+        "Outcome-1a2b3c4d",
+        1,
+    ));
+    let fee = json(&ApproveBuilderFee::new(Chain::Mainnet, BUILDER, "1%", 1).unwrap());
+    for text in [agent, fee] {
+        match AgentAction::from_json(&text) {
+            Ok(action) => panic!("agent key would sign {action:?}"),
+            Err(error) => assert_eq!(kind(&error), "UnsupportedAction", "{text}"),
         }
     }
 }

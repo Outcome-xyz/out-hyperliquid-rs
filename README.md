@@ -129,8 +129,9 @@ unconfirmed refresh can leave the prior deadline active.
 | Decode outcomes and their parent questions, inspect venue permissions, or validate and render market templates | [`outcome-hip4-core`](core/src/lib.rs) |
 | Build actions to activate a venue, register or settle markets, or grant sub-deployer permissions | [`outcome-hip4-deployer`](deployer/src/lib.rs) |
 | Compute signing digests for a single signer or multisig, or recover the address that signed a digest | [`outcome-hip4-signing`](signing/src/lib.rs) |
+| Build order, cancel, modify, referrer and account-mode actions with a builder and sub-builders, turn price text into outcome wire form, or get the approval typed data a wallet signs. No keys, no network | [`outcome-hip4-trading`](trading/src/lib.rs) |
 
-Core, deployer, and signing work offline by default. Applications supply their own signer. TypeScript users can use the [companion SDK](https://github.com/Outcome-xyz/hip4).
+Core, deployer, signing, and trading work offline by default. Applications supply their own signer. TypeScript users can use the [companion SDK](https://github.com/Outcome-xyz/hip4).
 
 ## Signing deployer actions
 

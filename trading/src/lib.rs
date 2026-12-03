@@ -1,9 +1,9 @@
 //! Hyperliquid HIP-4 trading actions, ready for a signer.
 //!
-//! This crate builds and checks the actions an agent key signs for a trader: the wire
-//! decimals they carry and the price text that goes into them. It holds no key, opens no
-//! socket and makes no nonce; the hashes it hands on are computed by
-//! `outcome-hip4-signing`.
+//! This crate builds and checks the actions an agent key signs for a trader, the wire
+//! decimals they carry and the price text that goes into them, and the two approvals the
+//! trader's wallet signs first. It holds no key, opens no socket and makes no nonce; the
+//! hashes it hands on are computed by `outcome-hip4-signing`.
 //!
 //! # Wire form
 //!
@@ -38,6 +38,14 @@
 //! string escape the wire would not write) with a named error. It never normalises: what
 //! it returns writes back as the same JSON value it read, so the core signs what the app
 //! holds.
+//!
+//! # Approvals
+//!
+//! [`ApproveAgent`] and [`ApproveBuilderFee`] are the two actions the account's own wallet
+//! signs, once, before an agent key can trade with a builder: each writes the JSON the
+//! exchange is posted and gives the EIP-712 digest the wallet signs (through
+//! `outcome_hip4_signing::user_signed_digest`, with `signatureChainId` `0xa4b1` on mainnet
+//! and `0x66eee` on testnet). They are not agent actions, so `from_json` does not read them.
 
 /// A literal string on the wire, such as an action's `type`: serializes as the literal
 /// and reads back only from that literal, so a stored action cannot be relabelled.
@@ -70,6 +78,7 @@ macro_rules! wire_tag {
 }
 
 mod account;
+mod approval;
 mod builder;
 mod cancel;
 mod decimal;
@@ -79,6 +88,7 @@ mod parse;
 mod price;
 
 pub use account::{Abstraction, AgentSetAbstraction, SetReferrer};
+pub use approval::{ApproveAgent, ApproveBuilderFee};
 pub use builder::{Builder, MAX_SUB_BUILDERS, SUB_BUILDER_SHARE_TOTAL, SubBuilder};
 pub use cancel::{Cancel, CancelAction, ModifyAction};
 pub use decimal::{WirePrice, WireSize};
