@@ -694,3 +694,142 @@ fn protected_orders_send_one_ioc_at_the_callers_bound() {
         );
     }
 }
+
+fn replacement_order(
+    byte: u8,
+    price: &str,
+    shares: u64,
+) -> outcome_hip4_client::trading::LimitOrder {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, LimitOrder, OrderId, TimeInForce},
+    };
+    LimitOrder::new(
+        OrderId::new(
+            27_590,
+            Side::First,
+            alloy_primitives::B128::repeat_byte(byte),
+        )
+        .unwrap(),
+        Direction::Buy,
+        price,
+        shares.try_into().unwrap(),
+    )
+    .unwrap()
+    .with_time_in_force(TimeInForce::PostOnly)
+}
+
+#[test]
+fn batch_modify_matches_reference_and_reconciles_replacement_id() {
+    use outcome_hip4_client::trading::OrderReceipt;
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let reference = &fixture["batchModify"];
+    let oid = 66_405_125_062;
+    let cid = |byte| alloy_primitives::B128::repeat_byte(byte);
+    let amendments = [
+        (oid, replacement_order(4, "0.49", 21)),
+        (oid + 1, replacement_order(5, "0.47", 22)),
+    ];
+    let reply = |statuses| json!({"status":"ok","response":{"type":"batchModify","data":{"statuses":statuses}}});
+    let (url, task) = server(vec![
+        reply(json!([{"error":"original already canceled"},{"resting":{"oid":91}}])),
+        json!({"status":"order","order":{"status":"open","statusTimestamp":3,"order":{"coin":"#275900","side":"B","limitPx":"0.47","sz":"22","origSz":"22","oid":91,"timestamp":2,"cloid":format!("{:#x}",cid(5))}}}),
+        json!({"status":"ok","response":{"type":"default"}}),
+        json!({"status":"ok"}),
+        reply(json!([{"resting":{"oid":92}}])),
+        reply(json!([null,{"filled":{"oid":93,"totalSz":"4","avgPx":"0.46"}}])),
+        json!({"status":"err","response":"batch rejected"}),
+        Value::Null,
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let first = client
+        .modify_orders(&amendments, Context::new(1), signer, |digest| {
+            assert_eq!(
+                digest,
+                outcome_hip4_signing::agent_digest(
+                    Chain::Testnet,
+                    reference["connectionId"].as_str().unwrap().parse().unwrap()
+                )
+            );
+            Ok(sign(&key, digest))
+        })
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(&first[..],[Err(ExchangeError::Rejected(s)),Ok(OrderReceipt::Resting{oid:91})] if s=="original already canceled")
+    );
+    let status = InfoClient::new(&url)
+        .unwrap()
+        .order_status(Address::repeat_byte(2), cid(5))
+        .unwrap()
+        .unwrap();
+    assert_eq!(status.order.oid, 91);
+    assert_eq!(
+        (
+            status.status.as_str(),
+            status.order.limit_px.as_str(),
+            status.order.sz.as_str()
+        ),
+        ("open", "0.47", "22")
+    );
+    let submit = |nonce| {
+        client.modify_orders(&amendments, Context::new(nonce), signer, |d| {
+            Ok(sign(&key, d))
+        })
+    };
+    for n in [2, 3] {
+        assert!(submit(n).unwrap().is_none());
+    }
+    assert!(matches!(
+        submit(4),
+        Err(ExchangeError::Unconfirmed { nonce: 4, .. })
+    ));
+    let entries = submit(5).unwrap().unwrap();
+    assert!(matches!(
+        &entries[..],
+        [
+            Err(ExchangeError::Unconfirmed { nonce: 5, .. }),
+            Ok(OrderReceipt::PartiallyFilled { oid: 93, .. })
+        ]
+    ));
+    assert!(matches!(submit(6),Err(ExchangeError::Rejected(s)) if s=="batch rejected"));
+    assert!(matches!(
+        submit(7),
+        Err(ExchangeError::Unconfirmed { nonce: 7, .. })
+    ));
+    let requests = task.join().unwrap();
+    assert_eq!(requests.len(), 8);
+    assert_eq!(requests[0]["action"], reference["action"]);
+    assert_eq!(requests[1]["oid"], format!("{:#x}", cid(5)));
+}
+
+#[test]
+fn batch_modify_validates_before_signing() {
+    use outcome_hip4_client::trading::LimitOrder;
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, "http://127.0.0.1:1").unwrap();
+    let signer = Address::ZERO;
+    let no_write = |items: &[(u64, LimitOrder)]| {
+        client.modify_orders(items, Context::new(8), signer, |_| {
+            panic!("unexpected signer call")
+        })
+    };
+    assert!(no_write(&[]).unwrap().unwrap().is_empty());
+    assert!(matches!(
+        no_write(&[
+            (1, replacement_order(4, "0.49", 21)),
+            (1, replacement_order(5, "0.47", 22))
+        ]),
+        Err(ExchangeError::InvalidOrder(_))
+    ));
+    assert!(matches!(
+        no_write(&[
+            (1, replacement_order(4, "0.49", 21)),
+            (2, replacement_order(4, "0.47", 22))
+        ]),
+        Err(ExchangeError::InvalidOrder(_))
+    ));
+}

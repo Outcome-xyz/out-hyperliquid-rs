@@ -43,6 +43,18 @@ async function modifyVector() {
   return { action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })), response, typescriptResult: result };
 }
 
+function batchModifyVector() {
+  const { sortBatchModifyAction } = require(require("node:path").join(
+    require("node:path").dirname(require.resolve(process.argv[2])), "adapter/hyperliquid/signing.js"));
+  const modifies = [0, 1].map(i => ({
+    oid: oid + i,
+    order: { c: "0x" + (i ? "05" : "04").repeat(16), t: { limit: { tif: "Alo" } },
+      r: false, s: i ? "22" : "21", p: i ? "0.47" : "0.49", b: true, a: 100275900 },
+  }));
+  const action = sortBatchModifyAction({ type: "batchModify", modifies });
+  return { action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })) };
+}
+
 async function scheduleVector(time, nonce) {
   let tsAction;
   const client = {
@@ -60,6 +72,6 @@ async function scheduleVector(time, nonce) {
 async function main() {
   const vectors = await Promise.all(cases.map(vector));
   const schedules = await Promise.all([1800000060000, 1800000120000, null].map((time, i) => scheduleVector(time, 1800000000000 + i)));
-  console.log(JSON.stringify({ nonce, clientId, vectors, modify: await modifyVector(), schedules }, null, 2));
+  console.log(JSON.stringify({ nonce, clientId, vectors, modify: await modifyVector(), batchModify: batchModifyVector(), schedules }, null, 2));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

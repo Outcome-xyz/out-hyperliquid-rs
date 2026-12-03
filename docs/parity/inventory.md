@@ -77,7 +77,8 @@ The concrete adapter exposes additional methods through its members. Names below
 | HIP4Client | Implemented | `fetchL2Book`, `fetchOutcomeMeta`, `fetchOutcomeTemplates`, `fetchRecentTrades`, `fetchSettledOutcome` |
 | HIP4Client | Partial | `cancelOrder`, `closeWs`, `fetchFrontendOpenOrders`, `fetchSpotClearinghouseState`, `fetchUserFills`, `placeOrder`, `submitAction`, `subscribe` |
 | HIP4Client | Implemented | `modifyOrder` (single limit order by exchange ID) |
-| HIP4Client | Missing | `batchModifyOrders`, `fetchAllMids`, `fetchApprovedBuilders`, `fetchCandleSnapshot`, `fetchClearinghouseState`, `fetchDelegatorSummary`, `fetchExtraAgents`, `fetchMaxBuilderFee`, `fetchMultiSigSigners`, `fetchReferralState`, `fetchSpotAssetCtx`, `fetchSpotAssetCtxs`, `fetchUserAbstraction`, `fetchUserFees`, `fetchUserFillsByTime`, `fetchUserNonFundingLedgerUpdates`, `fetchUserRole`, `submitUserSignedAction` |
+| HIP4Client | Implemented | `batchModifyOrders` (outcome limits by exchange ID) |
+| HIP4Client | Missing | `fetchAllMids`, `fetchApprovedBuilders`, `fetchCandleSnapshot`, `fetchClearinghouseState`, `fetchDelegatorSummary`, `fetchExtraAgents`, `fetchMaxBuilderFee`, `fetchMultiSigSigners`, `fetchReferralState`, `fetchSpotAssetCtx`, `fetchSpotAssetCtxs`, `fetchUserAbstraction`, `fetchUserFees`, `fetchUserFillsByTime`, `fetchUserNonFundingLedgerUpdates`, `fetchUserRole`, `submitUserSignedAction` |
 | HIP4DeployerAdapter | Implemented | `fetchTemplates` |
 | HIP4DeployerAdapter | Partial | `activate`, `buildMultiSig`, `deactivate`, `fetchDeployedOutcomes`, `fetchOutcome`, `fetchQuestion`, `registerAndAssociateNamedOutcome`, `registerQuestion`, `registerStandaloneOutcome`, `setSigner`, `setSubDeployers`, `settleOutcome`, `settleQuestion` |
 | HIP4DeployerAdapter | Missing | `approveAgent`, `convertToMultiSigUser`, `delegate`, `fetchSettlementQueue`, `fetchSnapshot`, `setAbstraction`, `stakeDeposit`, `stakeWithdraw`, `submitMultiSig` |
