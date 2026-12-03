@@ -158,3 +158,95 @@ fn distinguish_signer_failure_rejection_and_uncertain_submission() {
     ));
     assert_eq!(task.join().unwrap().len(), 3);
 }
+
+#[test]
+fn reconcile_uncertain_placement_then_cancel_by_original_id() {
+    use alloy_primitives::B128;
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, LimitOrder, OrderId},
+    };
+    let cloid = B128::repeat_byte(0x11);
+    let id = OrderId::new(42, Side::Second, cloid).unwrap();
+    let size = 7.try_into().unwrap();
+    assert!(OrderId::new(u64::MAX, Side::First, cloid).is_err());
+    for price in ["1", "0", "0.0", "0.123456", "0.NaN"] {
+        assert!(LimitOrder::new(id, Direction::Buy, price, size).is_err());
+    }
+    let order = LimitOrder::new(id, Direction::Buy, "0.4100", size).unwrap();
+    let (url, task) = server(vec![
+        Value::Null,
+        json!({"status":"unknownOid"}),
+        json!({"status":"order","order":{"order":{"coin":"#421","side":"B","limitPx":"0.41","sz":"7","origSz":"7","oid":123,"timestamp":2,"cloid":format!("{cloid:#x}")},"status":"open","statusTimestamp":2}}),
+        json!({"status":"ok","response":{"type":"cancel","data":{"statuses":["success"]}}}),
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let info = InfoClient::new(&url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    assert!(matches!(
+        client.place_limit(&order, Context::new(1), signer, |d| Ok(sign(&key, d))),
+        Err(ExchangeError::Unconfirmed { nonce: 1, .. })
+    ));
+    assert!(info.order_status(signer, cloid).unwrap().is_none());
+    assert_eq!(
+        info.order_status(signer, cloid).unwrap().unwrap().order.oid,
+        123
+    );
+    client
+        .cancel_order(id, Context::new(2), signer, |d| Ok(sign(&key, d)))
+        .unwrap();
+    let requests = task.join().unwrap();
+    assert_eq!(
+        requests[0]["action"].to_string(),
+        format!(
+            r#"{{"type":"order","orders":[{{"a":100000421,"b":true,"p":"0.41","s":"7","r":false,"t":{{"limit":{{"tif":"Gtc"}}}},"c":"{cloid:#x}"}}],"grouping":"na"}}"#
+        )
+    );
+    assert_eq!(
+        requests[1],
+        json!({"type":"orderStatus","user":format!("{signer:#x}"),"oid":format!("{cloid:#x}")})
+    );
+    assert_eq!(requests[1], requests[2]);
+    assert_eq!(
+        requests[3]["action"],
+        json!({"type":"cancelByCloid","cancels":[{"asset":100_000_421,"cloid":format!("{cloid:#x}")}]})
+    );
+}
+
+#[test]
+fn resting_and_filled_receipts_use_the_exchange_order_id() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, LimitOrder, OrderId, OrderReceipt},
+    };
+    let statuses = [
+        json!({"resting":{"oid":18}}),
+        json!({"filled":{"oid":19,"totalSz":"2.0","avgPx":"0.51"}}),
+    ];
+    let (url, task) = server(
+        statuses
+            .into_iter()
+            .map(|s| json!({"status":"ok","response":{"type":"order","data":{"statuses":[s]}}}))
+            .collect(),
+    );
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let place = |nonce: u8| {
+        let id = OrderId::new(1, Side::First, alloy_primitives::B128::repeat_byte(nonce)).unwrap();
+        let order = LimitOrder::new(id, Direction::Sell, "0.51", 2.try_into().unwrap()).unwrap();
+        client
+            .place_limit(&order, Context::new(u64::from(nonce)), signer, |d| {
+                Ok(sign(&key, d))
+            })
+            .unwrap()
+    };
+    assert!(matches!(place(1), OrderReceipt::Resting { oid: 18 }));
+    assert!(
+        matches!(place(2), OrderReceipt::Filled { oid:19,total_sz,avg_px } if total_sz=="2.0" && avg_px=="0.51")
+    );
+    assert_eq!(task.join().unwrap().len(), 2);
+}

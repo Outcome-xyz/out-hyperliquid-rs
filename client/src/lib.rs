@@ -2,6 +2,7 @@
 //! HTTP clients are synchronous. The optional WebSocket client runs on Tokio.
 pub use outcome_hip4_core::read;
 mod exchange;
+pub mod trading;
 pub use exchange::{ExchangeClient, ExchangeError};
 #[cfg(feature = "ws")]
 pub mod ws;

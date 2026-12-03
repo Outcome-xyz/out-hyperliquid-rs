@@ -1,0 +1,101 @@
+//! Testnet-only retail example. Use the same working directory across invocations.
+use alloy_primitives::{Address, B128, B256};
+use outcome_hip4_client::{
+    ExchangeClient,
+    read::{InfoClient, Side},
+    trading::{Direction, LimitOrder, OrderId},
+};
+use outcome_hip4_signing::{Chain, Context, Signature};
+use std::{
+    fs::OpenOptions,
+    io::{self, Write},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+type Error = Box<dyn std::error::Error + Send + Sync>;
+
+fn sign(digest: B256) -> Result<Signature, Error> {
+    eprintln!("Sign testnet raw digest {digest} locally and paste signature JSON (r,s,v)");
+    let mut input = String::new();
+    io::stdin().read_line(&mut input)?;
+    Ok(serde_json::from_str(&input)?)
+}
+
+fn main() -> Result<(), Error> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let [cmd, account, cloid, rest @ ..] = args.as_slice() else {
+        return Err("usage: retail status ACCOUNT CLOID | place ACCOUNT CLOID SIGNER OUTCOME first|second buy|sell PRICE SHARES | cancel ACCOUNT CLOID SIGNER OUTCOME first|second".into());
+    };
+    let account: Address = account.parse()?;
+    let cloid: B128 = cloid.parse()?;
+    let info = InfoClient::new("https://api.hyperliquid-testnet.xyz/info")?;
+    let existing = info.order_status(account, cloid)?;
+    if cmd == "status" && rest.is_empty() {
+        match existing {
+            Some(s) => println!(
+                "{}: order {}, {} of {} shares remaining",
+                s.status, s.order.oid, s.order.sz, s.order.orig_sz
+            ),
+            None => {
+                println!(
+                    "ID is unknown on this account. Check again before taking further action."
+                );
+            }
+        }
+        return Ok(());
+    }
+    let [signer, outcome, side, terms @ ..] = rest else {
+        return Err("expected SIGNER OUTCOME first|second".into());
+    };
+    let side = match side.as_str() {
+        "first" => Side::First,
+        "second" => Side::Second,
+        _ => return Err("invalid outcome side".into()),
+    };
+    let outcome = outcome.parse()?;
+    let id = OrderId::new(outcome, side, cloid)?;
+    let signer = signer.parse()?;
+    let client = ExchangeClient::new(Chain::Testnet)?;
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)?
+        .as_millis()
+        .try_into()?;
+    let ctx = Context::new(nonce);
+    match (cmd.as_str(), terms) {
+        ("place", [direction, price, shares]) => {
+            if existing.is_some() {
+                return Err("client order ID already exists on this account".into());
+            }
+            let direction = match direction.as_str() {
+                "buy" => Direction::Buy,
+                "sell" => Direction::Sell,
+                _ => return Err("invalid direction".into()),
+            };
+            let order = LimitOrder::new(id, direction, price, shares.parse()?)?;
+            let path = format!("testnet-{account:#x}-{cloid:#x}.order");
+            let mut receipt = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)?;
+            writeln!(receipt, "{args:?} nonce={nonce}")?;
+            receipt.sync_all()?;
+            eprintln!(
+                "Review testnet request: {args:?}, nonce {nonce}. Saved {path}. Check status with the same account and ID."
+            );
+            println!("{:?}", client.place_limit(&order, ctx, signer, sign)?);
+        }
+        ("cancel", []) => {
+            let current = existing.ok_or("order is unknown; check status later")?;
+            if current.status != "open"
+                || current.order.coin != outcome_hip4_client::read::side_coin(outcome, side)
+            {
+                return Err("no matching open order on that outcome side".into());
+            }
+            eprintln!("Review testnet cancellation: {args:?}, nonce {nonce}");
+            client.cancel_order(id, ctx, signer, sign)?;
+            println!("Cancellation acknowledged. Query status for the final order state.");
+        }
+        _ => return Err("invalid command or order terms".into()),
+    }
+    Ok(())
+}
