@@ -177,10 +177,10 @@ The generated bindings are checked in: Swift in `bindings/swift` (sources, and t
 
 `bindings/swift` is a Swift package (Swift 6, iOS 17, macOS 14) with one product, `OutcomeHip4`. Its binary target is `OutcomeHip4FFI.xcframework`, which is built locally and not checked in. On a Mac with Xcode and the Rust targets `aarch64-apple-ios`, `aarch64-apple-ios-sim` and `aarch64-apple-darwin`:
 
-- `just ios` (`scripts/build-ios.sh`) builds the static library for iOS devices, the iOS simulator and Apple-silicon Macs, packs it with the C header and module map into the XCFramework, copies the vector files the Swift tests read, prints each library's size, and checks that the bindings generated from the iOS library equal the checked-in ones. `just ios --release-zip` also writes `dist/OutcomeHip4FFI.xcframework.zip` and prints its SwiftPM checksum.
+- `just ios` (`scripts/build-ios.sh`) builds the static library for iOS devices, the iOS simulator and Apple-silicon Macs, packs it with the C header and module map into the XCFramework, copies the vector files the Swift tests read, prints each library's size, and checks that the bindings generated from the iOS library equal the checked-in ones. Source paths are remapped (`scripts/phone-build-env.sh`) and the build fails if a library still holds a path of the build machine. `just ios --release-zip` also writes `dist/OutcomeHip4FFI.xcframework.zip`, reproducibly (fixed timestamps, sorted entries), and prints its SwiftPM checksum.
 - `just ios-test` builds, then runs the Swift tests with `swift test` on the Mac and with `xcodebuild test` on the first available iPhone simulator (`scripts/test-ios-sim.sh`). The tests run both reference vector sets through the generated Swift API.
 
-In an app, add the package and depend on the `OutcomeHip4` product. Catch `CoreError` and, separately, any other error: a panic inside the library arrives as UniFFI's internal error type, not as `CoreError`.
+Today `Package.swift` points at the XCFramework by local path, so the package works only as a local dependency of a checkout where `just ios` has run. Apps are meant to consume the release zip and its checksum, published by the release workflow, through a `url:` and `checksum:` binary target. Either way, depend on the `OutcomeHip4` product. Catch `CoreError` and, separately, any other error: a panic inside the library arrives as UniFFI's internal error type, not as `CoreError`.
 
 ## Development
 
