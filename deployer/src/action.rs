@@ -300,22 +300,6 @@ pub enum SubDeployerVariant {
     SettleQuestion,
 }
 
-impl SubDeployerVariant {
-    /// The name `outcomeMeta` publishes for this grant under `subDeployers`.
-    #[must_use]
-    pub const fn published_name(self) -> &'static str {
-        match self {
-            Self::RegisterStandaloneOutcomeFromTemplate => "registerStandaloneOutcomeFromTemplate",
-            Self::RegisterQuestionFromTemplate => "registerQuestionFromTemplate",
-            Self::RegisterAndAssociateNamedOutcomeFromTemplate => {
-                "registerAndAssociateNamedOutcomeFromTemplate"
-            }
-            Self::SettleOutcome => "settleOutcome",
-            Self::SettleQuestion => "settleQuestion",
-        }
-    }
-}
-
 /// One sub-deployer grant or revocation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -370,45 +354,6 @@ pub enum Operation {
     SettleQuestion2(SettleQuestion),
     /// Grant or revoke sub-deployer permissions. A bare list, with no venue of its own.
     SetSubDeployers(Vec<SubDeployerEntry>),
-}
-
-impl Operation {
-    /// The operation's key under `operation` on the wire.
-    #[must_use]
-    pub const fn name(&self) -> &'static str {
-        match self {
-            Self::RegisterStandaloneOutcomeFromTemplate(_) => {
-                "registerStandaloneOutcomeFromTemplate"
-            }
-            Self::RegisterQuestionFromTemplate(_) => "registerQuestionFromTemplate",
-            Self::RegisterAndAssociateNamedOutcomeFromTemplate(_) => {
-                "registerAndAssociateNamedOutcomeFromTemplate"
-            }
-            Self::SettleOutcome(_) => "settleOutcome",
-            Self::SettleQuestion2(_) => "settleQuestion2",
-            Self::SetSubDeployers(_) => "setSubDeployers",
-        }
-    }
-
-    /// The grant a sub-deployer needs to send this operation. `None` for
-    /// `setSubDeployers`, which only the deployer itself may send.
-    #[must_use]
-    pub const fn required_grant(&self) -> Option<SubDeployerVariant> {
-        match self {
-            Self::RegisterStandaloneOutcomeFromTemplate(_) => {
-                Some(SubDeployerVariant::RegisterStandaloneOutcomeFromTemplate)
-            }
-            Self::RegisterQuestionFromTemplate(_) => {
-                Some(SubDeployerVariant::RegisterQuestionFromTemplate)
-            }
-            Self::RegisterAndAssociateNamedOutcomeFromTemplate(_) => {
-                Some(SubDeployerVariant::RegisterAndAssociateNamedOutcomeFromTemplate)
-            }
-            Self::SettleOutcome(_) => Some(SubDeployerVariant::SettleOutcome),
-            Self::SettleQuestion2(_) => Some(SubDeployerVariant::SettleQuestion),
-            Self::SetSubDeployers(_) => None,
-        }
-    }
 }
 
 /// Every deploy and settle action: the venue at the top level, one operation underneath.

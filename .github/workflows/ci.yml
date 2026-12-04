@@ -11,6 +11,11 @@ on:
 permissions:
   contents: read
 
+# Every `run` step under bash with pipefail, so a failure inside a pipe fails the step.
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -39,6 +44,43 @@ jobs:
           msrv=$(python3 -c "import tomllib; print(tomllib.load(open('Cargo.toml', 'rb'))['workspace']['package']['rust-version'])")
           rustup toolchain install "$msrv" --profile minimal
           cargo "+$msrv" check --locked --workspace --all-targets --all-features
+
+  # The gates the Rust job above does not run, on the toolchain rust-toolchain.toml pins:
+  # cargo-deny (advisories, licences, sources), the dependency pins, the phone library's
+  # dependency trees and the checked-in bindings.
+  gates:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Installs the channel, components and targets that rust-toolchain.toml names.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: just,cargo-deny@0.21.0
+
+      # The justfile runs its recipes under zsh.
+      - name: Install zsh
+        run: zsh --version || (sudo apt-get update && sudo apt-get install -y zsh)
+
+      # The default cache key already hashes Cargo.lock and rust-toolchain.toml.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - run: just deny pins phone-tree-check bindings-check
+
+      # Each package on its own: a workspace test run unifies the dependencies' features
+      # (serde_json's `preserve_order` among them), which can hide a test that passes only
+      # through that, such as one that depends on the order of a JSON object's keys.
+      - name: Tests of the phone library and the signer, each on its own
+        run: |
+          cargo test --locked -p outcome-hip4-uniffi
+          cargo test --locked -p outcome-hip4-signer
 
   advisories:
     runs-on: ubuntu-24.04

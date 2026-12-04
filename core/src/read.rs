@@ -1,82 +1,38 @@
 //! Public market and account snapshots. Requests require no wallet signature.
 //! Amounts remain decimal strings; consumers choose their exact arithmetic policy.
 
+mod market;
+pub use market::{Candle, MarketPrice, SpotContext};
+mod portfolio;
+pub use portfolio::{Activity, LedgerUpdate, Position};
 mod account;
-mod body;
-#[cfg(feature = "async")]
-mod nonblocking;
-mod observe;
-mod request;
-
 pub use account::{Balance, Fill, OpenOrder, OrderStatus};
-#[cfg(feature = "async")]
-pub use nonblocking::AsyncInfoClient;
-pub(crate) use observe::Hook;
 
-/// Plumbing shared with `outcome-hip4-client`. Not part of the public API.
-#[doc(hidden)]
-pub mod internal {
-    #[cfg(feature = "async")]
-    pub use super::body::read_capped_async;
-    pub use super::body::{BodyFailure, io_timed_out, read_capped};
-    pub use super::observe::Hook;
-}
-pub use observe::{Call, CallResult, Endpoint, Observer};
-pub use request::{
-    AbstractionMode, AllMidsRequest, AllPerpMetasRequest, BookRequest, DeployerLimits,
-    DeployerLimitsRequest, ExchangeStatus, ExchangeStatusRequest, OutcomeContext,
-    OutcomeContextsRequest, OutcomeMetaRequest, PerpAsset, PerpDex, PerpDexsRequest, PerpMeta,
-    RateBudget, Request, SettledOutcomeRequest, SpotMetaRequest, TemplatesRequest, TradesRequest,
-    UnknownMode, UserAbstractionRequest, UserRateLimitRequest, live_perps,
-};
-
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Arc,
-    time::{Duration, Instant},
-};
-
-use alloy_primitives::Address;
-use observe::read_result;
+use std::{io::Read, time::Duration};
 
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::json;
 
 use crate::{OutcomeMeta, Template};
 
 const DEFAULT_RESPONSE_LIMIT: u64 = 8 * 1024 * 1024;
-const TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Public Outcome payout service, as published in the TypeScript SDK.
 pub const REWARDS_URL: &str = "https://pd-liquidity-rewards-payouts.outcome-e91.workers.dev";
 
 /// Read transport/protocol failure. HTTP status remains available on the source.
 #[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
 pub enum Error {
-    /// The call ran past its timeout, before or after the headers arrived. Every timeout,
-    /// blocking or async, is reported here and never as [`Error::Http`].
-    #[error("request timed out")]
-    Timeout,
     /// Request, HTTP status, or response decoding failed.
     #[error(transparent)]
-    Http(reqwest::Error),
+    Http(#[from] reqwest::Error),
     /// The response does not have the required protocol shape.
     #[error("invalid response: {0}")]
     Protocol(String),
     /// Wire JSON decoding failed.
     #[error(transparent)]
     Json(#[from] serde_json::Error),
-}
-
-impl From<reqwest::Error> for Error {
-    fn from(error: reqwest::Error) -> Self {
-        if error.is_timeout() {
-            Self::Timeout
-        } else {
-            Self::Http(error)
-        }
-    }
 }
 
 /// Side of a binary outcome. The index is part of its coin name.
@@ -253,15 +209,12 @@ pub struct RewardPeriods {
 }
 
 /// Synchronous read client with a finite timeout and no automatic retries.
-/// Calling from async code requires a blocking task, or [`AsyncInfoClient`] with the
-/// `async` feature.
+/// Calling from async code requires a blocking task.
 #[derive(Debug, Clone)]
 pub struct InfoClient {
     client: Client,
     endpoint: String,
     max_response_bytes: u64,
-    timeout: Duration,
-    hook: Hook,
 }
 
 impl InfoClient {
@@ -270,11 +223,9 @@ impl InfoClient {
     /// Returns a transport error if TLS/client setup fails.
     pub fn new(endpoint: impl Into<String>) -> Result<Self, Error> {
         Ok(Self {
-            client: client(TIMEOUT)?,
+            client: client()?,
             endpoint: endpoint.into(),
             max_response_bytes: DEFAULT_RESPONSE_LIMIT,
-            timeout: TIMEOUT,
-            hook: Hook::default(),
         })
     }
 
@@ -285,162 +236,100 @@ impl InfoClient {
         self
     }
 
-    /// Replace the default 15-second timeout. It bounds connecting and the headers, and
-    /// reading stops once it has passed, so a call takes at most twice this long.
-    /// # Errors
-    /// Returns a transport error if the client cannot be rebuilt.
-    pub fn with_timeout(mut self, timeout: Duration) -> Result<Self, Error> {
-        self.client = client(timeout)?;
-        self.timeout = timeout;
-        Ok(self)
-    }
-
-    /// Report every call to `observer`, for metrics or tracing.
-    #[must_use]
-    pub fn with_observer(mut self, observer: Arc<dyn Observer>) -> Self {
-        self.hook = Hook::new(observer);
-        self
-    }
-
-    /// Send any typed request.
-    /// # Errors
-    /// Returns HTTP errors, or the request's own decoding errors.
-    pub fn request<R: Request>(&self, request: &R) -> Result<R::Output, Error> {
-        let started = Instant::now();
-        let result = self
-            .send(&request.payload())
-            .and_then(|body| request.decode(body));
-        self.hook.emit(
-            Endpoint::Info,
-            request.kind(),
-            read_result(&result),
-            started.elapsed(),
-        );
-        result
-    }
-
-    fn send(&self, payload: &serde_json::Value) -> Result<serde_json::Value, Error> {
-        let deadline = Instant::now() + self.timeout;
+    fn post<T: DeserializeOwned>(&self, request: &serde_json::Value) -> Result<T, Error> {
         let response = self
             .client
             .post(&self.endpoint)
-            .json(payload)
+            .json(request)
             .send()?
             .error_for_status()?;
-        decode(response, self.max_response_bytes, deadline)
+        decode(response, self.max_response_bytes)
     }
 
-    fn post<T: DeserializeOwned>(&self, payload: &serde_json::Value) -> Result<T, Error> {
-        let started = Instant::now();
-        let result = self
-            .send(payload)
-            .and_then(|body| Ok(serde_json::from_value(body)?));
-        let kind = payload
-            .get("type")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("unknown");
-        self.hook.emit(
-            Endpoint::Info,
-            kind,
-            read_result(&result),
-            started.elapsed(),
-        );
-        result
-    }
-
-    /// Listed perp names across every dex, from `perpDexs` and `allPerpMetas`.
+    /// Fetch event metadata and the template registry once for local discovery.
     /// # Errors
-    /// Returns HTTP/JSON errors, or a protocol error if the two reads disagree.
-    pub fn live_perps(&self) -> Result<BTreeSet<String>, Error> {
-        let dexs = self.request(&PerpDexsRequest)?;
-        let metas = self.request(&AllPerpMetasRequest)?;
-        live_perps(&dexs, &metas)
+    /// Returns transport or decoding errors from either read.
+    pub fn event_catalog(&self) -> Result<crate::events::EventCatalog, Error> {
+        let meta = self.outcome_meta()?;
+        let templates = self.templates()?;
+        Ok(crate::events::EventCatalog::from_snapshot(
+            &meta, &templates,
+        ))
     }
-}
 
-/// Typed convenience reads, generated identically for the blocking and async clients.
-macro_rules! typed_reads {
-    ($($(#[$doc:meta])* fn $name:ident($($arg:ident: $ty:ty),*) -> $out:ty = $request:expr;)*) => {
-        impl InfoClient {
-            $($(#[$doc])* pub fn $name(&self, $($arg: $ty),*) -> Result<$out, Error> {
-                self.request(&$request)
-            })*
-        }
-
-        #[cfg(feature = "async")]
-        impl AsyncInfoClient {
-            $($(#[$doc])* pub async fn $name(&self, $($arg: $ty),*) -> Result<$out, Error> {
-                self.request(&$request).await
-            })*
-        }
-    };
-}
-
-typed_reads! {
     /// Retrieve all live protocol outcomes and questions, across venues.
     /// # Errors
     /// Returns HTTP/JSON errors, including missing snapshot arrays.
-    fn outcome_meta() -> OutcomeMeta = OutcomeMetaRequest;
+    pub fn outcome_meta(&self) -> Result<OutcomeMeta, Error> {
+        let value: serde_json::Value = self.post(&json!({"type":"outcomeMeta"}))?;
+        if !value
+            .get("outcomes")
+            .is_some_and(serde_json::Value::is_array)
+            || !value
+                .get("questions")
+                .is_some_and(serde_json::Value::is_array)
+        {
+            return Err(Error::Protocol(
+                "outcomeMeta requires outcomes and questions arrays".into(),
+            ));
+        }
+        Ok(serde_json::from_value(value)?)
+    }
 
     /// Read native token metadata for resolving quote-token identities.
     /// # Errors
     /// Returns bounded HTTP/JSON errors; `tokens` must be present.
-    fn spot_meta() -> SpotMeta = SpotMetaRequest;
+    pub fn spot_meta(&self) -> Result<SpotMeta, Error> {
+        self.post(&json!({"type":"spotMeta"}))
+    }
 
     /// Retrieve an authoritative settled outcome. Null means unknown or unsettled.
     /// # Errors
     /// Returns transport/JSON errors or an identity mismatch.
-    fn settled_outcome(outcome: u64) -> Option<SettledOutcome> = SettledOutcomeRequest { outcome };
+    pub fn settled_outcome(&self, outcome: u64) -> Result<Option<SettledOutcome>, Error> {
+        let result: Option<SettledOutcome> =
+            self.post(&json!({"type":"settledOutcome","outcome":outcome}))?;
+        if result.as_ref().is_some_and(|r| r.spec.outcome != outcome) {
+            return Err(Error::Protocol(
+                "settled outcome differs from request".into(),
+            ));
+        }
+        Ok(result)
+    }
 
     /// Retrieve the current template registry.
     /// # Errors
     /// Returns HTTP/JSON errors.
-    fn templates() -> Vec<Template> = TemplatesRequest;
+    pub fn templates(&self) -> Result<Vec<Template>, Error> {
+        self.post(&json!({"type":"outcomeTemplates"}))
+    }
 
     /// Read a per-side book. Null means no snapshot is available.
     /// # Errors
     /// Returns HTTP/JSON errors or an identity mismatch.
-    fn book(coin: &str) -> Option<Book> = BookRequest { coin: coin.into() };
+    pub fn book(&self, coin: &str) -> Result<Option<Book>, Error> {
+        let book: Option<Book> = self.post(&json!({"type":"l2Book","coin":coin}))?;
+        if book.as_ref().is_some_and(|b| b.coin != coin) {
+            return Err(Error::Protocol("book coin differs from request".into()));
+        }
+        Ok(book)
+    }
 
     /// Read the exchange's bounded recent-trade sample.
     /// # Errors
     /// Returns HTTP/JSON errors or an identity mismatch.
-    fn trades(coin: &str) -> Vec<Trade> = TradesRequest { coin: coin.into() };
-
-    /// Read a venue's remaining deployer allowance; `None` for an unknown venue.
-    /// # Errors
-    /// Returns HTTP/JSON errors, including a negative allowance.
-    fn deployer_limits(venue: &str) -> Option<DeployerLimits> = DeployerLimitsRequest { venue: venue.into() };
-
-    /// Read the exchange status, including the server clock.
-    /// # Errors
-    /// Returns HTTP/JSON errors.
-    fn exchange_status() -> ExchangeStatus = ExchangeStatusRequest;
-
-    /// Read an address's request budget. `None` when it has no record.
-    /// # Errors
-    /// Returns HTTP/JSON errors.
-    fn user_rate_limit(user: Address) -> Option<RateBudget> = UserRateLimitRequest { user };
-
-    /// Read an account's abstraction mode.
-    /// # Errors
-    /// Returns HTTP/JSON errors.
-    fn user_abstraction(user: Address) -> Option<AbstractionMode> = UserAbstractionRequest { user };
-
-    /// Read market contexts for every outcome side coin; empty when none are live.
-    /// # Errors
-    /// Returns HTTP/JSON errors, or a protocol error if the contexts array is missing.
-    fn outcome_contexts() -> BTreeMap<String, OutcomeContext> = OutcomeContextsRequest;
-
-    /// Read mid prices keyed by coin, as published text.
-    /// # Errors
-    /// Returns HTTP/JSON errors.
-    fn all_mids() -> BTreeMap<String, String> = AllMidsRequest;
+    pub fn trades(&self, coin: &str) -> Result<Vec<Trade>, Error> {
+        let trades: Vec<Trade> = self.post(&json!({"type":"recentTrades","coin":coin}))?;
+        if trades.iter().any(|t| t.coin != coin) {
+            return Err(Error::Protocol("trade coin differs from request".into()));
+        }
+        Ok(trades)
+    }
 }
 
-fn client(timeout: Duration) -> Result<Client, reqwest::Error> {
+fn client() -> Result<Client, reqwest::Error> {
     Client::builder()
-        .timeout(timeout)
+        .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())
         .build()
 }
@@ -448,38 +337,19 @@ fn client(timeout: Duration) -> Result<Client, reqwest::Error> {
 fn decode<T: DeserializeOwned>(
     response: reqwest::blocking::Response,
     max_bytes: u64,
-    deadline: Instant,
 ) -> Result<T, Error> {
     if response.content_length().is_some_and(|n| n > max_bytes) {
         return Err(Error::Protocol("response exceeds byte limit".into()));
     }
-    let expected = response.content_length();
-    match body::read_capped(response, max_bytes, deadline, expected) {
-        Ok(bytes) => parse_limited(&bytes, max_bytes),
-        Err(body::BodyFailure::TooLarge) => {
-            Err(Error::Protocol("response exceeds byte limit".into()))
-        }
-        Err(body::BodyFailure::Timeout) => Err(Error::Timeout),
-        Err(body::BodyFailure::Transport(error)) => Err(body_error(error)),
-    }
-}
-
-/// Keeps the transport error behind a failed blocking body read.
-fn body_error(error: std::io::Error) -> Error {
-    let transport = error
-        .into_inner()
-        .and_then(|inner| inner.downcast::<reqwest::Error>().ok());
-    match transport {
-        Some(error) => Error::from(*error),
-        None => Error::Protocol("response body read failed".into()),
-    }
-}
-
-pub(crate) fn parse_limited<T: DeserializeOwned>(bytes: &[u8], max_bytes: u64) -> Result<T, Error> {
+    let mut bytes = Vec::new();
+    response
+        .take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|_| Error::Protocol("response body read failed".into()))?;
     if bytes.len() as u64 > max_bytes {
         return Err(Error::Protocol("response exceeds byte limit".into()));
     }
-    Ok(serde_json::from_slice(bytes)?)
+    Ok(serde_json::from_slice(&bytes)?)
 }
 
 /// Separate public payout reader; no Monarch administrative access.
@@ -496,7 +366,7 @@ impl RewardsClient {
     /// Returns an error if client setup fails.
     pub fn new(base: impl Into<String>) -> Result<Self, Error> {
         Ok(Self {
-            client: client(TIMEOUT)?,
+            client: client()?,
             base: base.into().trim_end_matches('/').into(),
             max_response_bytes: DEFAULT_RESPONSE_LIMIT,
         })
@@ -511,25 +381,23 @@ impl RewardsClient {
     /// # Errors
     /// Returns HTTP/JSON errors.
     pub fn totals(&self) -> Result<RewardTotals, Error> {
-        let deadline = Instant::now() + TIMEOUT;
         let response = self
             .client
             .get(format!("{}/v1/rewards", self.base))
             .send()?
             .error_for_status()?;
-        decode(response, self.max_response_bytes, deadline)
+        decode(response, self.max_response_bytes)
     }
     /// Read the latest 500 finalized periods. This is not a complete history.
     /// # Errors
     /// Returns HTTP/JSON errors.
     pub fn periods(&self) -> Result<RewardPeriods, Error> {
-        let deadline = Instant::now() + TIMEOUT;
         let response = self
             .client
             .get(format!("{}/v1/rewards/periods?limit=500", self.base))
             .send()?
             .error_for_status()?;
-        decode(response, self.max_response_bytes, deadline)
+        decode(response, self.max_response_bytes)
     }
 }
 

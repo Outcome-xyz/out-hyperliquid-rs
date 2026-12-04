@@ -13,8 +13,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let client = InfoClient::new(endpoint)?;
     let user = address.parse()?;
-    println!("Balances: {:?}", client.outcome_balances(user)?);
-    println!("Open orders: {:?}", client.outcome_open_orders(user)?);
-    println!("Recent fills: {:?}", client.recent_outcome_fills(user)?);
+    println!("Spot balances: {:?}", client.spot_balances(user)?);
+    println!("Outcome positions: {:?}", client.positions(user)?);
+    println!("Open orders: {:?}", client.open_orders(user)?);
+    println!("Outcome activity (30 days): {:?}", client.activity(user)?);
+    println!("Ledger updates: {:?}", client.ledger_updates(user)?);
     Ok(())
 }

@@ -252,1018 +252,1172 @@ fn resting_and_filled_receipts_use_the_exchange_order_id() {
 }
 
 #[test]
-fn presigned_submission_verifies_before_sending() {
+fn partial_execution_reconciles_after_canceling_remainder() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, LimitOrder, OrderId, OrderReceipt},
+    };
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
+    let default = &fixture["vectors"][0];
+    assert_eq!(default["name"], "default");
+    let cloid = fixture["clientId"].as_str().unwrap().parse().unwrap();
+    let oid = 66_405_125_062_u64;
+    let snapshot = |status| {
+        json!({"status":"order","order":{"status":status,"statusTimestamp":3,
+        "order":{"coin":"#275900","side":"B","limitPx":"0.51","sz":"7.0","origSz":"20.0",
+        "oid":oid,"timestamp":1,"cloid":format!("{cloid:#x}")}}})
+    };
     let (url, task) = server(vec![
-        json!({"status":"ok","response":{"type":"outcomeDeploy","data":{"outcome":16638}}}),
+        default["response"].clone(),
+        snapshot("open"),
+        json!({"status":"ok","response":{"type":"cancel","data":{"statuses":["success"]}}}),
+        snapshot("canceled"),
+        json!([{"oid":oid,"coin":"#275900","px":"0.51","sz":"13.0","fee":"0.0","feeToken":"USDC","tid":4,"side":"B","time":2}]),
+        json!({"balances":[{"coin":"+275900","total":"13.0","hold":"0.0","entryNtl":"6.63"}]}),
     ]);
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, url).unwrap();
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let info = InfoClient::new(&url).unwrap();
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
     let signer =
         Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
-    let ctx = Context::new(9);
-    let digest = outcome_hip4_signing::l1_action_digest(&register(), ctx, Chain::Testnet).unwrap();
-    let presigned = sign(&key, digest);
-
-    assert!(matches!(
-        client.submit_signed(&register(), Context::new(10), signer, presigned.clone()),
-        Err(ExchangeError::Signing(_))
-    ));
-    let response = client
-        .submit_signed(&register(), ctx, signer, presigned)
+    let owner = Address::repeat_byte(2);
+    let id = OrderId::new(27_590, Side::First, cloid).unwrap();
+    let order = LimitOrder::new(id, Direction::Buy, "0.51", 20.try_into().unwrap()).unwrap();
+    let receipt = client
+        .place_limit(
+            &order,
+            Context::new(fixture["nonce"].as_u64().unwrap()),
+            signer,
+            |d| {
+                assert_eq!(
+                    d,
+                    outcome_hip4_signing::agent_digest(
+                        Chain::Testnet,
+                        default["connectionId"].as_str().unwrap().parse().unwrap()
+                    )
+                );
+                Ok(sign(&key, d))
+            },
+        )
         .unwrap();
-    assert_eq!(
-        outcome_hip4_client::deploy_acceptance(&register(), &response),
-        Some(outcome_hip4_client::DeployAcceptance::Assigned(16638))
+    assert!(
+        matches!(receipt,OrderReceipt::PartiallyFilled{oid:actual,total_sz,avg_px} if actual==oid && total_sz=="13.0" && avg_px=="0.51")
     );
+    let check_state = |state| {
+        let s = info.order_status(owner, cloid).unwrap().unwrap();
+        assert_eq!(s.order.oid, oid);
+        assert_eq!(s.status, state);
+        assert_eq!(s.order.orig_sz, "20.0");
+        assert_eq!(s.order.sz, "7.0");
+    };
+    check_state("open");
+    client
+        .cancel_order(id, Context::new(2), signer, |d| Ok(sign(&key, d)))
+        .unwrap();
+    check_state("canceled");
+    let fills = info.recent_outcome_fills(owner).unwrap();
+    let [fill] = fills.as_slice() else {
+        panic!("expected one fill")
+    };
+    assert_eq!(fill.oid, oid);
+    assert_eq!(fill.px, "0.51");
+    assert_eq!(fill.sz, "13.0");
+    assert_eq!((&*fill.fee, &*fill.fee_token), ("0.0", "USDC"));
+    let balances = info.outcome_balances(owner).unwrap();
+    let [shares] = balances.as_slice() else {
+        panic!("expected one outcome balance")
+    };
+    assert_eq!(shares.coin, "+275900");
+    assert_eq!(shares.total, fill.sz);
+    assert_eq!(shares.entry_ntl, "6.63");
     let requests = task.join().unwrap();
+    assert_eq!(requests[0]["action"], default["action"]);
     assert_eq!(
-        requests.len(),
-        1,
-        "a mismatched signature never reaches the wire"
+        requests[2]["action"]["cancels"][0]["cloid"],
+        format!("{cloid:#x}")
     );
-    assert_eq!(requests[0]["nonce"], 9);
 }
 
-#[derive(Default)]
-struct Recorder(std::sync::Mutex<Vec<(String, outcome_hip4_client::read::CallResult)>>);
-
-impl outcome_hip4_client::read::Observer for Recorder {
-    fn on_call(&self, call: &outcome_hip4_client::read::Call<'_>) {
-        assert_eq!(call.endpoint, outcome_hip4_client::read::Endpoint::Exchange);
-        self.0
-            .lock()
-            .unwrap()
-            .push((call.kind.to_owned(), call.result));
+#[test]
+fn limit_time_in_force_matches_typescript_actions_and_signing_inputs() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, LimitOrder, OrderId, OrderReceipt, TimeInForce},
+    };
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
+    let cloid = fixture["clientId"].as_str().unwrap().parse().unwrap();
+    let ctx = Context::new(fixture["nonce"].as_u64().unwrap());
+    let id = OrderId::new(27_590, Side::First, cloid).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    for vector in fixture["vectors"].as_array().unwrap() {
+        let name = vector["name"].as_str().unwrap();
+        let order = LimitOrder::new(id, Direction::Buy, "0.51", 20.try_into().unwrap()).unwrap();
+        let order = match name {
+            "default" => order,
+            "immediateOrCancel" => order.with_time_in_force(TimeInForce::ImmediateOrCancel),
+            "postOnlyReject" | "postOnlyRest" => order.with_time_in_force(TimeInForce::PostOnly),
+            _ => panic!("unhandled reference case {name}"),
+        };
+        let mut replies = vec![vector["response"].clone()];
+        if name == "immediateOrCancel" {
+            // The exchange cancels the seven unexecuted shares without a second write.
+            replies.push(json!([]));
+        }
+        let (url, task) = server(replies);
+        let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+        let hash = vector["connectionId"].as_str().unwrap().parse().unwrap();
+        let result = client.place_limit(&order, ctx, signer, |digest| {
+            assert_eq!(
+                digest,
+                outcome_hip4_signing::agent_digest(Chain::Testnet, hash),
+                "{name}"
+            );
+            Ok(sign(&key, digest))
+        });
+        let ts = &vector["typescriptResult"];
+        match name {
+            "default" | "immediateOrCancel" => {
+                let OrderReceipt::PartiallyFilled {
+                    oid,
+                    total_sz,
+                    avg_px,
+                } = result.unwrap()
+                else {
+                    panic!("expected partial execution")
+                };
+                assert_eq!(oid.to_string(), ts["orderId"]);
+                assert_eq!(total_sz, ts["shares"]);
+                assert_eq!(avg_px, "0.51");
+            }
+            "postOnlyRest" => {
+                let OrderReceipt::Resting { oid } = result.unwrap() else {
+                    panic!("expected resting receipt")
+                };
+                assert_eq!(oid.to_string(), ts["orderId"]);
+            }
+            _ => assert!(
+                matches!(result,Err(ExchangeError::Rejected(reason)) if reason == ts["error"])
+            ),
+        }
+        if name == "immediateOrCancel" {
+            let open = InfoClient::new(&url)
+                .unwrap()
+                .outcome_open_orders(Address::repeat_byte(2))
+                .unwrap();
+            assert!(open.is_empty());
+        }
+        let requests = task.join().unwrap();
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|r| r.get("action").is_some())
+                .count(),
+            1
+        );
+        assert_eq!(requests[0]["action"], vector["action"], "{name}");
     }
 }
 
-#[cfg(feature = "async")]
-#[tokio::test]
-async fn async_submission_matches_blocking_classification_and_reports_calls() {
-    use outcome_hip4_client::{AsyncExchangeClient, read::CallResult};
-    use std::sync::Arc;
-
-    let (url, task) = server(vec![
-        json!({"status":"ok","response":{"type":"default"}}),
-        json!({"status":"err","response":"venue rejected"}),
-        json!({"status":"unexpected"}),
-    ]);
-    let recorder = Arc::new(Recorder::default());
-    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, url)
+#[test]
+fn modify_order_matches_reference_and_reconciles_ambiguous_responses() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, LimitOrder, OrderId, OrderReceipt, TimeInForce},
+    };
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
+    let reference = &fixture["modify"];
+    let oid = reference["action"]["oid"].as_u64().unwrap();
+    let replacement_id = fixture["clientId"].as_str().unwrap().parse().unwrap();
+    let id = OrderId::new(27_590, Side::First, replacement_id).unwrap();
+    let order = LimitOrder::new(id, Direction::Buy, "0.49", 21.try_into().unwrap())
         .unwrap()
-        .with_observer(recorder.clone());
+        .with_time_in_force(TimeInForce::PostOnly);
+    let status = |tag: &str, sz: &str| json!({"status":"order","order":{"status":tag,"statusTimestamp":3,"order":{"coin":"#275900","side":"B","limitPx":"0.49","sz":sz,"origSz":"21","oid":oid+1,"timestamp":2,"cloid":fixture["clientId"]}}});
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
     let signer =
         Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
-    let ctx = Context::new(3);
-    let presigned = sign(
-        &key,
-        outcome_hip4_signing::l1_action_digest(&register(), ctx, Chain::Testnet).unwrap(),
+    let owner = Address::repeat_byte(2);
+    let (url, task) = server(vec![
+        reference["response"].clone(),
+        status("open", "21"),
+        json!({"status":"ok","response":{"type":"cancel","data":{"statuses":["success"]}}}),
+        status("canceled", "21"),
+        json!({"status":"err","response":"original is no longer open"}),
+        json!({"status":"ok","response":{"type":"order","data":{"statuses":[{"error":"would cross"}]}}}),
+        json!({"status":"ok"}),
+        json!({"status":"ok","response":{"type":"default"}}),
+        json!({"status":"ok","response":{"type":"order","data":{"statuses":[]}}}),
+        Value::Null,
+    ]);
+    let exchange = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let info = InfoClient::new(&url).unwrap();
+    let receipt = exchange
+        .modify_order(
+            oid,
+            &order,
+            Context::new(fixture["nonce"].as_u64().unwrap()),
+            signer,
+            |digest| {
+                assert_eq!(
+                    digest,
+                    outcome_hip4_signing::agent_digest(
+                        Chain::Testnet,
+                        reference["connectionId"].as_str().unwrap().parse().unwrap()
+                    )
+                );
+                Ok(sign(&key, digest))
+            },
+        )
+        .unwrap();
+    assert!(matches!(receipt,Some(OrderReceipt::Resting{oid:actual}) if actual==oid+1));
+    let open = info.order_status(owner, replacement_id).unwrap().unwrap();
+    assert_eq!(
+        (
+            open.status.as_str(),
+            open.order.limit_px.as_str(),
+            open.order.sz.as_str()
+        ),
+        ("open", "0.49", "21")
     );
-
-    let accepted = client
-        .submit_signed(&register(), ctx, signer, presigned.clone())
-        .await
+    exchange
+        .cancel_order(id, Context::new(2), signer, |d| Ok(sign(&key, d)))
         .unwrap();
     assert_eq!(
-        outcome_hip4_client::deploy_acceptance(&register(), &accepted),
-        Some(outcome_hip4_client::DeployAcceptance::Unassigned)
+        info.order_status(owner, replacement_id)
+            .unwrap()
+            .unwrap()
+            .status,
+        "canceled"
+    );
+    let modify =
+        |n| exchange.modify_order(oid, &order, Context::new(n), signer, |d| Ok(sign(&key, d)));
+    for (n, message) in [(3, "original is no longer open"), (4, "would cross")] {
+        assert!(matches!(modify(n),Err(ExchangeError::Rejected(reason)) if reason==message));
+    }
+    for n in [5, 6] {
+        assert!(modify(n).unwrap().is_none());
+    }
+    for n in [7, 8] {
+        assert!(matches!(modify(n),Err(ExchangeError::Unconfirmed{nonce,..}) if nonce==n));
+    }
+    let requests = task.join().unwrap();
+    assert_eq!(requests[0]["action"], reference["action"]);
+    assert_eq!(requests.len(), 10);
+}
+
+#[test]
+fn batches_preserve_mixed_results_in_input_order() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{CancelTarget, Direction, LimitOrder, OrderId, OrderReceipt},
+    };
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let submit = |d| Ok(sign(&key, d));
+    let orders = [1, 2].map(|n| {
+        LimitOrder::new(
+            OrderId::new(27_590, Side::First, alloy_primitives::B128::repeat_byte(n)).unwrap(),
+            Direction::Buy,
+            "0.49",
+            21.try_into().unwrap(),
+        )
+        .unwrap()
+    });
+    let targets = [20, 21].map(|oid| CancelTarget::new(27_590, Side::First, oid).unwrap());
+    let reply =
+        |kind, entries| json!({"status":"ok","response":{"type":kind,"data":{"statuses":entries}}});
+    let (url, task) = server(vec![
+        reply(
+            "order",
+            json!([{"error":"price rejected"},{"resting":{"oid":21}}]),
+        ),
+        reply("cancel", json!(["success",{"error":"already filled"}])),
+        reply("order", json!([{"resting":{"oid":20}}])),
+        reply("cancel", json!([null, "success"])),
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    assert!(
+        client
+            .place_limits(&[], Context::new(1), signer, |_| panic!(
+                "empty batch signed"
+            ))
+            .unwrap()
+            .is_empty()
     );
     assert!(matches!(
-        client.submit(&register(), ctx, signer, async |d| Ok(sign(&key, d))).await,
-        Err(ExchangeError::Rejected(reason)) if reason == "venue rejected"
+        client.cancel_orders(&[], Context::new(1), signer, |_| panic!(
+            "empty batch signed"
+        )),
+        Err(ExchangeError::InvalidOrder(_))
     ));
+    let placed = client
+        .place_limits(&orders, Context::new(1), signer, submit)
+        .unwrap();
+    assert!(
+        matches!(&placed[..],[Err(ExchangeError::Rejected(msg)),Ok(OrderReceipt::Resting{oid:21})] if msg=="price rejected")
+    );
+    let canceled = client
+        .cancel_orders(&targets, Context::new(2), signer, submit)
+        .unwrap();
+    assert!(
+        matches!(&canceled[..],[Ok(()),Err(ExchangeError::Rejected(msg))] if msg=="already filled")
+    );
     assert!(matches!(
-        client
-            .submit_signed(&register(), ctx, signer, presigned)
-            .await,
+        client.place_limits(&orders, Context::new(3), signer, submit),
         Err(ExchangeError::Unconfirmed { nonce: 3, .. })
     ));
-    assert_eq!(task.join().unwrap().len(), 3);
+    let uncertain = client
+        .cancel_orders(&targets, Context::new(4), signer, submit)
+        .unwrap();
+    assert!(matches!(
+        &uncertain[..],
+        [Err(ExchangeError::Unconfirmed { nonce: 4, .. }), Ok(())]
+    ));
+    let requests = task.join().unwrap();
+    assert_eq!(requests.len(), 4);
     assert_eq!(
-        *recorder.0.lock().unwrap(),
-        vec![
-            (KIND.to_owned(), CallResult::Success),
-            (KIND.to_owned(), CallResult::Rejected),
-            (KIND.to_owned(), CallResult::Failed),
-        ]
+        requests[0]["action"]["orders"][1]["c"],
+        format!("{:#x}", alloy_primitives::B128::repeat_byte(2))
     );
-}
-
-const KIND: &str = "registerStandaloneOutcomeFromTemplate";
-
-fn signer_of(key: &SigningKey) -> Address {
-    Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..])
-}
-
-/// Accepts one request, then sends `head` and stalls.
-fn stalling(head: &'static str) -> (String, thread::JoinHandle<()>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let task = thread::spawn(move || {
-        let (mut socket, _) = listener.accept().unwrap();
-        socket.write_all(head.as_bytes()).unwrap();
-        socket.flush().unwrap();
-        thread::sleep(Duration::from_secs(2));
-    });
-    (url, task)
+    assert_eq!(
+        requests[1]["action"],
+        json!({"type":"cancel","cancels":[{"a":100_275_900,"o":20},{"a":100_275_900,"o":21}]})
+    );
 }
 
 #[test]
-fn a_blocking_body_timeout_is_unconfirmed_and_reported_as_timeout() {
-    use outcome_hip4_client::read::CallResult;
-    use std::sync::Arc;
-
-    let (url, task) = stalling(
-        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{\"status\":",
-    );
-    let recorder = Arc::new(Recorder::default());
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
-        .unwrap()
-        .with_timeout(Duration::from_millis(300))
-        .unwrap()
-        .with_observer(recorder.clone());
+fn schedule_refresh_clear_and_uncertain_refresh() {
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
+    let schedules = fixture["schedules"].as_array().unwrap();
+    let ack = json!({"status":"ok","response":{"type":"default"}});
+    let (url, task) = server(vec![
+        ack.clone(),
+        ack.clone(),
+        ack,
+        json!({"status":"err","response":"deadline too soon"}),
+        json!({"status":"ok","response":{"type":"cancel"}}),
+        Value::Null,
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    for vector in schedules {
+        let ctx = Context::new(vector["nonce"].as_u64().unwrap());
+        client
+            .schedule_cancel(vector["deadline"].as_u64(), ctx, signer, |digest| {
+                assert_eq!(
+                    digest,
+                    outcome_hip4_signing::agent_digest(
+                        Chain::Testnet,
+                        vector["connectionId"].as_str().unwrap().parse().unwrap()
+                    )
+                );
+                Ok(sign(&key, digest))
+            })
+            .unwrap();
+    }
+    let submit = |n| {
+        client.schedule_cancel(Some(n + 10_000), Context::new(n), signer, |d| {
+            Ok(sign(&key, d))
+        })
+    };
+    assert!(matches!(submit(4),Err(ExchangeError::Rejected(s)) if s=="deadline too soon"));
+    for n in [5, 6] {
+        assert!(matches!(submit(n),Err(ExchangeError::Unconfirmed{nonce,..}) if nonce==n));
+    }
+    let requests = task.join().unwrap();
+    assert_eq!(requests.len(), 6);
+    for (req, vector) in requests.iter().zip(schedules) {
+        assert_eq!(req["action"], vector["action"]);
+    }
+    assert!(requests[2]["action"].get("time").is_none());
+}
+
+#[test]
+fn protected_orders_send_one_ioc_at_the_callers_bound() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{LimitOrder, OrderId, OrderReceipt},
+    };
+    let response =
+        |status| json!({"status":"ok","response":{"type":"order","data":{"statuses":[status]}}});
+    let (url, task) = server(vec![
+        response(json!({"filled":{"oid":31,"totalSz":"20","avgPx":"0.50"}})),
+        response(json!({"filled":{"oid":32,"totalSz":"7","avgPx":"0.50"}})),
+        response(json!({"error":"IOC order could not immediately match"})),
+        Value::Null,
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let size = 20.try_into().unwrap();
+    let id = |n| OrderId::new(27_590, Side::First, alloy_primitives::B128::repeat_byte(n)).unwrap();
+    assert!(LimitOrder::protected_buy(id(1), "0.501234", size).is_err());
+    assert!(LimitOrder::protected_sell(id(2), "0.491234", size).is_err());
+    let place =
+        |order, n| client.place_limit(&order, Context::new(n), signer, |d| Ok(sign(&key, d)));
+    assert!(
+        matches!(place(LimitOrder::protected_buy(id(1),"0.51000",size).unwrap(),1),
+        Ok(OrderReceipt::Filled {oid:31,total_sz,avg_px}) if total_sz=="20" && avg_px=="0.50")
+    );
+    assert!(
+        matches!(place(LimitOrder::protected_sell(id(2),"0.49000",size).unwrap(),2),
+        Ok(OrderReceipt::PartiallyFilled {oid:32,total_sz,avg_px}) if total_sz=="7" && avg_px=="0.50")
+    );
+    assert!(
+        matches!(place(LimitOrder::protected_buy(id(3),"0.40",size).unwrap(),3),Err(ExchangeError::Rejected(reason)) if reason=="IOC order could not immediately match")
+    );
     assert!(matches!(
-        client.submit(&register(), Context::new(4), signer_of(&key), |d| Ok(sign(
-            &key, d
-        ))),
+        place(LimitOrder::protected_sell(id(4), "0.60", size).unwrap(), 4),
         Err(ExchangeError::Unconfirmed { nonce: 4, .. })
     ));
-    assert_eq!(
-        *recorder.0.lock().unwrap(),
-        vec![(KIND.to_owned(), CallResult::Timeout)]
-    );
-    task.join().unwrap();
+    let requests = task.join().unwrap();
+    assert_eq!(requests.len(), 4);
+    for (req, (n, buy, price)) in requests.iter().zip([
+        (1, true, "0.51"),
+        (2, false, "0.49"),
+        (3, true, "0.4"),
+        (4, false, "0.6"),
+    ]) {
+        assert_eq!(
+            req["action"],
+            json!({"type":"order","orders":[{"a":100_275_900,"b":buy,"p":price,"s":"20","r":false,"t":{"limit":{"tif":"Ioc"}},"c":format!("{:#x}",alloy_primitives::B128::repeat_byte(n))}],"grouping":"na"})
+        );
+    }
+}
+
+fn replacement_order(
+    byte: u8,
+    price: &str,
+    shares: u64,
+) -> outcome_hip4_client::trading::LimitOrder {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, LimitOrder, OrderId, TimeInForce},
+    };
+    LimitOrder::new(
+        OrderId::new(
+            27_590,
+            Side::First,
+            alloy_primitives::B128::repeat_byte(byte),
+        )
+        .unwrap(),
+        Direction::Buy,
+        price,
+        shares.try_into().unwrap(),
+    )
+    .unwrap()
+    .with_time_in_force(TimeInForce::PostOnly)
 }
 
 #[test]
-fn an_order_reply_that_fails_interpretation_is_not_counted_as_success() {
-    use alloy_primitives::B128;
-    use outcome_hip4_client::{
-        read::{CallResult, Side},
-        trading::{Direction, LimitOrder, OrderId},
-    };
-    use std::sync::Arc;
-
+fn batch_modify_matches_reference_and_reconciles_replacement_id() {
+    use outcome_hip4_client::trading::OrderReceipt;
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
+    let reference = &fixture["batchModify"];
+    let oid = 66_405_125_062;
+    let cid = |byte| alloy_primitives::B128::repeat_byte(byte);
+    let amendments = [
+        (oid, replacement_order(4, "0.49", 21)),
+        (oid + 1, replacement_order(5, "0.47", 22)),
+    ];
+    let reply = |statuses| json!({"status":"ok","response":{"type":"batchModify","data":{"statuses":statuses}}});
     let (url, task) = server(vec![
-        json!({"status":"ok","response":{"type":"order","data":{"statuses":[]}}}),
+        reply(json!([{"error":"original already canceled"},{"resting":{"oid":91}}])),
+        json!({"status":"order","order":{"status":"open","statusTimestamp":3,"order":{"coin":"#275900","side":"B","limitPx":"0.47","sz":"22","origSz":"22","oid":91,"timestamp":2,"cloid":format!("{:#x}",cid(5))}}}),
+        json!({"status":"ok","response":{"type":"default"}}),
+        json!({"status":"ok"}),
+        reply(json!([{"resting":{"oid":92}}])),
+        reply(json!([null,{"filled":{"oid":93,"totalSz":"4","avgPx":"0.46"}}])),
+        json!({"status":"err","response":"batch rejected"}),
+        Value::Null,
     ]);
-    let recorder = Arc::new(Recorder::default());
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
-        .unwrap()
-        .with_observer(recorder.clone());
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    let id = OrderId::new(1, Side::First, B128::repeat_byte(5)).unwrap();
-    let order = LimitOrder::new(id, Direction::Buy, "0.5", 1.try_into().unwrap()).unwrap();
-    assert!(matches!(
-        client.place_limit(&order, Context::new(5), signer_of(&key), |d| Ok(sign(
-            &key, d
-        ))),
-        Err(ExchangeError::Unconfirmed { nonce: 5, .. })
-    ));
-    assert_eq!(
-        *recorder.0.lock().unwrap(),
-        vec![("order".to_owned(), CallResult::Failed)]
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let first = client
+        .modify_orders(&amendments, Context::new(1), signer, |digest| {
+            assert_eq!(
+                digest,
+                outcome_hip4_signing::agent_digest(
+                    Chain::Testnet,
+                    reference["connectionId"].as_str().unwrap().parse().unwrap()
+                )
+            );
+            Ok(sign(&key, digest))
+        })
+        .unwrap()
+        .unwrap();
+    assert!(
+        matches!(&first[..],[Err(ExchangeError::Rejected(s)),Ok(OrderReceipt::Resting{oid:91})] if s=="original already canceled")
     );
-    task.join().unwrap();
-}
-
-#[cfg(feature = "async")]
-#[tokio::test]
-async fn an_async_reply_over_one_mib_is_unconfirmed() {
-    use outcome_hip4_client::{AsyncExchangeClient, read::CallResult};
-    use std::sync::Arc;
-
-    // The client stops reading past the limit, so the server's write may fail; don't join it.
-    let (url, _task) = server(vec![
-        json!({"status":"ok","response":{"type":"default","pad":"x".repeat(1 << 20)}}),
-    ]);
-    let recorder = Arc::new(Recorder::default());
-    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, url)
+    let status = InfoClient::new(&url)
         .unwrap()
-        .with_observer(recorder.clone());
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    assert!(matches!(
-        client
-            .submit(&register(), Context::new(6), signer_of(&key), async |d| Ok(
-                sign(&key, d)
-            ))
-            .await,
-        Err(ExchangeError::Unconfirmed { nonce: 6, .. })
-    ));
+        .order_status(Address::repeat_byte(2), cid(5))
+        .unwrap()
+        .unwrap();
+    assert_eq!(status.order.oid, 91);
     assert_eq!(
-        *recorder.0.lock().unwrap(),
-        vec![(KIND.to_owned(), CallResult::Failed)]
+        (
+            status.status.as_str(),
+            status.order.limit_px.as_str(),
+            status.order.sz.as_str()
+        ),
+        ("open", "0.47", "22")
     );
-}
-
-#[cfg(feature = "async")]
-#[tokio::test]
-async fn an_async_stall_before_headers_is_unconfirmed_and_reported_as_timeout() {
-    use outcome_hip4_client::{AsyncExchangeClient, read::CallResult};
-    use std::sync::Arc;
-
-    let (url, task) = stalling("");
-    let recorder = Arc::new(Recorder::default());
-    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, url)
-        .unwrap()
-        .with_timeout(Duration::from_millis(300))
-        .unwrap()
-        .with_observer(recorder.clone());
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let submit = |nonce| {
+        client.modify_orders(&amendments, Context::new(nonce), signer, |d| {
+            Ok(sign(&key, d))
+        })
+    };
+    for n in [2, 3] {
+        assert!(submit(n).unwrap().is_none());
+    }
     assert!(matches!(
-        client
-            .submit(&register(), Context::new(7), signer_of(&key), async |d| Ok(
-                sign(&key, d)
-            ))
-            .await,
+        submit(4),
+        Err(ExchangeError::Unconfirmed { nonce: 4, .. })
+    ));
+    let entries = submit(5).unwrap().unwrap();
+    assert!(matches!(
+        &entries[..],
+        [
+            Err(ExchangeError::Unconfirmed { nonce: 5, .. }),
+            Ok(OrderReceipt::PartiallyFilled { oid: 93, .. })
+        ]
+    ));
+    assert!(matches!(submit(6),Err(ExchangeError::Rejected(s)) if s=="batch rejected"));
+    assert!(matches!(
+        submit(7),
         Err(ExchangeError::Unconfirmed { nonce: 7, .. })
     ));
-    assert_eq!(
-        *recorder.0.lock().unwrap(),
-        vec![(KIND.to_owned(), CallResult::Timeout)]
-    );
-    task.join().unwrap();
-}
-
-/// Accepts one request, sends `head`, then one byte every 100 ms for about 3 s.
-fn trickling(head: &'static str) -> (String, thread::JoinHandle<()>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let task = thread::spawn(move || {
-        let (mut socket, _) = listener.accept().unwrap();
-        let _ = socket.write_all(head.as_bytes());
-        for _ in 0..30 {
-            thread::sleep(Duration::from_millis(100));
-            if socket
-                .write_all(b" ")
-                .and_then(|()| socket.flush())
-                .is_err()
-            {
-                return;
-            }
-        }
-    });
-    (url, task)
-}
-
-const SLOW_HEAD: &str =
-    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100000\r\n\r\n";
-
-#[test]
-fn a_trickling_blocking_reply_stops_near_the_timeout() {
-    use outcome_hip4_client::read::CallResult;
-    use std::{sync::Arc, time::Instant};
-
-    let (url, _task) = trickling(SLOW_HEAD);
-    let recorder = Arc::new(Recorder::default());
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
-        .unwrap()
-        .with_timeout(Duration::from_millis(300))
-        .unwrap()
-        .with_observer(recorder.clone());
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    let started = Instant::now();
-    assert!(matches!(
-        client.submit(&register(), Context::new(8), signer_of(&key), |d| Ok(sign(
-            &key, d
-        ))),
-        Err(ExchangeError::Unconfirmed { nonce: 8, .. })
-    ));
-    assert!(
-        started.elapsed() < Duration::from_millis(1200),
-        "{:?}",
-        started.elapsed()
-    );
-    assert_eq!(
-        *recorder.0.lock().unwrap(),
-        vec![(KIND.to_owned(), CallResult::Timeout)]
-    );
+    let requests = task.join().unwrap();
+    assert_eq!(requests.len(), 8);
+    assert_eq!(requests[0]["action"], reference["action"]);
+    assert_eq!(requests[1]["oid"], format!("{:#x}", cid(5)));
 }
 
 #[test]
-fn a_blocking_stall_before_headers_is_reported_as_timeout() {
-    use outcome_hip4_client::read::CallResult;
-    use std::sync::Arc;
-
-    let (url, task) = stalling("");
-    let recorder = Arc::new(Recorder::default());
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
-        .unwrap()
-        .with_timeout(Duration::from_millis(300))
-        .unwrap()
-        .with_observer(recorder.clone());
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    assert!(matches!(
-        client.submit(&register(), Context::new(9), signer_of(&key), |d| Ok(sign(
-            &key, d
-        ))),
-        Err(ExchangeError::Unconfirmed { nonce: 9, .. })
-    ));
-    assert_eq!(
-        *recorder.0.lock().unwrap(),
-        vec![(KIND.to_owned(), CallResult::Timeout)]
-    );
-    task.join().unwrap();
-}
-
-#[test]
-fn failures_before_sending_are_not_reported_as_calls() {
-    use std::sync::Arc;
-
-    let recorder = Arc::new(Recorder::default());
-    // Nothing listens here: any send would fail and be reported.
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, "http://127.0.0.1:9/exchange")
-        .unwrap()
-        .with_observer(recorder.clone());
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    let signer = signer_of(&key);
-    assert!(matches!(
-        client.submit(&register(), Context::new(1), signer, |_| Err(
-            "cancelled".into()
-        )),
-        Err(ExchangeError::Signer(_))
-    ));
-    let other_nonce = sign(
-        &key,
-        outcome_hip4_signing::l1_action_digest(&register(), Context::new(2), Chain::Testnet)
-            .unwrap(),
-    );
-    assert!(matches!(
-        client.submit_signed(&register(), Context::new(1), signer, other_nonce),
-        Err(ExchangeError::Signing(_))
-    ));
-    assert!(recorder.0.lock().unwrap().is_empty());
-}
-
-#[test]
-fn order_rejections_and_odd_cancel_statuses_are_labelled() {
-    use alloy_primitives::B128;
-    use outcome_hip4_client::{
-        read::{CallResult, Side},
-        trading::{Direction, LimitOrder, OrderId},
+fn batch_modify_validates_before_signing() {
+    use outcome_hip4_client::trading::LimitOrder;
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, "http://127.0.0.1:1").unwrap();
+    let signer = Address::ZERO;
+    let no_write = |items: &[(u64, LimitOrder)]| {
+        client.modify_orders(items, Context::new(8), signer, |_| {
+            panic!("unexpected signer call")
+        })
     };
-    use std::sync::Arc;
-
-    let (url, task) = server(vec![
-        json!({"status":"ok","response":{"type":"order","data":{"statuses":[{"error":"price too far"}]}}}),
-        json!({"status":"ok","response":{"type":"cancel","data":{"statuses":["already canceled"]}}}),
-    ]);
-    let recorder = Arc::new(Recorder::default());
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
-        .unwrap()
-        .with_observer(recorder.clone());
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    let signer = signer_of(&key);
-    let id = OrderId::new(1, Side::First, B128::repeat_byte(6)).unwrap();
-    let order = LimitOrder::new(id, Direction::Buy, "0.5", 1.try_into().unwrap()).unwrap();
+    assert!(no_write(&[]).unwrap().unwrap().is_empty());
     assert!(matches!(
-        client.place_limit(&order, Context::new(1), signer, |d| Ok(sign(&key, d))),
-        Err(ExchangeError::Rejected(reason)) if reason == "price too far"
+        no_write(&[
+            (1, replacement_order(4, "0.49", 21)),
+            (1, replacement_order(5, "0.47", 22))
+        ]),
+        Err(ExchangeError::InvalidOrder(_))
     ));
     assert!(matches!(
-        client.cancel_order(id, Context::new(2), signer, |d| Ok(sign(&key, d))),
-        Err(ExchangeError::Unconfirmed { nonce: 2, .. })
+        no_write(&[
+            (1, replacement_order(4, "0.49", 21)),
+            (2, replacement_order(4, "0.47", 22))
+        ]),
+        Err(ExchangeError::InvalidOrder(_))
     ));
-    assert_eq!(
-        *recorder.0.lock().unwrap(),
-        vec![
-            ("order".to_owned(), CallResult::Rejected),
-            ("cancelByCloid".to_owned(), CallResult::Failed),
-        ]
-    );
-    task.join().unwrap();
 }
 
-#[cfg(feature = "async")]
-#[tokio::test]
-async fn an_async_stall_mid_body_is_reported_as_timeout() {
-    use outcome_hip4_client::{AsyncExchangeClient, read::CallResult};
-    use std::sync::Arc;
-
-    let (url, _task) = trickling(SLOW_HEAD);
-    let recorder = Arc::new(Recorder::default());
-    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, url)
-        .unwrap()
-        .with_timeout(Duration::from_millis(300))
-        .unwrap()
-        .with_observer(recorder.clone());
+#[test]
+fn native_market_orders_match_typescript_wire_and_signatures() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, OrderId, OrderReceipt},
+    };
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
+    let vectors = fixture["market"].as_array().unwrap();
+    let (url, task) = server(vectors.iter().map(|v| v["response"].clone()).collect());
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    assert!(matches!(
-        client
-            .submit(
-                &register(),
-                Context::new(10),
-                signer_of(&key),
-                async |d| Ok(sign(&key, d))
-            )
-            .await,
-        Err(ExchangeError::Unconfirmed { nonce: 10, .. })
-    ));
-    assert_eq!(
-        *recorder.0.lock().unwrap(),
-        vec![(KIND.to_owned(), CallResult::Timeout)]
-    );
-}
-
-struct Panicking;
-
-impl outcome_hip4_client::read::Observer for Panicking {
-    fn on_call(&self, _: &outcome_hip4_client::read::Call<'_>) {
-        panic!("metrics bug");
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let id = OrderId::new(
+        27_590,
+        Side::First,
+        fixture["clientId"].as_str().unwrap().parse().unwrap(),
+    )
+    .unwrap();
+    for v in vectors {
+        let direction = match v["name"].as_str().unwrap() {
+            "buyFull" | "unmatched" => Direction::Buy,
+            "sellPartial" => Direction::Sell,
+            other => panic!("unexpected market fixture {other}"),
+        };
+        let result = client.place_market(
+            id,
+            direction,
+            20.try_into().unwrap(),
+            Context::new(1),
+            signer,
+            |digest| {
+                assert_eq!(
+                    digest,
+                    outcome_hip4_signing::agent_digest(
+                        Chain::Testnet,
+                        v["connectionId"].as_str().unwrap().parse().unwrap()
+                    )
+                );
+                Ok(sign(&key, digest))
+            },
+        );
+        match v["name"].as_str().unwrap() {
+            "buyFull" => assert!(
+                matches!(result, Ok(OrderReceipt::Filled { total_sz, avg_px, .. }) if total_sz=="20" && avg_px=="0.50")
+            ),
+            "sellPartial" => assert!(
+                matches!(result, Ok(OrderReceipt::PartiallyFilled { total_sz, avg_px, .. }) if total_sz=="7" && avg_px=="0.48")
+            ),
+            _ => assert!(
+                matches!(result, Err(ExchangeError::Rejected(reason)) if reason=="Market order could not immediately match")
+            ),
+        }
+    }
+    let requests = task.join().unwrap();
+    assert_eq!(requests.len(), 3);
+    for (req, vector) in requests.iter().zip(vectors) {
+        assert_eq!(req["action"], vector["action"]);
     }
 }
 
 #[test]
-fn a_panicking_observer_cannot_lose_a_signed_result() {
-    use std::sync::Arc;
-
+fn decimal_limit_batch_matches_typescript_preflight_and_signature() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, NotionalCheck, OrderId, OrderReceipt, OrderSizing},
+    };
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
+    let v = &fixture["sizing"];
     let (url, task) = server(vec![
-        json!({"status":"ok","response":{"type":"outcomeDeploy","data":{"outcome":77}}}),
+        json!({"status":"ok","response":{"type":"order","data":{"statuses":v["statuses"]}}}),
     ]);
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
-        .unwrap()
-        .with_observer(Arc::new(Panicking));
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    let response = client
-        .submit(&register(), Context::new(1), signer_of(&key), |d| {
-            Ok(sign(&key, d))
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let sizing = OrderSizing::new("1.25").unwrap();
+    let order = |byte, price, amount, check| {
+        sizing.limit(
+            OrderId::new(
+                27_590,
+                Side::First,
+                alloy_primitives::B128::repeat_byte(byte),
+            )
+            .unwrap(),
+            Direction::Buy,
+            price,
+            amount,
+            check,
+        )
+    };
+    let orders = [
+        order(1, "0.499994", "2.5", NotionalCheck::LimitPrice),
+        order(2, "0.499995", "2.5000", NotionalCheck::LimitPrice),
+        order(3, "0.75", "4.999", NotionalCheck::MarkPrice("0.75")),
+        order(4, "0.123456", "0.010", NotionalCheck::Skip),
+    ];
+    let results = client
+        .place_checked_limits(orders, Context::new(1), signer, |digest| {
+            assert_eq!(
+                digest,
+                outcome_hip4_signing::agent_digest(
+                    Chain::Testnet,
+                    v["connectionId"].as_str().unwrap().parse().unwrap()
+                )
+            );
+            Ok(sign(&key, digest))
         })
         .unwrap();
     assert_eq!(
-        outcome_hip4_client::deploy_acceptance(&register(), &response),
-        Some(outcome_hip4_client::DeployAcceptance::Assigned(77))
+        json!(results.iter().map(Result::is_ok).collect::<Vec<_>>()),
+        v["accepted"]
     );
-    task.join().unwrap();
+    assert!(
+        matches!(&results[..], [Err(ExchangeError::InvalidOrder(_)),Ok(OrderReceipt::Filled { total_sz,.. }),Err(ExchangeError::InvalidOrder(_)),Ok(OrderReceipt::Resting { .. })] if total_sz=="2.5")
+    );
+    assert_eq!(task.join().unwrap()[0]["action"], v["action"]);
+    let invalid = order(1, "1.000001", "100", NotionalCheck::Skip);
+    assert!(matches!(
+        &client
+            .place_checked_limits([invalid], Context::new(2), signer, |_| panic!(
+                "unexpected signature"
+            ))
+            .unwrap()[..],
+        [Err(ExchangeError::InvalidOrder(_))]
+    ));
+    for mark in ["0.001", "0.999"] {
+        assert!(order(1, "0.5", "125", NotionalCheck::MarkPrice(mark)).is_ok());
+        assert!(order(1, "0.5", "124.999", NotionalCheck::MarkPrice(mark)).is_err());
+    }
+    assert!(OrderSizing::new("0.99").is_err());
+    assert!(order(1, "0.5", "0", NotionalCheck::Skip).is_err());
 }
 
 #[test]
-fn a_reply_cut_off_mid_body_is_unconfirmed_and_failed() {
-    use outcome_hip4_client::read::CallResult;
-    use std::sync::Arc;
-
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let task = thread::spawn(move || {
-        let (mut socket, _) = listener.accept().unwrap();
-        let mut reader = BufReader::new(&socket);
-        let mut line = String::new();
-        let mut len = 0;
-        loop {
-            line.clear();
-            reader.read_line(&mut line).unwrap();
-            if line == "\r\n" {
-                break;
-            }
-            if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
-                len = value.trim().parse().unwrap();
-            }
-        }
-        reader.read_exact(&mut vec![0; len]).unwrap();
-        socket
-            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"status\":")
-            .unwrap();
-    });
-    let recorder = Arc::new(Recorder::default());
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
-        .unwrap()
-        .with_observer(recorder.clone());
+fn market_decimal_preserves_fractional_sizes() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, OrderId, OrderReceipt},
+    };
+    let (url, task) = server(vec![
+        json!({"status":"ok","response":{"type":"order","data":{"statuses":[{"filled":{"oid":7,"totalSz":"0.00000001","avgPx":"0.5"}}]}}}),
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let id = OrderId::new(1, Side::First, alloy_primitives::B128::repeat_byte(1)).unwrap();
+    let place = |sz| {
+        client.place_market_decimal(id, Direction::Sell, sz, Context::new(1), signer, |d| {
+            Ok(sign(&key, d))
+        })
+    };
+    assert!(matches!(place("0"), Err(ExchangeError::InvalidOrder(_))));
     assert!(matches!(
-        client.submit(&register(), Context::new(11), signer_of(&key), |d| Ok(
-            sign(&key, d)
-        )),
-        Err(ExchangeError::Unconfirmed { nonce: 11, .. })
+        place("0.00000002000"),
+        Ok(OrderReceipt::PartiallyFilled { oid: 7, .. })
     ));
     assert_eq!(
-        *recorder.0.lock().unwrap(),
-        vec![(KIND.to_owned(), CallResult::Failed)]
+        task.join().unwrap()[0]["action"]["orders"][0]["s"],
+        "0.00000002"
     );
-    task.join().unwrap();
 }
 
 #[test]
-fn settle_and_activation_carry_their_own_labels() {
-    use outcome_hip4_client::read::CallResult;
-    use outcome_hip4_deployer::DeployerActivation;
-    use std::sync::Arc;
-
-    let ack = json!({"status":"ok","response":{"type":"default"}});
-    let (url, task) = server(vec![ack.clone(), ack]);
-    let recorder = Arc::new(Recorder::default());
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
-        .unwrap()
-        .with_observer(recorder.clone());
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    let signer = signer_of(&key);
-    let settle = OutcomeDeploy::settle_outcome(
-        Venue::new("abc").unwrap(),
-        &SettleableOutcome {
-            outcome: 41,
-            name: "template:example".into(),
-            description: String::new(),
-            side_names: vec!["Yes".into(), "No".into()],
-        },
-        settle_fraction("1").unwrap(),
-    )
-    .unwrap();
-    client
-        .submit(&settle, Context::new(1), signer, |d| Ok(sign(&key, d)))
+fn builder_batch_matches_typescript_and_rejects_mixed_fees_before_signing() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{BuilderFee, Direction, LimitOrder, OrderId},
+    };
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
+    let v = &fixture["builder"];
+    let builder = Address::repeat_byte(0xab);
+    let sub = Address::repeat_byte(0xcd);
+    let fee = BuilderFee::new(builder, 25)
+        .with_splits(&[(sub, 50_000)])
         .unwrap();
+    for invalid in [
+        vec![(sub, 0)],
+        vec![(sub, 1); 6],
+        vec![(sub, 100_000), (builder, 1)],
+    ] {
+        assert!(fee.clone().with_splits(&invalid).is_err());
+    }
+    let reply =
+        |statuses| json!({"status":"ok","response":{"type":"order","data":{"statuses":statuses}}});
+    let (url, task) = server(vec![
+        reply(json!([{"resting":{"oid":1}},{"resting":{"oid":2}}])),
+        reply(json!([{"resting":{"oid":3}}])),
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url)
+        .unwrap()
+        .with_builder_fee(Some(fee.clone()));
+    let order = |byte| {
+        LimitOrder::new(
+            OrderId::new(
+                27_590,
+                Side::First,
+                alloy_primitives::B128::repeat_byte(byte),
+            )
+            .unwrap(),
+            Direction::Buy,
+            "0.51",
+            20.try_into().unwrap(),
+        )
+        .unwrap()
+    };
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let invalid = fee
+        .clone()
+        .with_splits(&[(sub, 0)])
+        .map(|config| order(2).with_builder_fee(config));
+    assert!(matches!(
+        client.place_checked_limits(
+            [Ok(order(1)), invalid],
+            Context::new(1),
+            signer,
+            |_| panic!("unexpected signature")
+        ),
+        Err(ExchangeError::InvalidBuilder(_))
+    ));
+    let mixed = [
+        order(1),
+        order(2).with_builder_fee(fee.clone().with_rate(26)),
+    ];
+    assert!(matches!(
+        client.place_limits(&mixed, Context::new(1), signer, |_| panic!(
+            "unexpected signature"
+        )),
+        Err(ExchangeError::InvalidOrder(_))
+    ));
+    let orders = [order(1), order(2).with_builder_fee(fee.clone())];
+    let receipts = client
+        .place_limits(&orders, Context::new(1), signer, |digest| {
+            assert_eq!(
+                digest,
+                outcome_hip4_signing::agent_digest(
+                    Chain::Testnet,
+                    v["connectionId"].as_str().unwrap().parse().unwrap()
+                )
+            );
+            Ok(sign(&key, digest))
+        })
+        .unwrap();
+    assert!(receipts.iter().all(Result::is_ok));
+    let override_fee = fee.with_rate(7).with_splits(&[]).unwrap();
     client
-        .submit_activation(
-            &DeployerActivation::Activate(Venue::new("abc").unwrap()),
+        .place_limit(
+            &order(3).with_builder_fee(override_fee),
             Context::new(2),
             signer,
             |d| Ok(sign(&key, d)),
         )
         .unwrap();
+    let requests = task.join().unwrap();
+    assert_eq!(requests[0]["action"], v["action"]);
     assert_eq!(
-        *recorder.0.lock().unwrap(),
-        vec![
-            ("settleOutcome".to_owned(), CallResult::Success),
-            ("activateOutcomeDeployer".to_owned(), CallResult::Success),
-        ]
+        requests[1]["action"]["builder"],
+        json!({"b":format!("{builder:#x}"),"f":7})
     );
-    task.join().unwrap();
-}
-
-/// Accepts one request, reads it fully, and answers with `status_line` and `body`.
-fn answering(status_line: &'static str, body: Value) -> (String, thread::JoinHandle<()>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let task = thread::spawn(move || {
-        let (mut socket, _) = listener.accept().unwrap();
-        let mut reader = BufReader::new(&socket);
-        let mut line = String::new();
-        let mut len = 0;
-        loop {
-            line.clear();
-            reader.read_line(&mut line).unwrap();
-            if line == "\r\n" {
-                break;
-            }
-            if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
-                len = value.trim().parse().unwrap();
-            }
-        }
-        reader.read_exact(&mut vec![0; len]).unwrap();
-        let body = body.to_string();
-        write!(
-            socket,
-            "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
-            body.len()
-        )
-        .unwrap();
-    });
-    (url, task)
 }
 
 #[test]
-fn an_err_body_on_a_gateway_error_is_unconfirmed_end_to_end() {
+fn wallet_builder_approval_and_readback_match_reference() {
+    let v: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
+    let builder = Address::repeat_byte(0xab);
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    for (status, nonce) in [("502 Bad Gateway", 20), ("429 Too Many Requests", 21)] {
-        let (url, task) = answering(status, json!({"status":"err","response":"upstream"}));
-        let client = ExchangeClient::with_endpoint(Chain::Testnet, url).unwrap();
+    let owner =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    for (chain, name) in [(Chain::Testnet, "testnet"), (Chain::Mainnet, "mainnet")] {
+        let expected: B256 = v["approvals"][name].as_str().unwrap().parse().unwrap();
+        let (url, task) = server(vec![
+            json!({"status":"ok","response":{"type":"default"}}),
+            json!("25"),
+            json!([format!("{builder:#x}")]),
+            json!({"status":"ok"}),
+            json!(0),
+        ]);
+        let exchange = ExchangeClient::with_endpoint(chain, &url).unwrap();
+        let info = InfoClient::new(&url).unwrap();
         assert!(matches!(
-            client.submit(&register(), Context::new(nonce), signer_of(&key), |d| Ok(sign(&key, d))),
-            Err(ExchangeError::Unconfirmed { nonce: n, .. }) if n == nonce
+            exchange.approve_builder_fee(builder, 25, 1, Address::ZERO, |d| Ok(sign(&key, d))),
+            Err(ExchangeError::Signing(_))
         ));
-        task.join().unwrap();
-    }
-    let (url, task) = answering(
-        "400 Bad Request",
-        json!({"status":"err","response":"bad venue"}),
-    );
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, url).unwrap();
-    assert!(matches!(
-        client.submit(&register(), Context::new(22), signer_of(&key), |d| Ok(sign(&key, d))),
-        Err(ExchangeError::Rejected(reason)) if reason == "bad venue"
-    ));
-    task.join().unwrap();
-}
-
-#[test]
-fn deploy_acceptance_is_only_for_registrations() {
-    let settle = OutcomeDeploy::settle_outcome(
-        Venue::new("abc").unwrap(),
-        &SettleableOutcome {
-            outcome: 41,
-            name: "n".into(),
-            description: String::new(),
-            side_names: vec!["Yes".into(), "No".into()],
-        },
-        settle_fraction("1").unwrap(),
-    )
-    .unwrap();
-    let typed = json!({"type":"outcomeDeploy","data":{"outcome":41}});
-    assert_eq!(
-        outcome_hip4_client::deploy_acceptance(&settle, &typed),
-        None
-    );
-    assert_eq!(
-        outcome_hip4_client::deploy_acceptance(&register(), &typed),
-        Some(outcome_hip4_client::DeployAcceptance::Assigned(41))
-    );
-}
-
-#[test]
-fn exchange_clients_clone_cheaply() {
-    let client = ExchangeClient::new(Chain::Testnet).unwrap();
-    let _copy = client.clone();
-}
-
-#[cfg(feature = "async")]
-#[tokio::test]
-async fn an_async_err_body_on_a_gateway_error_is_unconfirmed_end_to_end() {
-    use outcome_hip4_client::AsyncExchangeClient;
-
-    let (url, task) = answering(
-        "503 Service Unavailable",
-        json!({"status":"err","response":"x"}),
-    );
-    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, url).unwrap();
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    assert!(matches!(
-        client
-            .submit(
-                &register(),
-                Context::new(23),
-                signer_of(&key),
-                async |d| Ok(sign(&key, d))
-            )
-            .await,
-        Err(ExchangeError::Unconfirmed { nonce: 23, .. })
-    ));
-    task.join().unwrap();
-}
-
-#[cfg(feature = "async")]
-#[tokio::test]
-async fn an_async_mismatched_presignature_sends_and_reports_nothing() {
-    use outcome_hip4_client::AsyncExchangeClient;
-    use std::sync::Arc;
-
-    let recorder = Arc::new(Recorder::default());
-    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, "http://127.0.0.1:9/exchange")
-        .unwrap()
-        .with_observer(recorder.clone());
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    let signer = signer_of(&key);
-    let other_nonce = sign(
-        &key,
-        outcome_hip4_signing::l1_action_digest(&register(), Context::new(2), Chain::Testnet)
-            .unwrap(),
-    );
-    assert!(matches!(
-        client
-            .submit_signed(&register(), Context::new(1), signer, other_nonce.clone())
-            .await,
-        Err(ExchangeError::Signing(_))
-    ));
-    assert!(matches!(
-        client
-            .submit_signed(&register(), Context::new(2), Address::ZERO, other_nonce)
-            .await,
-        Err(ExchangeError::Signing(_))
-    ));
-    assert!(recorder.0.lock().unwrap().is_empty());
-}
-
-#[test]
-fn a_refused_connection_is_not_sent_and_reported_as_failed() {
-    use outcome_hip4_client::read::CallResult;
-    use std::sync::Arc;
-
-    // Bind then drop, so the port is closed and the connection is refused.
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let recorder = Arc::new(Recorder::default());
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, format!("http://127.0.0.1:{port}"))
-        .unwrap()
-        .with_observer(recorder.clone());
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    assert!(matches!(
-        client.submit(&register(), Context::new(30), signer_of(&key), |d| Ok(
-            sign(&key, d)
-        )),
-        Err(ExchangeError::NotSent { nonce: 30, .. })
-    ));
-    assert_eq!(
-        *recorder.0.lock().unwrap(),
-        vec![(KIND.to_owned(), CallResult::Failed)]
-    );
-}
-
-#[test]
-fn a_blocking_reply_over_one_mib_is_unconfirmed_and_failed() {
-    use outcome_hip4_client::read::CallResult;
-    use std::sync::Arc;
-
-    let (url, _task) = server(vec![
-        json!({"status":"ok","response":{"type":"default","pad":"x".repeat(1 << 20)}}),
-    ]);
-    let recorder = Arc::new(Recorder::default());
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, url)
-        .unwrap()
-        .with_observer(recorder.clone());
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    assert!(matches!(
-        client.submit(&register(), Context::new(31), signer_of(&key), |d| Ok(
-            sign(&key, d)
-        )),
-        Err(ExchangeError::Unconfirmed { nonce: 31, .. })
-    ));
-    assert_eq!(
-        *recorder.0.lock().unwrap(),
-        vec![(KIND.to_owned(), CallResult::Failed)]
-    );
-}
-
-#[test]
-fn may_send_joins_published_grants_to_operations() {
-    use outcome_hip4_core::DeployerEntry;
-
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    let agent = signer_of(&key);
-    let entry = DeployerEntry {
-        deployer: "0xabc".into(),
-        venue: "abc".into(),
-        sub_deployers: Some(vec![(
-            "registerStandaloneOutcomeFromTemplate".into(),
-            vec![format!("{agent:#x}").to_uppercase().replace("0X", "0x")],
-        )]),
-    };
-    assert!(outcome_hip4_client::may_send(&entry, agent, &register()));
-    assert!(!outcome_hip4_client::may_send(
-        &entry,
-        Address::ZERO,
-        &register()
-    ));
-    let grants = OutcomeDeploy::set_sub_deployers(
-        Venue::new("abc").unwrap(),
-        vec![outcome_hip4_deployer::SubDeployerEntry::grant(
-            outcome_hip4_deployer::SubDeployerVariant::SettleOutcome,
-            agent,
-        )],
-    )
-    .unwrap();
-    assert!(!outcome_hip4_client::may_send(&entry, agent, &grants));
-    let deployer = Address::repeat_byte(0xde);
-    let owned = DeployerEntry {
-        deployer: format!("{deployer:#x}"),
-        ..entry.clone()
-    };
-    assert!(
-        outcome_hip4_client::may_send(&owned, deployer, &grants),
-        "the deployer may send anything, setSubDeployers included"
-    );
-    let elsewhere = DeployerEntry {
-        venue: "xyz".into(),
-        ..owned
-    };
-    assert!(
-        !outcome_hip4_client::may_send(&elsewhere, deployer, &register()),
-        "an entry for another venue grants nothing"
-    );
-}
-
-#[cfg(feature = "async")]
-#[tokio::test]
-async fn async_futures_are_send_and_a_failing_signer_sends_nothing() {
-    use outcome_hip4_client::{AsyncExchangeClient, read::AsyncInfoClient};
-    use std::sync::Arc;
-
-    fn assert_send<T: Send>(_: &T) {}
-
-    let recorder = Arc::new(Recorder::default());
-    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, "http://127.0.0.1:9/exchange")
-        .unwrap()
-        .with_observer(recorder.clone());
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    let action = register();
-    let custody = async |digest: B256| -> Result<Signature, outcome_hip4_client::SignerError> {
-        tokio::task::yield_now().await;
-        Ok(sign(&key, digest))
-    };
-    let future = client.submit(&action, Context::new(1), signer_of(&key), custody);
-    assert_send(&future);
-    drop(future);
-    let info = AsyncInfoClient::new("http://127.0.0.1:9/info").unwrap();
-    let read = info.outcome_meta();
-    assert_send(&read);
-    drop(read);
-
-    let declined = client
-        .submit(&action, Context::new(2), signer_of(&key), async |_| {
-            Err("custody declined".into())
-        })
-        .await;
-    assert!(matches!(declined, Err(ExchangeError::Signer(_))));
-    assert!(recorder.0.lock().unwrap().is_empty());
-}
-
-#[cfg(feature = "async")]
-#[tokio::test]
-async fn an_async_reply_cut_off_mid_body_is_failed_and_panics_are_contained() {
-    use outcome_hip4_client::{AsyncExchangeClient, read::CallResult};
-    use std::sync::Arc;
-
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let task = thread::spawn(move || {
-        let (mut socket, _) = listener.accept().unwrap();
-        let mut reader = BufReader::new(&socket);
-        let mut line = String::new();
-        let mut len = 0;
-        loop {
-            line.clear();
-            reader.read_line(&mut line).unwrap();
-            if line == "\r\n" {
-                break;
-            }
-            if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
-                len = value.trim().parse().unwrap();
-            }
-        }
-        reader.read_exact(&mut vec![0; len]).unwrap();
-        socket
-            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"status\":")
+        exchange
+            .approve_builder_fee(builder, 25, 1, owner, |d| {
+                assert_eq!(d, expected);
+                Ok(sign(&key, d))
+            })
             .unwrap();
-    });
-    let recorder = Arc::new(Recorder::default());
-    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, url)
-        .unwrap()
-        .with_observer(recorder.clone());
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    assert!(matches!(
-        client
-            .submit(
-                &register(),
-                Context::new(32),
-                signer_of(&key),
-                async |d| Ok(sign(&key, d))
-            )
-            .await,
-        Err(ExchangeError::Unconfirmed { nonce: 32, .. })
-    ));
-    assert_eq!(
-        *recorder.0.lock().unwrap(),
-        vec![(KIND.to_owned(), CallResult::Failed)]
-    );
-    task.join().unwrap();
-
-    let (url, task) = server(vec![json!({"status":"ok","response":{"type":"default"}})]);
-    let client = AsyncExchangeClient::with_endpoint(Chain::Testnet, url)
-        .unwrap()
-        .with_observer(Arc::new(Panicking));
-    assert!(
-        client
-            .submit(
-                &register(),
-                Context::new(33),
-                signer_of(&key),
-                async |d| Ok(sign(&key, d))
-            )
-            .await
-            .is_ok()
-    );
-    task.join().unwrap();
+        assert_eq!(info.max_builder_fee(owner, builder).unwrap(), 25);
+        assert_eq!(info.approved_builders(owner).unwrap(), vec![builder]);
+        exchange
+            .approve_builder_fee(builder, 0, 2, owner, |d| Ok(sign(&key, d)))
+            .unwrap();
+        assert_eq!(info.max_builder_fee(owner, builder).unwrap(), 0);
+        let requests = task.join().unwrap();
+        assert_eq!(
+            requests[0]["action"],
+            json!({"type":"approveBuilderFee","signatureChainId":chain.signature_chain_id(),"hyperliquidChain":chain.name(),"maxFeeRate":"0.025%","builder":format!("{builder:#x}"),"nonce":1})
+        );
+        assert_eq!(requests[0]["nonce"], 1);
+        assert!(requests[0].get("vaultAddress").is_none());
+        assert_eq!(
+            requests[1],
+            json!({"type":"maxBuilderFee","user":format!("{owner:#x}"),"builder":format!("{builder:#x}")})
+        );
+        assert_eq!(
+            requests[2],
+            json!({"type":"approvedBuilders","user":format!("{owner:#x}")})
+        );
+        assert_eq!(requests[3]["action"]["maxFeeRate"], "0%");
+    }
 }
 
 #[test]
-fn an_unbuildable_request_is_not_sent() {
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, "not a url").unwrap();
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    assert!(matches!(
-        client.submit(&register(), Context::new(40), signer_of(&key), |d| Ok(
-            sign(&key, d)
-        )),
-        Err(ExchangeError::NotSent { nonce: 40, .. })
-    ));
-}
-
-/// Answers the first request on a kept-alive connection, then reads the second and closes
-/// without replying: the second request was written, so it must not be `NotSent`.
-#[test]
-fn a_request_lost_on_a_reused_connection_is_unconfirmed() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let task = thread::spawn(move || {
-        let (socket, _) = listener.accept().unwrap();
-        let mut reader = BufReader::new(socket.try_clone().unwrap());
-        let mut writer = socket;
-        for round in 0..2 {
-            let mut line = String::new();
-            let mut len = 0;
-            loop {
-                line.clear();
-                reader.read_line(&mut line).unwrap();
-                if line == "\r\n" {
-                    break;
-                }
-                if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
-                    len = value.trim().parse().unwrap();
-                }
-            }
-            reader.read_exact(&mut vec![0; len]).unwrap();
-            if round == 0 {
-                let body = r#"{"status":"ok","response":{"type":"default"}}"#;
-                write!(
-                    writer,
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
-                    body.len()
-                )
-                .unwrap();
-            }
-        }
-    });
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, url).unwrap();
-    let key = SigningKey::from_slice(&[1; 32]).unwrap();
-    let signer = signer_of(&key);
-    client
-        .submit(&register(), Context::new(41), signer, |d| Ok(sign(&key, d)))
-        .unwrap();
-    assert!(matches!(
-        client.submit(&register(), Context::new(42), signer, |d| Ok(sign(&key, d))),
-        Err(ExchangeError::Unconfirmed { nonce: 42, .. })
-    ));
-    task.join().unwrap();
-}
-
-#[test]
-fn deploy_acceptance_ignores_grants_and_question_settlement() {
-    let grants = OutcomeDeploy::set_sub_deployers(
-        Venue::new("abc").unwrap(),
-        vec![outcome_hip4_deployer::SubDeployerEntry::grant(
-            outcome_hip4_deployer::SubDeployerVariant::SettleOutcome,
-            Address::ZERO,
-        )],
-    )
-    .unwrap();
-    let settle_question = outcome_hip4_deployer::settle_question(
-        Venue::new("abc").unwrap(),
-        &outcome_hip4_deployer::QuestionToSettle {
-            question: 1,
-            name: "q".into(),
-            description: String::new(),
-            named_outcomes: vec![2],
-            settled_named_outcomes: vec![],
+fn share_conversions_match_typescript_wire_and_signatures() {
+    use outcome_hip4_client::trading::{
+        MergeAmount::{All, Exact},
+        ShareConversion::*,
+    };
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
+    let vectors = fixture["conversions"].as_array().unwrap();
+    let conversions = [
+        SplitOutcome {
+            outcome: 5,
+            amount: "12.500",
         },
-        &[SettleableOutcome {
-            outcome: 2,
-            name: "o".into(),
-            description: String::new(),
-            side_names: vec!["Yes".into(), "No".into()],
-        }],
-        2,
-    )
-    .unwrap();
-    let typed = json!({"type":"outcomeDeploy","data":{"outcome":9}});
-    assert_eq!(
-        outcome_hip4_client::deploy_acceptance(&grants, &typed),
-        None
-    );
-    assert_eq!(
-        outcome_hip4_client::deploy_acceptance(&settle_question, &typed),
-        None
-    );
+        MergeOutcome {
+            outcome: 5,
+            amount: Exact("10.000"),
+        },
+        MergeOutcome {
+            outcome: 5,
+            amount: All,
+        },
+        MergeQuestion {
+            question: 3,
+            amount: Exact("0.010"),
+        },
+        MergeQuestion {
+            question: 3,
+            amount: All,
+        },
+        NegateOutcome {
+            question: 3,
+            outcome: 5,
+            amount: "20",
+        },
+    ];
+    assert_eq!(vectors.len(), conversions.len());
+    let (url, task) = server(vec![json!({"status":"ok"}); vectors.len()]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    for (action, v) in conversions.into_iter().zip(vectors) {
+        client
+            .convert_shares(action, Context::new(1), signer, |digest| {
+                assert_eq!(
+                    digest,
+                    outcome_hip4_signing::agent_digest(
+                        Chain::Testnet,
+                        v["connectionId"].as_str().unwrap().parse().unwrap()
+                    )
+                );
+                Ok(sign(&key, digest))
+            })
+            .unwrap();
+    }
+    for (req, v) in task.join().unwrap().iter().zip(vectors) {
+        assert_eq!(req["action"], v["action"]);
+    }
 }
 
-#[cfg(feature = "async")]
-#[tokio::test]
-async fn an_async_refused_connection_is_not_sent() {
-    use outcome_hip4_client::{AsyncExchangeClient, read::CallResult};
-    use std::sync::Arc;
-
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let recorder = Arc::new(Recorder::default());
-    let client =
-        AsyncExchangeClient::with_endpoint(Chain::Testnet, format!("http://127.0.0.1:{port}"))
-            .unwrap()
-            .with_observer(recorder.clone());
+#[test]
+fn share_conversions_validate_and_distinguish_rejection_from_uncertainty() {
+    use outcome_hip4_client::trading::{MergeAmount, ShareConversion};
+    let (url, task) = server(vec![
+        json!({"status":"err","response":{"error":"insufficient paired shares"}}),
+        Value::Null,
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    for amount in ["0.000", "-1", "", "1e2", "1.2.3"] {
+        let conversion = ShareConversion::MergeOutcome {
+            outcome: 5,
+            amount: MergeAmount::Exact(amount),
+        };
+        assert!(matches!(
+            client.convert_shares(conversion, Context::new(1), Address::ZERO, |_| panic!(
+                "unexpected signature"
+            )),
+            Err(ExchangeError::InvalidOrder(_))
+        ));
+    }
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let merge = |nonce| {
+        client.convert_shares(
+            ShareConversion::MergeOutcome {
+                outcome: 5,
+                amount: MergeAmount::All,
+            },
+            Context::new(nonce),
+            signer,
+            |d| Ok(sign(&key, d)),
+        )
+    };
+    assert!(
+        matches!(merge(2),Err(ExchangeError::Rejected(message)) if message=="insufficient paired shares")
+    );
     assert!(matches!(
-        client
-            .submit(
-                &register(),
-                Context::new(43),
-                signer_of(&key),
-                async |d| Ok(sign(&key, d))
-            )
-            .await,
-        Err(ExchangeError::NotSent { nonce: 43, .. })
+        merge(3),
+        Err(ExchangeError::Unconfirmed { nonce: 3, .. })
     ));
+    assert_eq!(task.join().unwrap().len(), 2);
+}
+
+#[test]
+fn rounded_limit_price_matches_display_and_typescript_signature() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, LimitOrder, NotionalCheck, OrderId, OrderSizing},
+    };
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
+    let cases = fixture["roundedLimits"].as_array().unwrap();
+    let reply = json!({"status":"ok","response":{"type":"order","data":{"statuses":[{"resting":{"oid":1}}]}}});
+    let (url, task) = server(vec![reply; cases.len()]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let id = OrderId::new(27_590, Side::First, alloy_primitives::B128::repeat_byte(3)).unwrap();
+    let sizing = OrderSizing::default();
+    let prepare = |input| sizing.limit(id, Direction::Buy, input, "20", NotionalCheck::LimitPrice);
+    for case in cases {
+        let input = case["input"].as_str().unwrap();
+        let order = prepare(input).unwrap();
+        assert_eq!(
+            order.price(),
+            case["action"]["orders"][0]["p"].as_str().unwrap()
+        );
+        client
+            .place_limit(&order, Context::new(1), signer, |digest| {
+                assert_eq!(
+                    digest,
+                    outcome_hip4_signing::agent_digest(
+                        Chain::Testnet,
+                        case["connectionId"].as_str().unwrap().parse().unwrap()
+                    )
+                );
+                Ok(sign(&key, digest))
+            })
+            .unwrap();
+        let size = 20.try_into().unwrap();
+        assert!(LimitOrder::new(id, Direction::Buy, input, size).is_err());
+        assert!(LimitOrder::protected_buy(id, input, size).is_err());
+        assert!(LimitOrder::protected_sell(id, input, size).is_err());
+    }
+    for (request, case) in task.join().unwrap().iter().zip(cases) {
+        assert_eq!(request["action"], case["action"]);
+    }
+    for input in ["0", "0.000004", "1", "1.000001"] {
+        assert!(
+            sizing
+                .limit(id, Direction::Buy, input, "20", NotionalCheck::Skip)
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn mixed_market_and_limit_batch_matches_typescript() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{
+            BatchOrder, Direction, NotionalCheck, OrderId, OrderReceipt, OrderSizing, TimeInForce,
+        },
+    };
+    let reference: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
+    let v = &reference["mixedBatch"];
+    let (url, task) = server(vec![
+        json!({"status":"ok","response":{"type":"order","data":{"statuses":v["statuses"]}}}),
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let id = |byte| {
+        OrderId::new(
+            27_590,
+            Side::First,
+            alloy_primitives::B128::repeat_byte(byte),
+        )
+        .unwrap()
+    };
+    let sizing = OrderSizing::default();
+    assert_eq!(sizing.min_order_notional(), "1");
     assert_eq!(
-        *recorder.0.lock().unwrap(),
-        vec![(KIND.to_owned(), CallResult::Failed)]
+        OrderSizing::new("10.500").unwrap().min_order_notional(),
+        "10.5"
+    );
+    let limit = |byte, sz| {
+        sizing
+            .limit(
+                id(byte),
+                Direction::Buy,
+                "0.51",
+                sz,
+                NotionalCheck::LimitPrice,
+            )
+            .map(|o| BatchOrder::from(&o.with_time_in_force(TimeInForce::PostOnly)))
+    };
+    let orders = [
+        BatchOrder::market(id(1), Direction::Sell, "2.500"),
+        limit(2, "1"),
+        limit(3, "20"),
+    ];
+    let results = client
+        .place_orders(orders, Context::new(1), signer, |d| {
+            assert_eq!(
+                d,
+                outcome_hip4_signing::agent_digest(
+                    Chain::Testnet,
+                    v["connectionId"].as_str().unwrap().parse().unwrap()
+                )
+            );
+            Ok(sign(&key, d))
+        })
+        .unwrap();
+    assert_eq!(
+        json!(results.iter().map(Result::is_ok).collect::<Vec<_>>()),
+        v["accepted"]
+    );
+    assert!(matches!(
+        &results[..],
+        [
+            Ok(OrderReceipt::PartiallyFilled { .. }),
+            Err(ExchangeError::InvalidOrder(_)),
+            Ok(OrderReceipt::Resting { .. })
+        ]
+    ));
+    assert_eq!(task.join().unwrap()[0]["action"], v["action"]);
+}
+
+#[test]
+fn portfolio_snapshots_and_activity_match_typescript() {
+    let source = std::env::var_os("HIP4_PORTFOLIO_FIXTURE").map_or_else(
+        || include_str!("parity/portfolio.json").to_owned(),
+        |p| std::fs::read_to_string(p).unwrap(),
+    );
+    let f: Value = serde_json::from_str(&source).unwrap();
+    let s = &f["snapshot"];
+    let replies = vec![
+        json!({"balances":s["balances"]}),
+        s["mids"].clone(),
+        s["meta"].clone(),
+        s["templates"].clone(),
+        s["fills"].clone(),
+        json!([{"hash":"0xabc","time":99,"delta":{"type":"transfer","newField":7}}]),
+        json!({"balances":s["balances"]}),
+        json!([]),
+    ];
+    let (url, task) = server(replies);
+    let info = InfoClient::new(&url).unwrap();
+    let user = Address::repeat_byte(3);
+    let positions = info.position_updates(user).next().unwrap().unwrap();
+    assert_eq!(serde_json::to_value(positions).unwrap(), f["positions"]);
+    assert_eq!(
+        serde_json::to_value(info.activity_by_time(user, 10, 200).unwrap()).unwrap(),
+        f["activity"]
+    );
+    assert_eq!(info.ledger_updates(user).unwrap()[0].delta["newField"], 7);
+    assert_eq!(
+        info.spot_balances(user).unwrap().len(),
+        s["balances"].as_array().unwrap().len()
+    );
+    assert!(info.open_orders(user).unwrap().is_empty());
+    assert!(info.fills_by_time(user, 201, 200).is_err());
+    let reqs = task.join().unwrap();
+    assert_eq!(
+        reqs[4],
+        json!({"type":"userFillsByTime","user":format!("{user:#x}"),"startTime":10,"endTime":200,"aggregateByTime":true,"reversed":true,"dex":"ALL_DEXS"})
+    );
+    assert_eq!(
+        reqs[5],
+        json!({"type":"userNonFundingLedgerUpdates","user":format!("{user:#x}")})
     );
 }

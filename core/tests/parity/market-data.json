@@ -1,0 +1,91 @@
+{
+  "mids": {
+    "#70": "0.53125",
+    "#71": "0.469",
+    "#80": "0"
+  },
+  "prices": [
+    [
+      "0.53125",
+      "0.469"
+    ],
+    [
+      "0",
+      "0"
+    ],
+    [
+      "0",
+      "0"
+    ]
+  ],
+  "candles": [
+    {
+      "t": 3600000,
+      "T": 7199999,
+      "s": "#70",
+      "i": "1h",
+      "o": "0.50",
+      "h": "0.53",
+      "l": "0.48",
+      "c": "0.51",
+      "v": "12.5",
+      "n": 3
+    }
+  ],
+  "request": [
+    "#70",
+    "1h",
+    0,
+    7200000
+  ],
+  "chart": [
+    {
+      "time": 3600,
+      "open": 0.5,
+      "high": 0.53,
+      "low": 0.48,
+      "close": 0.51,
+      "volume": 12.5
+    }
+  ],
+  "subscriptions": [
+    {
+      "sub": {
+        "type": "allMids"
+      },
+      "channel": "allMids"
+    },
+    {
+      "sub": {
+        "type": "allMids"
+      },
+      "channel": "allMids"
+    },
+    {
+      "sub": {
+        "type": "activeAssetCtx",
+        "coin": "#70"
+      },
+      "channel": "activeSpotAssetCtx"
+    },
+    {
+      "sub": {
+        "type": "activeAssetCtx",
+        "coin": "BTC"
+      },
+      "channel": "activeAssetCtx"
+    },
+    {
+      "sub": {
+        "type": "spotAssetCtxs"
+      },
+      "channel": "spotAssetCtxs"
+    },
+    {
+      "sub": {
+        "type": "outcomeMetaUpdates"
+      },
+      "channel": "outcomeMetaUpdates"
+    }
+  ]
+}

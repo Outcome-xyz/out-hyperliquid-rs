@@ -1,12 +1,20 @@
-//! Single good-until-canceled outcome limit orders and cancellation by client ID.
+//! Retail outcome orders, amendments and cancellations.
 use std::num::NonZeroU64;
+
+mod conversion;
+pub use conversion::{MergeAmount, ShareConversion};
+mod builder;
+pub use builder::BuilderFee;
+mod sizing;
+use bigdecimal::BigDecimal;
+pub use sizing::{NotionalCheck, OrderSizing};
 
 use alloy_primitives::{Address, B128, B256};
 use outcome_hip4_signing::{Context, Signature};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{ExchangeClient, ExchangeError, SignerError, read::Side};
+use crate::{ExchangeClient, ExchangeError, read::Side};
 
 /// Side of the trade in the selected outcome token.
 #[derive(Clone, Copy, Debug)]
@@ -29,22 +37,67 @@ impl OrderId {
     /// # Errors
     /// Returns an error if the outcome exceeds the exchange asset index range.
     pub fn new(outcome: u64, side: Side, cloid: B128) -> Result<Self, ExchangeError> {
-        let offset = 100_000_000 + u32::from(matches!(side, Side::Second));
-        let asset = u32::try_from(outcome)
-            .ok()
-            .and_then(|n| n.checked_mul(10))
-            .and_then(|n| n.checked_add(offset))
-            .ok_or(ExchangeError::InvalidOrder("asset index overflow"))?;
+        let asset = outcome_asset(outcome, side)?;
         Ok(Self { asset, cloid })
     }
 }
 
-/// A whole-share limit order with a fixed maximum buy or minimum sell price.
+fn outcome_asset(outcome: u64, side: Side) -> Result<u32, ExchangeError> {
+    let offset = 100_000_000 + u32::from(matches!(side, Side::Second));
+    u32::try_from(outcome)
+        .ok()
+        .and_then(|n| n.checked_mul(10))
+        .and_then(|n| n.checked_add(offset))
+        .ok_or(ExchangeError::InvalidOrder("asset index overflow"))
+}
+
+/// Target an exchange order ID on a specific outcome side in a batch cancel.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct CancelTarget {
+    #[serde(rename = "a")]
+    asset: u32,
+    #[serde(rename = "o")]
+    oid: u64,
+}
+
+impl CancelTarget {
+    /// Build a cancellation for an order on this outcome side.
+    /// # Errors
+    /// Returns an error if the outcome exceeds the exchange asset index range.
+    pub fn new(outcome: u64, side: Side, oid: u64) -> Result<Self, ExchangeError> {
+        Ok(Self {
+            asset: outcome_asset(outcome, side)?,
+            oid,
+        })
+    }
+}
+
+/// One result per input, in submission order. A per-entry error leaves other results intact.
+pub type BatchResults<T> = Vec<Result<T, ExchangeError>>;
+
+/// How the exchange handles the unexecuted quantity of a limit order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub enum TimeInForce {
+    /// Execute at the limit or better and leave any remaining shares on the book.
+    #[default]
+    #[serde(rename = "Gtc")]
+    GoodTilCanceled,
+    /// Execute immediately at the limit or better and cancel any remainder.
+    #[serde(rename = "Ioc")]
+    ImmediateOrCancel,
+    /// Rest on the book. Reject the order if it would immediately take liquidity.
+    #[serde(rename = "Alo")]
+    PostOnly,
+}
+
+/// An outcome limit order with a fixed maximum buy or minimum sell price.
 pub struct LimitOrder {
     id: OrderId,
     direction: Direction,
     price: String,
-    shares: NonZeroU64,
+    shares: BigDecimal,
+    time_in_force: TimeInForce,
+    builder: Option<BuilderFee>,
 }
 
 impl LimitOrder {
@@ -70,31 +123,177 @@ impl LimitOrder {
             id,
             direction,
             price: format!("0.{fraction}"),
-            shares,
+            shares: shares.get().into(),
+            time_in_force: TimeInForce::default(),
+            builder: None,
         })
+    }
+
+    /// Buy available shares immediately, paying at most `max_price` per share before fees.
+    /// Any quantity that cannot execute at this price or better expires.
+    /// Submit with [`ExchangeClient::place_limit`] or [`ExchangeClient::place_limits`].
+    /// # Errors
+    /// Uses the exact price validation of [`Self::new`]. Never rounds the cap.
+    pub fn protected_buy(
+        id: OrderId,
+        max_price: &str,
+        shares: NonZeroU64,
+    ) -> Result<Self, ExchangeError> {
+        Ok(Self::new(id, Direction::Buy, max_price, shares)?
+            .with_time_in_force(TimeInForce::ImmediateOrCancel))
+    }
+
+    /// Sell available shares immediately, receiving at least `min_price` per share before fees.
+    /// Any quantity that cannot execute at this price or better expires.
+    /// Submit with [`ExchangeClient::place_limit`] or [`ExchangeClient::place_limits`].
+    /// # Errors
+    /// Uses the exact price validation of [`Self::new`]. Never rounds the floor.
+    pub fn protected_sell(
+        id: OrderId,
+        min_price: &str,
+        shares: NonZeroU64,
+    ) -> Result<Self, ExchangeError> {
+        Ok(Self::new(id, Direction::Sell, min_price, shares)?
+            .with_time_in_force(TimeInForce::ImmediateOrCancel))
+    }
+
+    /// Override the client builder for placement of this order.
+    #[must_use]
+    pub fn with_builder_fee(mut self, builder: BuilderFee) -> Self {
+        self.builder = Some(builder);
+        self
+    }
+
+    /// Exact decimal price that will be signed and sent to the exchange.
+    #[must_use]
+    pub fn price(&self) -> &str {
+        &self.price
+    }
+
+    /// Set the time in force. New orders default to good-til-canceled.
+    #[must_use]
+    pub const fn with_time_in_force(mut self, time_in_force: TimeInForce) -> Self {
+        self.time_in_force = time_in_force;
+        self
+    }
+
+    fn wire(&self) -> Value {
+        order_wire(
+            self.id,
+            self.direction,
+            &self.price,
+            &self.shares,
+            self.time_in_force,
+        )
+    }
+
+    fn receipt(
+        &self,
+        reply: &Value,
+        kind: &str,
+        nonce: u64,
+    ) -> Result<OrderReceipt, ExchangeError> {
+        entry_receipt(&self.shares, status(reply, kind, nonce)?, nonce)
     }
 }
 
-/// Result of a single accepted order.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "lowercase")]
+fn order_wire(
+    id: OrderId,
+    direction: Direction,
+    price: &str,
+    shares: &BigDecimal,
+    tif: impl Serialize,
+) -> Value {
+    // Field order is part of the MessagePack signing preimage.
+    json!({
+        "a": id.asset, "b": matches!(direction, Direction::Buy),
+        "p": price, "s": shares.to_plain_string(), "r": false,
+        "t": {"limit": {"tif": tif}}, "c": format!("{:#x}", id.cloid)
+    })
+}
+
+fn entry_receipt(
+    shares: &BigDecimal,
+    entry: Value,
+    nonce: u64,
+) -> Result<OrderReceipt, ExchangeError> {
+    let unknown = |reason| ExchangeError::Unconfirmed { nonce, reason };
+    let receipt =
+        serde_json::from_value(check_entry(entry)?).map_err(|e| unknown(e.to_string()))?;
+    match receipt {
+        WireReceipt::Resting { oid } => Ok(OrderReceipt::Resting { oid }),
+        WireReceipt::Filled {
+            oid,
+            total_sz,
+            avg_px,
+        } => match fully_executed(&total_sz, shares) {
+            Some(true) => Ok(OrderReceipt::Filled {
+                oid,
+                total_sz,
+                avg_px,
+            }),
+            Some(false) => Ok(OrderReceipt::PartiallyFilled {
+                oid,
+                total_sz,
+                avg_px,
+            }),
+            None => Err(unknown(format!(
+                "invalid executed size {total_sz:?} for {shares} requested shares"
+            ))),
+        },
+    }
+}
+
+/// Placement acknowledgement. A partial execution needs a separate status lookup
+/// to learn whether the unexecuted quantity is still open.
+#[derive(Debug)]
 pub enum OrderReceipt {
-    /// Order has a resting remainder.
+    /// The exchange acknowledged a resting order.
     Resting {
         /// Exchange order ID.
         oid: u64,
     },
-    /// Order executed immediately.
+    /// The entire requested size executed at placement.
     Filled {
         /// Exchange order ID.
         oid: u64,
         /// Executed size.
-        #[serde(rename = "totalSz")]
         total_sz: String,
         /// Average execution price.
-        #[serde(rename = "avgPx")]
         avg_px: String,
     },
+    /// Some of the requested size executed at placement.
+    PartiallyFilled {
+        /// Exchange order ID.
+        oid: u64,
+        /// Executed size.
+        total_sz: String,
+        /// Average execution price.
+        avg_px: String,
+    },
+}
+
+// Hyperliquid uses the same "filled" tag for partial and complete executions.
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum WireReceipt {
+    Resting {
+        oid: u64,
+    },
+    #[serde(rename_all = "camelCase")]
+    Filled {
+        oid: u64,
+        total_sz: String,
+        avg_px: String,
+    },
+}
+
+fn fully_executed(size: &str, requested: &BigDecimal) -> Option<bool> {
+    let filled = sizing::decimal(size).ok()?;
+    if filled == 0 || &filled > requested {
+        return None;
+    }
+    Some(&filled == requested)
 }
 
 fn status(reply: &Value, kind: &str, nonce: u64) -> Result<Value, ExchangeError> {
@@ -112,8 +311,88 @@ fn status(reply: &Value, kind: &str, nonce: u64) -> Result<Value, ExchangeError>
     })
 }
 
+fn check_entry(entry: Value) -> Result<Value, ExchangeError> {
+    if let Some(error) = entry.get("error").and_then(Value::as_str) {
+        return Err(ExchangeError::Rejected(error.to_owned()));
+    }
+    Ok(entry)
+}
+
+fn batch_entries(
+    reply: Option<Value>,
+    kind: &str,
+    count: usize,
+    nonce: u64,
+) -> Result<Vec<Value>, ExchangeError> {
+    if let Some(mut reply) = reply
+        && reply["type"] == kind
+        && let Some(entries) = reply
+            .pointer_mut("/data/statuses")
+            .and_then(Value::as_array_mut)
+        && entries.len() == count
+    {
+        return Ok(std::mem::take(entries));
+    }
+    Err(ExchangeError::Unconfirmed {
+        nonce,
+        reason: format!("expected {count} {kind} statuses"),
+    })
+}
+
+/// A validated placement for a mixed batch. Use [`BatchOrder::from`] for limit orders.
+pub struct BatchOrder {
+    wire: Value,
+    id: OrderId,
+    shares: BigDecimal,
+    builder: Option<BuilderFee>,
+}
+
+impl From<&LimitOrder> for BatchOrder {
+    fn from(order: &LimitOrder) -> Self {
+        Self {
+            wire: order.wire(),
+            id: order.id,
+            shares: order.shares.clone(),
+            builder: order.builder.clone(),
+        }
+    }
+}
+
+impl BatchOrder {
+    /// Create a native market placement using the exchange's side-specific wire price.
+    /// # Errors
+    /// Requires a positive plain decimal share amount.
+    pub fn market(id: OrderId, direction: Direction, shares: &str) -> Result<Self, ExchangeError> {
+        let shares = sizing::decimal(shares)?.normalized();
+        if shares == 0 {
+            return Err(ExchangeError::InvalidOrder("expected positive shares"));
+        }
+        Ok(Self::native_market(id, direction, shares))
+    }
+
+    fn native_market(id: OrderId, direction: Direction, shares: BigDecimal) -> Self {
+        let price = match direction {
+            Direction::Buy => "0.99999",
+            Direction::Sell => "0.00001",
+        };
+        Self {
+            wire: order_wire(id, direction, price, &shares, "FrontendMarket"),
+            id,
+            shares,
+            builder: None,
+        }
+    }
+
+    /// Override the client builder for this placement.
+    #[must_use]
+    pub fn with_builder_fee(mut self, builder: BuilderFee) -> Self {
+        self.builder = Some(builder);
+        self
+    }
+}
+
 impl ExchangeClient {
-    /// Sign and place one GTC order. Reconcile unconfirmed writes using the original ID.
+    /// Sign and place one limit order. Reconcile unconfirmed writes using the original ID.
     /// # Errors
     /// Returns signature, rejection and unconfirmed submission errors.
     pub fn place_limit(
@@ -121,18 +400,369 @@ impl ExchangeClient {
         order: &LimitOrder,
         context: Context,
         signer: Address,
-        sign: impl FnOnce(B256) -> Result<Signature, SignerError>,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<OrderReceipt, ExchangeError> {
-        // Field order is part of the MessagePack signing preimage.
-        let action = json!({"type":"order","orders":[{"a":order.id.asset,"b":matches!(order.direction, Direction::Buy),"p":order.price,"s":order.shares.to_string(),"r":false,"t":{"limit":{"tif":"Gtc"}},"c":format!("{:#x}",order.id.cloid)}],"grouping":"na"});
-        self.send_then("order", &action, context, signer, sign, |reply| {
-            serde_json::from_value(status(&reply, "order", context.nonce)?).map_err(|e| {
-                ExchangeError::Unconfirmed {
-                    nonce: context.nonce,
-                    reason: e.to_string(),
+        self.place_one(
+            &builder::placement(
+                vec![order.wire()],
+                order.builder.as_ref().or(self.builder.as_ref()),
+            ),
+            &order.shares,
+            context,
+            signer,
+            sign,
+        )
+    }
+
+    /// Submit a native outcome market order with the exchange's `FrontendMarket` time in force.
+    /// The wire price is 0.99999 for buys and 0.00001 for sells. For a caller-selected
+    /// bound, use [`LimitOrder::protected_buy`] or [`LimitOrder::protected_sell`].
+    /// # Errors
+    /// Returns signature, rejection and unconfirmed submission errors. Reconcile
+    /// an uncertain response by the original client order ID before retrying.
+    pub fn place_market(
+        &self,
+        id: OrderId,
+        direction: Direction,
+        shares: NonZeroU64,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<OrderReceipt, ExchangeError> {
+        self.market_order(
+            BatchOrder::native_market(id, direction, shares.get().into()),
+            context,
+            signer,
+            sign,
+        )
+    }
+
+    /// Submit a native outcome market order for a positive plain decimal share amount.
+    /// The exchange enforces asset-specific size precision and minimums.
+    /// # Errors
+    /// Invalid sizes fail before signing. Submission errors match [`Self::place_market`].
+    pub fn place_market_decimal(
+        &self,
+        id: OrderId,
+        direction: Direction,
+        shares: &str,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<OrderReceipt, ExchangeError> {
+        self.market_order(
+            BatchOrder::market(id, direction, shares)?,
+            context,
+            signer,
+            sign,
+        )
+    }
+
+    fn market_order(
+        &self,
+        order: BatchOrder,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<OrderReceipt, ExchangeError> {
+        self.place_one(
+            &builder::placement(vec![order.wire], self.builder.as_ref()),
+            &order.shares,
+            context,
+            signer,
+            sign,
+        )
+    }
+
+    fn place_one(
+        &self,
+        action: &Value,
+        shares: &BigDecimal,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<OrderReceipt, ExchangeError> {
+        let reply = self.send(action, context, signer, sign)?;
+        entry_receipt(
+            shares,
+            status(&reply, "order", context.nonce)?,
+            context.nonce,
+        )
+    }
+
+    /// Place multiple limit orders with one signature. Empty input performs no write.
+    /// Persist distinct client IDs for reconciliation before submitting.
+    /// # Errors
+    /// Request-level failures are returned separately from index-matched per-order outcomes.
+    pub fn place_limits(
+        &self,
+        orders: &[LimitOrder],
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<BatchResults<OrderReceipt>, ExchangeError> {
+        self.place_batch(
+            orders.iter().map(BatchOrder::from).collect(),
+            context,
+            signer,
+            sign,
+        )
+    }
+
+    fn place_batch(
+        &self,
+        mut orders: Vec<BatchOrder>,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<BatchResults<OrderReceipt>, ExchangeError> {
+        if orders.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut ids = std::collections::HashSet::with_capacity(orders.len());
+        if !orders.iter().all(|order| ids.insert(order.id.cloid)) {
+            return Err(ExchangeError::InvalidOrder(
+                "duplicate client order ID in batch",
+            ));
+        }
+        let builder = orders[0].builder.clone().or_else(|| self.builder.clone());
+        if orders
+            .iter()
+            .any(|o| o.builder.as_ref().or(self.builder.as_ref()) != builder.as_ref())
+        {
+            return Err(ExchangeError::InvalidOrder(
+                "batch orders must share one builder, rate and split configuration",
+            ));
+        }
+        let wires: Vec<_> = orders
+            .iter_mut()
+            .map(|o| std::mem::take(&mut o.wire))
+            .collect();
+        let reply = self.send_envelope(
+            &builder::placement(wires, builder.as_ref()),
+            context,
+            signer,
+            sign,
+        )?;
+        let entries = batch_entries(reply, "order", orders.len(), context.nonce)?;
+        Ok(orders
+            .iter()
+            .zip(entries)
+            .map(|(order, entry)| entry_receipt(&order.shares, entry, context.nonce))
+            .collect())
+    }
+
+    /// Submit the valid entries from a batch of locally prepared limit orders.
+    /// Local errors and exchange receipts retain their input positions. If all
+    /// entries failed validation the signer is never called.
+    /// # Errors
+    /// Invalid builder configurations, duplicate valid client IDs and request-level failures fail the submission.
+    pub fn place_checked_limits(
+        &self,
+        orders: impl IntoIterator<Item = Result<LimitOrder, ExchangeError>>,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<BatchResults<OrderReceipt>, ExchangeError> {
+        self.place_orders(
+            orders.into_iter().map(|r| r.map(|o| BatchOrder::from(&o))),
+            context,
+            signer,
+            sign,
+        )
+    }
+
+    /// Submit validated limit and native market orders in one signed action.
+    /// Local input errors and exchange receipts occupy their original positions.
+    /// # Errors
+    /// Invalid or conflicting builder configurations, duplicate client IDs and
+    /// request-level failures abort the batch. Empty or entirely invalid input skips signing.
+    pub fn place_orders(
+        &self,
+        orders: impl IntoIterator<Item = Result<BatchOrder, ExchangeError>>,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<BatchResults<OrderReceipt>, ExchangeError> {
+        let mut valid = Vec::new();
+        let mut positions = Vec::new();
+        let mut results = Vec::new();
+        for (index, order) in orders.into_iter().enumerate() {
+            match order {
+                Ok(order) => {
+                    positions.push(index);
+                    valid.push(order);
+                }
+                Err(error @ ExchangeError::InvalidBuilder(_)) => return Err(error),
+                Err(error) => results.push((index, Err(error))),
+            }
+        }
+        let receipts = self.place_batch(valid, context, signer, sign)?;
+        results.extend(positions.into_iter().zip(receipts));
+        results.sort_unstable_by_key(|(index, _)| *index);
+        Ok(results.into_iter().map(|(_, result)| result).collect())
+    }
+
+    /// Cancel one or more exchange order IDs with one signature.
+    /// # Errors
+    /// Rejects empty input. Each item reports success, rejection, or an unconfirmed result.
+    pub fn cancel_orders(
+        &self,
+        targets: &[CancelTarget],
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<BatchResults<()>, ExchangeError> {
+        if targets.is_empty() {
+            return Err(ExchangeError::InvalidOrder("empty cancel batch"));
+        }
+        let reply = self.send_envelope(
+            &json!({"type":"cancel","cancels":targets}),
+            context,
+            signer,
+            sign,
+        )?;
+        let entries = batch_entries(reply, "cancel", targets.len(), context.nonce)?;
+        Ok(entries
+            .into_iter()
+            .map(|entry| {
+                if check_entry(entry)? == "success" {
+                    Ok(())
+                } else {
+                    Err(ExchangeError::Unconfirmed {
+                        nonce: context.nonce,
+                        reason: "unexpected cancel status".into(),
+                    })
                 }
             })
+            .collect())
+    }
+
+    /// Schedule cancellation of all open orders at a Unix timestamp in milliseconds.
+    /// A later call replaces the deadline; passing `None` clears the schedule.
+    /// Allow at least five seconds beyond exchange time when setting the deadline.
+    /// # Errors
+    /// Returns signing, rejection, or unconfirmed submission errors. An unconfirmed
+    /// refresh may leave the previous deadline in effect. The client never retries.
+    pub fn schedule_cancel(
+        &self,
+        deadline_ms: Option<u64>,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<(), ExchangeError> {
+        let mut action = json!({"type": "scheduleCancel"});
+        if let Some(time) = deadline_ms {
+            action["time"] = json!(time);
+        }
+        let reply = self.send(&action, context, signer, sign)?;
+        if reply["type"] == "default" && reply.get("data").is_none() {
+            return Ok(());
+        }
+        Err(ExchangeError::Unconfirmed {
+            nonce: context.nonce,
+            reason: "unexpected scheduleCancel acknowledgement".into(),
         })
+    }
+
+    /// Amend an existing exchange order ID in one signed request. Supply the complete
+    /// replacement terms and persist the replacement client ID before submitting.
+    /// A receipt contains the exchange-reported ID, which can differ from the original.
+    /// An acknowledgement without a receipt returns `Ok(None)`; query the replacement
+    /// client ID and check the original order before deciding on any further action.
+    /// # Errors
+    /// Returns signer, rejection and unconfirmed submission errors. Never retries.
+    pub fn modify_order(
+        &self,
+        oid: u64,
+        replacement: &LimitOrder,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<Option<OrderReceipt>, ExchangeError> {
+        if replacement.builder.is_some() {
+            return Err(ExchangeError::InvalidOrder(
+                "builder fees apply only to placement",
+            ));
+        }
+        let action = json!({"type":"modify","oid":oid,"order":replacement.wire()});
+        let Some(reply) = self.send_reply(&action, context, signer, sign)? else {
+            return Ok(None);
+        };
+        match reply["type"].as_str() {
+            Some("default") if reply.get("data").is_none() => Ok(None),
+            Some(kind @ ("order" | "modify")) => {
+                replacement.receipt(&reply, kind, context.nonce).map(Some)
+            }
+            _ => Err(ExchangeError::Unconfirmed {
+                nonce: context.nonce,
+                reason: "unexpected modify acknowledgement".into(),
+            }),
+        }
+    }
+
+    /// Amend multiple resting orders in one signed request. Each pair contains the
+    /// original exchange order ID and the complete replacement with its fresh client ID.
+    /// Returned entry results follow input order. A bare acknowledgement returns
+    /// `Ok(None)`: look up each replacement client ID and inspect the originals.
+    /// Empty input performs no write.
+    /// # Errors
+    /// Rejects duplicate originals or replacement client IDs before signing.
+    /// Request-level failures and mismatched status counts are outer errors.
+    pub fn modify_orders(
+        &self,
+        amendments: &[(u64, LimitOrder)],
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<Option<BatchResults<OrderReceipt>>, ExchangeError> {
+        if amendments.is_empty() {
+            return Ok(Some(Vec::new()));
+        }
+        let mut originals = std::collections::HashSet::with_capacity(amendments.len());
+        let mut replacements = std::collections::HashSet::with_capacity(amendments.len());
+        let mut modifies = Vec::with_capacity(amendments.len());
+        for (oid, order) in amendments {
+            if order.builder.is_some() {
+                return Err(ExchangeError::InvalidOrder(
+                    "builder fees apply only to placement",
+                ));
+            }
+            if !originals.insert(*oid) {
+                return Err(ExchangeError::InvalidOrder(
+                    "duplicate original exchange order ID in batch",
+                ));
+            }
+            if !replacements.insert(order.id.cloid) {
+                return Err(ExchangeError::InvalidOrder(
+                    "duplicate replacement client order ID in batch",
+                ));
+            }
+            modifies.push(json!({"oid":oid,"order":order.wire()}));
+        }
+        let action = json!({"type":"batchModify","modifies":modifies});
+        let Some(reply) = self.send_envelope(&action, context, signer, sign)? else {
+            return Ok(None);
+        };
+        let kind = match reply["type"].as_str() {
+            Some("default") if reply.get("data").is_none() => return Ok(None),
+            Some("order") => "order",
+            Some("batchModify") => "batchModify",
+            _ => {
+                return Err(ExchangeError::Unconfirmed {
+                    nonce: context.nonce,
+                    reason: "unexpected batchModify acknowledgement".into(),
+                });
+            }
+        };
+        let entries = batch_entries(Some(reply), kind, amendments.len(), context.nonce)?;
+        Ok(Some(
+            amendments
+                .iter()
+                .zip(entries)
+                .map(|((_, order), entry)| entry_receipt(&order.shares, entry, context.nonce))
+                .collect(),
+        ))
     }
 
     /// Cancel one outcome order by its original client ID.
@@ -143,17 +773,45 @@ impl ExchangeClient {
         id: OrderId,
         context: Context,
         signer: Address,
-        sign: impl FnOnce(B256) -> Result<Signature, SignerError>,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<(), ExchangeError> {
         let action = json!({"type":"cancelByCloid","cancels":[{"asset":id.asset,"cloid":format!("{:#x}",id.cloid)}]});
-        self.send_then("cancelByCloid", &action, context, signer, sign, |reply| {
-            if status(&reply, "cancel", context.nonce)? == "success" {
-                return Ok(());
-            }
-            Err(ExchangeError::Unconfirmed {
-                nonce: context.nonce,
-                reason: "unexpected cancel status".into(),
-            })
+        let reply = self.send(&action, context, signer, sign)?;
+        if status(&reply, "cancel", context.nonce)? == "success" {
+            return Ok(());
+        }
+        Err(ExchangeError::Unconfirmed {
+            nonce: context.nonce,
+            reason: "unexpected cancel status".into(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn compares_executed_size_without_rounding() {
+        let requested = &BigDecimal::from(u64::MAX);
+        assert_eq!(
+            fully_executed("18446744073709551615.000", requested),
+            Some(true)
+        );
+        assert_eq!(
+            fully_executed("18446744073709551614.999", requested),
+            Some(false)
+        );
+        assert_eq!(fully_executed("0.001", requested), Some(false));
+        for size in [
+            "0.0",
+            "-1",
+            "1e1",
+            "1.",
+            "1..0",
+            "18446744073709551615.001",
+            "18446744073709551616",
+        ] {
+            assert_eq!(fully_executed(size, requested), None);
+        }
     }
 }

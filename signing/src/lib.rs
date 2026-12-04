@@ -1,7 +1,8 @@
 //! Action encoding and signing digests for Hyperliquid HIP-4.
 //!
-//! This crate computes the hashes a signer signs. It holds no keys, opens no sockets, and
-//! has no network dependencies, so it can be reviewed and fuzzed in isolation.
+//! This crate computes the hashes a signer signs. It opens no sockets and has no network
+//! dependencies, so it can be reviewed and fuzzed in isolation. It holds a key only if you
+//! give it one through [`LocalSigner`].
 //!
 //! # The L1 scheme
 //!
@@ -14,6 +15,14 @@
 //!    `Agent { source, connectionId }` struct, in a fixed `Exchange` domain pinned to
 //!    chain id 1337 regardless of the real network. The network appears only as
 //!    `source`: `"a"` for mainnet, `"b"` for testnet.
+//!
+//! # User-signed actions
+//!
+//! Actions a wallet signs directly (approving an agent or a builder fee, the leader's
+//! `SendMultiSig`) are plain EIP-712 messages instead: [`user_signed_digest`] hashes a list
+//! of [`TypedField`]s under a `HyperliquidTransaction:*` primary type, in the
+//! `HyperliquidSignTransaction` domain whose chain id is the action's `signatureChainId`.
+//! [`MultiSigAction::leader_digest`] is built on it.
 //!
 //! # Wire order is a compile-time property
 //!
@@ -35,7 +44,12 @@
 //!
 //! With the `recovery` feature (on by default), [`Signature`] can also recover the address
 //! that produced a digest, which is how a remote signer's output is checked before it is
-//! submitted. See [`Signature::verify`].
+//! submitted. See [`Signature::verify`]. The same feature provides [`LocalSigner`], which
+//! signs with a private key held in process, such as an API wallet's.
+//!
+//! # Nonces
+//!
+//! [`NonceCounter`] issues strictly increasing millisecond nonces for one signer.
 //!
 //! # Verification
 //!
@@ -45,7 +59,14 @@
 //! `python3 tests/parity/generate-deployer-vectors.py`.
 
 #[cfg(feature = "recovery")]
+mod local;
+mod nonce;
+#[cfg(feature = "recovery")]
 mod recover;
+
+#[cfg(feature = "recovery")]
+pub use local::LocalSigner;
+pub use nonce::NonceCounter;
 
 use alloy_primitives::{Address, B256, U256, keccak256};
 use alloy_sol_types::{Eip712Domain, SolStruct, SolValue, eip712_domain, sol};
@@ -73,6 +94,11 @@ pub enum Error {
     /// The envelope's EIP-712 domain chain ID must be a hexadecimal uint256.
     #[error("invalid hexadecimal signatureChainId")]
     SignatureChainId,
+
+    /// A private key is not 32 bytes (64 hex digits) or not a valid secp256k1 scalar.
+    #[cfg(feature = "recovery")]
+    #[error("invalid private key")]
+    PrivateKey,
 
     /// No public key could be recovered from the signature.
     #[cfg(feature = "recovery")]
@@ -422,37 +448,24 @@ impl<A: Serialize> MultiSigAction<A> {
     /// # Errors
     /// Returns an error for an invalid wallet chain ID or an unencodable action.
     pub fn leader_digest(&self, chain: Chain, context: Context) -> Result<B256> {
-        let hex = self
-            .signature_chain_id
-            .strip_prefix("0x")
-            .ok_or(Error::SignatureChainId)?;
-        if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(Error::SignatureChainId);
-        }
-        let chain_id = U256::from_str_radix(hex, 16).map_err(|_| Error::SignatureChainId)?;
-        let mut domain = eip712_domain! {
-            name: "HyperliquidSignTransaction",
-            version: "1",
-            verifying_contract: Address::ZERO,
-        };
-        domain.chain_id = Some(chain_id);
-        // The colon in the protocol's primary type cannot be a Solidity identifier.
-        let type_hash = keccak256(b"HyperliquidTransaction:SendMultiSig(string hyperliquidChain,bytes32 multiSigActionHash,uint64 nonce)");
-        let message = (
-            type_hash,
-            keccak256(chain.name()),
-            self.connection_id(context)?,
-            context.nonce,
-        );
-        let struct_hash = keccak256(message.abi_encode());
-        Ok(keccak256(
-            [
-                b"\x19\x01".as_slice(),
-                domain.separator().as_slice(),
-                struct_hash.as_slice(),
-            ]
-            .concat(),
-        ))
+        user_signed_digest(
+            &self.signature_chain_id,
+            "HyperliquidTransaction:SendMultiSig",
+            &[
+                TypedField {
+                    name: "hyperliquidChain",
+                    value: TypedValue::String(chain.name()),
+                },
+                TypedField {
+                    name: "multiSigActionHash",
+                    value: TypedValue::Bytes32(self.connection_id(context)?),
+                },
+                TypedField {
+                    name: "nonce",
+                    value: TypedValue::Uint64(context.nonce),
+                },
+            ],
+        )
     }
 
     /// Computes the intermediate envelope hash used by [`Self::leader_digest`].
@@ -484,9 +497,204 @@ impl<A: Serialize> MultiSigAction<A> {
     }
 }
 
+// ---------------------------------------------------------------------------
+// User-signed actions
+// ---------------------------------------------------------------------------
+
+/// One value in a user-signed message, tagged with its EIP-712 type.
+///
+/// Only the four types Hyperliquid's user-signed actions use are modelled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TypedValue<'a> {
+    /// `string`, hashed as `keccak256` of its UTF-8 bytes.
+    String(&'a str),
+    /// `address`, encoded as a 32-byte word, left-padded with zeros.
+    Address(Address),
+    /// `uint64`, encoded as a big-endian `uint256` word.
+    Uint64(u64),
+    /// `bytes32`, encoded as is.
+    Bytes32(B256),
+}
+
+impl TypedValue<'_> {
+    /// The EIP-712 type name as it appears in the type string.
+    const fn type_name(&self) -> &'static str {
+        match self {
+            Self::String(_) => "string",
+            Self::Address(_) => "address",
+            Self::Uint64(_) => "uint64",
+            Self::Bytes32(_) => "bytes32",
+        }
+    }
+
+    /// The 32-byte word this value contributes to the struct hash.
+    fn encode(&self) -> B256 {
+        match *self {
+            Self::String(text) => keccak256(text.as_bytes()),
+            Self::Address(address) => address.into_word(),
+            Self::Uint64(number) => B256::from(U256::from(number)),
+            Self::Bytes32(word) => word,
+        }
+    }
+}
+
+/// One named field of a user-signed message. Fields are hashed in the order given, which
+/// must be the order the exchange declares them in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TypedField<'a> {
+    /// The field name, as in the type string.
+    pub name: &'a str,
+    /// The field value and its type.
+    pub value: TypedValue<'a>,
+}
+
+/// Renders the EIP-712 type string of a user-signed message:
+/// `primary_type(type name,type name,...)`, fields in the order given.
+///
+/// The primary type keeps its `HyperliquidTransaction:` prefix; the colon is part of what
+/// the exchange hashes even though it could never be a Solidity identifier.
+///
+/// Field names and the primary type go into the type string unchecked; callers pass literals.
+#[must_use]
+pub fn user_signed_type(primary_type: &str, fields: &[TypedField<'_>]) -> String {
+    let mut out = String::with_capacity(primary_type.len() + 2 + fields.len() * 24);
+    out.push_str(primary_type);
+    out.push('(');
+    for (index, field) in fields.iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        out.push_str(field.value.type_name());
+        out.push(' ');
+        out.push_str(field.name);
+    }
+    out.push(')');
+    out
+}
+
+/// Computes the EIP-712 digest a wallet signs for a user-signed action.
+///
+/// The domain is `HyperliquidSignTransaction`, version `1`, the zero verifying contract and
+/// the chain id parsed from `signature_chain_id` (`0x`-prefixed hex, as the action carries
+/// it). The network the action is for travels in the message, normally as a
+/// `hyperliquidChain` string field, not in the domain.
+///
+/// # Errors
+///
+/// Returns [`Error::SignatureChainId`] when `signature_chain_id` is not `0x` followed by
+/// one or more hex digits that fit a `uint256`.
+pub fn user_signed_digest(
+    signature_chain_id: &str,
+    primary_type: &str,
+    fields: &[TypedField<'_>],
+) -> Result<B256> {
+    let hex = signature_chain_id
+        .strip_prefix("0x")
+        .ok_or(Error::SignatureChainId)?;
+    if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(Error::SignatureChainId);
+    }
+    let chain_id = U256::from_str_radix(hex, 16).map_err(|_| Error::SignatureChainId)?;
+    let mut encoded = Vec::with_capacity(32 * (fields.len() + 1));
+    encoded.extend_from_slice(keccak256(user_signed_type(primary_type, fields)).as_slice());
+    for field in fields {
+        encoded.extend_from_slice(field.value.encode().as_slice());
+    }
+    let struct_hash = keccak256(&encoded);
+    Ok(user_digest(chain_id, struct_hash))
+}
+
+/// Wraps a struct hash in the `HyperliquidSignTransaction` domain for `chain_id`.
+fn user_digest(chain_id: U256, struct_hash: B256) -> B256 {
+    let mut domain = eip712_domain! {
+        name: "HyperliquidSignTransaction",
+        version: "1",
+        verifying_contract: Address::ZERO,
+    };
+    domain.chain_id = Some(chain_id);
+    keccak256(
+        [
+            b"\x19\x01".as_slice(),
+            domain.separator().as_slice(),
+            struct_hash.as_slice(),
+        ]
+        .concat(),
+    )
+}
+
+/// Master-wallet EIP-712 digest for a builder-fee approval. The percentage string
+/// must match the submitted action exactly, including its percent sign.
+#[must_use]
+pub fn builder_fee_digest(chain: Chain, builder: Address, max_fee_rate: &str, nonce: u64) -> B256 {
+    let type_hash = keccak256(b"HyperliquidTransaction:ApproveBuilderFee(string hyperliquidChain,string maxFeeRate,address builder,uint64 nonce)");
+    let message = (
+        type_hash,
+        keccak256(chain.name()),
+        keccak256(max_fee_rate),
+        builder,
+        nonce,
+    );
+    let chain_id: u64 = match chain {
+        Chain::Mainnet => 42_161,
+        Chain::Testnet => 421_614,
+    };
+    user_digest(U256::from(chain_id), keccak256(message.abi_encode()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn user_signed_type_lists_fields_in_order() {
+        let fields = [
+            TypedField {
+                name: "hyperliquidChain",
+                value: TypedValue::String("Mainnet"),
+            },
+            TypedField {
+                name: "agentAddress",
+                value: TypedValue::Address(Address::ZERO),
+            },
+            TypedField {
+                name: "agentName",
+                value: TypedValue::String("x"),
+            },
+            TypedField {
+                name: "nonce",
+                value: TypedValue::Uint64(1),
+            },
+        ];
+        assert_eq!(
+            user_signed_type("HyperliquidTransaction:ApproveAgent", &fields),
+            "HyperliquidTransaction:ApproveAgent(string hyperliquidChain,address agentAddress,string agentName,uint64 nonce)"
+        );
+        let hash = [TypedField {
+            name: "h",
+            value: TypedValue::Bytes32(B256::ZERO),
+        }];
+        assert_eq!(user_signed_type("T", &hash), "T(bytes32 h)");
+        assert_eq!(user_signed_type("T", &[]), "T()");
+    }
+
+    #[test]
+    fn user_signed_digest_refuses_a_bad_chain_id() {
+        let fields = [TypedField {
+            name: "nonce",
+            value: TypedValue::Uint64(1),
+        }];
+        for bad in ["", "0x", "a4b1", "0xzz", "0x+1", "0x 1"] {
+            assert!(
+                matches!(
+                    user_signed_digest(bad, "HyperliquidTransaction:Test", &fields),
+                    Err(Error::SignatureChainId)
+                ),
+                "{bad:?}"
+            );
+        }
+        assert!(user_signed_digest("0xa4b1", "HyperliquidTransaction:Test", &fields).is_ok());
+    }
 
     #[test]
     fn lower_address_never_renders_checksummed() {

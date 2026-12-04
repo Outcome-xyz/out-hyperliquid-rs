@@ -1,0 +1,255 @@
+name: mobile
+
+# The phone libraries and their bindings, on real targets: the Android job builds the
+# libraries, runs the Kotlin vector tests on the JVM and on an x86_64 emulator, and checks
+# 16 KB page alignment; the iOS job builds the XCFramework and runs the Swift vector tests on
+# the host and on an iOS simulator. The iOS job needs a macOS runner, so it runs only on a
+# pull request with the `ios-ci` label, on a release tag (called by release.yml) and on a
+# manual run; never on a push to main. Adding the label is handled by ios-label.yml, which
+# calls this workflow for the iOS job only: a label run here would re-report `android` as
+# skipped on the same commit and hide its real result.
+#
+# A push to main runs the Android job, which also seeds the caches that pull requests then
+# restore. The iOS job has no cache from main; a labelled pull request builds its own.
+#
+# The release workflow calls this one with `release-artefacts: true`; it then builds without
+# any cache (Rust, Gradle, cargo-ndk, AVD) and also uploads dist/ as `android-artefacts` and
+# `ios-artefacts`.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths: &paths
+      - "signing/**"
+      - "trading/**"
+      - "signer/**"
+      - "mobile/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/mobile.yml"
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      release-artefacts:
+        description: Also build the release files and upload dist/
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      release-artefacts:
+        description: Also build the release files and upload dist/
+        type: boolean
+        default: false
+      ios-only:
+        description: Run the iOS job only (ios-label.yml)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Every `run` step under bash with pipefail, so a failure inside a pipe fails the step.
+defaults:
+  run:
+    shell: bash
+
+# One run per ref; a newer push cancels an older pull request run. A call from ios-label.yml
+# has a group of its own, so adding `ios-ci` does not cancel the run of the push before it.
+concurrency:
+  group: mobile-${{ github.ref }}-${{ inputs.ios-only && 'ios' || 'all' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  android:
+    if: ${{ !inputs.ios-only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          # No cache on a release: everything is downloaded and verified afresh.
+          cache: ${{ !inputs.release-artefacts && 'gradle' || '' }}
+          cache-dependency-path: |
+            mobile/android/*.gradle.kts
+            mobile/android/gradle.properties
+            mobile/android/gradle/wrapper/gradle-wrapper.properties
+            mobile/android/gradle/verification-metadata.xml
+
+      # Installs the channel, components and targets that rust-toolchain.toml names.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      # The default cache key already hashes Cargo.lock and rust-toolchain.toml; installed
+      # binaries (cargo-ndk) are cached too. Not on a release, which builds from scratch.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.release-artefacts }}
+
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: just
+
+      # install-action has no cargo-ndk manifest (it would fall back to cargo-binstall), so
+      # this builds the pinned version from crates.io with its lockfile;
+      # mobile/scripts/build-android.sh refuses any other version.
+      - name: Install cargo-ndk 4.1.2
+        run: |
+          if [[ "$(cargo ndk --version 2>/dev/null)" != "cargo-ndk 4.1.2" ]]; then
+            cargo install --locked cargo-ndk --version 4.1.2
+          fi
+
+      - name: Install NDK 29.0.14206865
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Build the Android libraries
+        run: mobile/scripts/build-android.sh
+
+      - name: Kotlin tests on the JVM, and the test APK
+        working-directory: mobile/android
+        run: ./gradlew testDebugUnitTest assembleDebugAndroidTest
+
+      - name: Check the test APK for 16 KB pages
+        run: mobile/scripts/check-16kb.sh mobile/android/build/outputs/apk/androidTest/debug/outcome-hip4-debug-androidTest.apk
+
+      # The emulator refuses to start on a hosted runner's default free space after the Rust and
+      # Gradle builds ("not enough disk space to run avd"). Remove preinstalled toolchains this job
+      # never uses.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Cache the AVD
+        if: ${{ !inputs.release-artefacts }}
+        id: avd-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-34-aosp_atd-x86_64
+
+      # Only to fill the cache; a release run creates the AVD in the test step below.
+      # A private repo gets a 2-core runner, where a full API 35 Google image does not boot within
+      # 10 minutes. The Automated Test Device image (API 34, x86_64) is built for headless CI and
+      # boots in about two; the library's minSdk is 28, so the tests lose nothing.
+      - name: Create the AVD and its snapshot
+        if: ${{ !inputs.release-artefacts && steps.avd-cache.outputs.cache-hit != 'true' }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: aosp_atd
+          ram-size: 3072M
+          emulator-boot-timeout: 900
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "AVD snapshot created"
+
+      # The action runs each script line in a shell of its own, so the folder is set here, not
+      # by a `cd` line. One retry: emulator boots on hosted runners are occasionally flaky.
+      - name: Kotlin tests on the emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: aosp_atd
+          ram-size: 3072M
+          emulator-boot-timeout: 900
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          working-directory: mobile/android
+          script: ./gradlew connectedDebugAndroidTest || ./gradlew connectedDebugAndroidTest
+
+      - name: Build the release files
+        if: inputs.release-artefacts
+        run: mobile/scripts/build-android.sh --release-zip
+
+      - name: Upload the release files
+        if: inputs.release-artefacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-artefacts
+          path: dist/
+          if-no-files-found: error
+
+  ios:
+    # On a pull request only with the `ios-ci` label (on every push to it, and once when
+    # ios-label.yml sees the label added), on a release (release.yml calls this workflow with
+    # `release-artefacts`) and on a manual run. A push to main does not run it.
+    if: >-
+      inputs.release-artefacts ||
+      inputs.ios-only ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+        contains(github.event.pull_request.labels.*.name, 'ios-ci'))
+    # macos-26 is the newest GA arm64 macOS label in actions/runner-images (2026-12-03; image
+    # 20261123, default Xcode 26.6, iOS 26.5 simulators). Xcode is selected explicitly below so
+    # an image update does not change the toolchain under the tests.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 26.6
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          xcodebuild -version
+
+      # Installs the channel, components and targets that rust-toolchain.toml names.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      # Not on a release, which builds from scratch.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !inputs.release-artefacts }}
+
+      - name: Build the XCFramework
+        run: mobile/scripts/build-ios.sh
+
+      - name: Swift tests on the host
+        working-directory: mobile/swift
+        run: swift test
+
+      - name: Swift tests on the iOS simulator
+        run: mobile/scripts/test-ios-sim.sh
+
+      # SwiftPM's own checksum of the zip goes next to it, so the release job can check it
+      # equals the sha256 it publishes.
+      - name: Build the release files
+        if: inputs.release-artefacts
+        run: |
+          mobile/scripts/build-ios.sh --release-zip
+          (cd mobile/swift && swift package compute-checksum ../../dist/OutcomeHip4FFI.xcframework.zip) \
+            > dist/OutcomeHip4FFI.xcframework.zip.swiftpm-checksum
+
+      - name: Upload the release files
+        if: inputs.release-artefacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-artefacts
+          path: dist/
+          if-no-files-found: error

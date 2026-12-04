@@ -70,18 +70,53 @@ fn outcome_coin(coin: &str) -> bool {
 }
 
 impl InfoClient {
+    /// Read the approved fee ceiling in tenths of a basis point (zero means no approval).
+    /// # Errors
+    /// Returns transport and response decoding errors.
+    pub fn max_builder_fee(&self, user: Address, builder: Address) -> Result<u32, Error> {
+        let value: serde_json::Value = self.post(&json!({"type":"maxBuilderFee","user":format!("{user:#x}"),"builder":format!("{builder:#x}")}))?;
+        value
+            .as_u64()
+            .and_then(|n| n.try_into().ok())
+            .or_else(|| value.as_str()?.parse().ok())
+            .ok_or_else(|| Error::Protocol("invalid maxBuilderFee response".into()))
+    }
+
+    /// List builder addresses approved by the account.
+    /// # Errors
+    /// Returns transport and response decoding errors.
+    pub fn approved_builders(&self, user: Address) -> Result<Vec<Address>, Error> {
+        let addresses: Vec<String> =
+            self.post(&json!({"type":"approvedBuilders","user":format!("{user:#x}")}))?;
+        addresses
+            .iter()
+            .map(|s| {
+                s.parse()
+                    .map_err(|_| Error::Protocol("invalid approved builder address".into()))
+            })
+            .collect()
+    }
+
     /// Fetch an account's outcome-side balances, excluding spot assets and quote tokens.
     /// Use the master, subaccount or vault address that holds the position.
     /// # Errors
     /// Returns HTTP and response decoding errors.
     pub fn outcome_balances(&self, user: Address) -> Result<Vec<Balance>, Error> {
+        let mut balances = self.spot_balances(user)?;
+        balances.retain(|b| outcome_coin(&b.coin));
+        Ok(balances)
+    }
+
+    /// All spot balances, including collateral and outcome shares.
+    /// # Errors
+    /// Returns HTTP and response decoding errors.
+    pub fn spot_balances(&self, user: Address) -> Result<Vec<Balance>, Error> {
         #[derive(Deserialize)]
         struct Account {
             balances: Vec<Balance>,
         }
-        let mut state: Account =
+        let state: Account =
             self.post(&json!({"type":"spotClearinghouseState","user":format!("{user:#x}")}))?;
-        state.balances.retain(|b| outcome_coin(&b.coin));
         Ok(state.balances)
     }
 
@@ -89,11 +124,18 @@ impl InfoClient {
     /// # Errors
     /// Returns HTTP and response decoding errors.
     pub fn outcome_open_orders(&self, user: Address) -> Result<Vec<OpenOrder>, Error> {
-        let mut orders: Vec<OpenOrder> = self.post(
-            &json!({"type":"frontendOpenOrders","user":format!("{user:#x}"),"dex":"ALL_DEXS"}),
-        )?;
+        let mut orders = self.open_orders(user)?;
         orders.retain(|o| outcome_coin(&o.coin));
         Ok(orders)
+    }
+
+    /// Outstanding orders on all venues and assets.
+    /// # Errors
+    /// Returns HTTP and response decoding errors.
+    pub fn open_orders(&self, user: Address) -> Result<Vec<OpenOrder>, Error> {
+        self.post(
+            &json!({"type":"frontendOpenOrders","user":format!("{user:#x}"),"dex":"ALL_DEXS"}),
+        )
     }
 
     /// Filter the account's latest exchange fill window to outcomes. Earlier outcome fills

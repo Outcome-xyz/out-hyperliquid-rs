@@ -6,17 +6,17 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-readme = "../README.md"
+readme = "README.md"
 
 [lints]
 workspace = true
 
 [features]
-async = ["outcome-hip4-core/async"]
 ws = ["dep:futures-util", "dep:tokio", "dep:tokio-tungstenite"]
 
 [dependencies]
-outcome-hip4-core = { version = "=0.1.0", path = "../core", features = ["http"] }
+bigdecimal = "0.4.11"
+outcome-hip4-core = { version = "0.1.0", path = "../core", features = ["http"] }
 outcome-hip4-deployer = { version = "0.1.0", path = "../deployer" }
 outcome-hip4-signing = { version = "0.1.0", path = "../signing" }
 alloy-primitives.workspace = true
@@ -34,4 +34,8 @@ k256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
 
 [[example]]
 name = "stream"
+required-features = ["ws"]
+
+[[example]]
+name = "live_chart"
 required-features = ["ws"]

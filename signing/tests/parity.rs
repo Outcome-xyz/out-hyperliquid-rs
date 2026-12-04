@@ -17,8 +17,8 @@
 //! ```
 
 use outcome_hip4_signing::{
-    Chain, Context, LowerAddress, MultiSigAction, Signature, agent_digest, connection_id,
-    multisig_inner_connection_id,
+    Chain, Context, LowerAddress, MultiSigAction, Signature, TypedField, TypedValue, agent_digest,
+    connection_id, multisig_inner_connection_id, user_signed_digest,
 };
 use serde_json::{Value, json};
 
@@ -447,5 +447,54 @@ fn leader_digest_matches_python_typed_data() {
         );
         envelope.signature_chain_id = "0x".into();
         assert!(envelope.leader_digest(chain, context).is_err());
+    }
+}
+
+/// The general user-signed digest, fed the `SendMultiSig` fields by hand, reproduces every
+/// leader digest. `mainnetSdkDomain` signs a mainnet message under the `0x66eee` domain, so
+/// it proves the domain's chain id comes from the argument and not from the message.
+#[test]
+fn user_signed_digest_reproduces_the_send_multi_sig_digests() {
+    let vectors = vectors();
+    for (case, chain, domain, context) in [
+        ("mainnet", Chain::Mainnet, "0xa4b1", context()),
+        ("testnet", Chain::Testnet, "0x66eee", context()),
+        ("mainnetSdkDomain", Chain::Mainnet, "0x66eee", context()),
+        (
+            "vaultAndExpiry",
+            Chain::Testnet,
+            "0x66eee",
+            context().vault(addr(MASTER)).expires_after(NONCE + 60_000),
+        ),
+    ] {
+        let mut envelope = MultiSigAction::new(
+            chain,
+            addr(MASTER),
+            addr(LEADER),
+            &sigs(),
+            register_standalone(),
+        );
+        envelope.signature_chain_id = domain.into();
+        let fields = [
+            TypedField {
+                name: "hyperliquidChain",
+                value: TypedValue::String(chain.name()),
+            },
+            TypedField {
+                name: "multiSigActionHash",
+                value: TypedValue::Bytes32(envelope.connection_id(context).unwrap()),
+            },
+            TypedField {
+                name: "nonce",
+                value: TypedValue::Uint64(context.nonce),
+            },
+        ];
+        let digest =
+            user_signed_digest(domain, "HyperliquidTransaction:SendMultiSig", &fields).unwrap();
+        assert_eq!(
+            format!("0x{digest:x}"),
+            vectors["leaderDigest"][case],
+            "{case}"
+        );
     }
 }

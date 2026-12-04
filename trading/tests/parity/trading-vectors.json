@@ -1,0 +1,1926 @@
+{
+  "generatedBy": "trading/tests/parity/generate-trading-vectors.py (hyperliquid-python-sdk)",
+  "regenerateWith": "just vectors-update",
+  "keys": {
+    "userPrivateKey": "0x1111111111111111111111111111111111111111111111111111111111111111",
+    "userAddress": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+    "agentPrivateKey": "0x2222222222222222222222222222222222222222222222222222222222222222",
+    "agentAddress": "0x1563915e194D8CfBA1943570603F7606A3115508"
+  },
+  "l1": [
+    {
+      "name": "order buy Ioc, builder fee 0",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.2484",
+            "size": "25",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 0,
+          "subBuilders": []
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.2484",
+            "s": "25",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 0
+        }
+      },
+      "nonce": 1794400000000,
+      "actionHash": "0xe4d4963d793417d27fe8c313c4abfc1d64ec43bd0e87fe47fa4c1c524c36ff78",
+      "agentDigest": "0x55ff69c22f1a2b315d55705022d54d517a32d26de035eeacee4d2fa9c9748ab9",
+      "signature": {
+        "r": "0xf35b947a99fc5c8e11f5fc6f2c13359ea2715e427ed37cfe9b246c86e3dc34a6",
+        "s": "0x1de8fe199996b4be7f882004f4009739ae48e5ec7398b58ca33d9716fc0f651f",
+        "v": 27
+      }
+    },
+    {
+      "name": "order buy, builder fee 10, one sub-builder",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.248449",
+            "size": "25",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 10,
+          "subBuilders": [
+            {
+              "address": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "share": 25000
+            }
+          ]
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.24845",
+            "s": "25",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 10,
+          "s": [
+            {
+              "b": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "s": 25000
+            }
+          ]
+        }
+      },
+      "nonce": 1794400000001,
+      "actionHash": "0xaa6afdbd0da2a21c475ff4cde2bbc1f572159793d37d1b408fda1db7f2e6e123",
+      "agentDigest": "0xba506dcba5377acd59821ea8e2b5da0850f9f5b4a8b8c8bcaee6f88b63bb0580",
+      "signature": {
+        "r": "0x883f40767b301b7c97ea7b1ce992a609a4a5615e9fe9f7e85e69ed95dd6fb0a3",
+        "s": "0x2d09ba82e192a4e3d0372f0c4de6b8a70b8065ac8ff126024d948ef1bc4b71d9",
+        "v": 28
+      }
+    },
+    {
+      "name": "order sell Ioc, no builder",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014801,
+            "isBuy": false,
+            "price": "0.31250",
+            "size": "40",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014801,
+            "b": false,
+            "p": "0.3125",
+            "s": "40",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000002,
+      "actionHash": "0xce94afe5141e5e198b5cd0b6f71d8c8c1aec44d5df75a8cfbba7e75f9ff5f0ee",
+      "agentDigest": "0x115866a67fa01b1462dd7d84c99a535cf9594f83c3efa4f534539cb6035a8f70",
+      "signature": {
+        "r": "0x185b114546db6d6d055a862232fa038295638477b0cd43ef645d76b5bb2af06f",
+        "s": "0x705ae8e304154d876e8418abe97b308e4150bf9eb529cbbf0f7bc8a7f5a3f25e",
+        "v": 28
+      }
+    },
+    {
+      "name": "order buy Gtc",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.21",
+            "size": "150",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.21",
+            "s": "150",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000003,
+      "actionHash": "0x259acd25ce8311fdf9bc5aa4b16e0898bc36d4af85db495c75141dbbf3035700",
+      "agentDigest": "0x09f440536de526184a9d96b23659698bcb957a507302221ebe0856816b6b1be3",
+      "signature": {
+        "r": "0x6ec6dbe5434bbce9044e73760d5d9280868a1b9d64459032fd03294f107a40ca",
+        "s": "0x270d56b1fba43538e9c87f0a71e237b5f95401046d80d116d57feabaf97aa623",
+        "v": 28
+      }
+    },
+    {
+      "name": "order sell Alo",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014801,
+            "isBuy": false,
+            "price": "0.78",
+            "size": "12.5",
+            "reduceOnly": false,
+            "tif": "Alo"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014801,
+            "b": false,
+            "p": "0.78",
+            "s": "12.5",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Alo"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000004,
+      "actionHash": "0xf3f5e4cf226a12cd54f6d11049fc435d569bf7273c5c8ca5dc3a3425d64e3858",
+      "agentDigest": "0xb1a5a1d9759d2e142bb87344694f85267fa66642cff953e545459c7389592bb2",
+      "signature": {
+        "r": "0x4f5dced10bc5d9479996e53271a57fb93fba5016e899cdabd9cf230235879fb5",
+        "s": "0x76d20be15eac2bbdb0a431fc7347964d02139000815e9cb9fbcb181523d7014c",
+        "v": 27
+      }
+    },
+    {
+      "name": "order buy FrontendMarket at 0.99999",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.99999",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "FrontendMarket"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 0,
+          "subBuilders": []
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.99999",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "FrontendMarket"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 0
+        }
+      },
+      "nonce": 1794400000005,
+      "actionHash": "0xf4bfce712a1e0a7cdc48a26037af76fca8b90d015169aaf5d1aaaf1a4ede6516",
+      "agentDigest": "0x493852125b07f1abfca9962b963231d04a701029e6366bbb84b72d4fe85b1058",
+      "signature": {
+        "r": "0xcb5d7b626c6783536de5ea6fa3119ddec5c5713de53f00e14de408518f341f7f",
+        "s": "0x49aa42b6a2e35cac860923391fde944a7611dc34af51fdb3effeadab51984d66",
+        "v": 27
+      }
+    },
+    {
+      "name": "order sell FrontendMarket at 0.00001",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": false,
+            "price": "0.00001",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "FrontendMarket"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 0,
+          "subBuilders": []
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": false,
+            "p": "0.00001",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "FrontendMarket"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 0
+        }
+      },
+      "nonce": 1794400000006,
+      "actionHash": "0x186d918c50d0964c7ed5c136c8ac22ce16854cf1e38a2bf2247204a65c4ff1c9",
+      "agentDigest": "0x94c0fbd77d677e11c273c1d4b0cb1777a5f8a97d2ca4788c361a45e57b2454be",
+      "signature": {
+        "r": "0xb6fd1e8518dff71b22d26c8377c3af4ad0b4d2b0a2b5d9f976920ecc1fd33540",
+        "s": "0x351c332082c2b69bb4a160b36174de4a2405b21f39b964f5c3e87ca089813f83",
+        "v": 27
+      }
+    },
+    {
+      "name": "order with a cloid",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.5",
+            "size": "20",
+            "reduceOnly": false,
+            "tif": "Gtc",
+            "cloid": "0x0123456789abcdef0123456789abcdef"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.5",
+            "s": "20",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            },
+            "c": "0x0123456789abcdef0123456789abcdef"
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000007,
+      "actionHash": "0x99446678695862329ee6535dbda2dae26f78bd7b8cc9867c85b7685811c9cf65",
+      "agentDigest": "0x4a204f6f3e0fb3513679cd0151f2d350f1abe52227af222316db58dc2bb67507",
+      "signature": {
+        "r": "0x2300868514b975fb4f97d399c9072568367b96fafc5a48f0c8e9f9de70a62ebd",
+        "s": "0x6d6e6101587f72dca6ad861c23196ca92110c7dd0878a2c77b1788194ceb6405",
+        "v": 28
+      }
+    },
+    {
+      "name": "order reduce-only sell",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": false,
+            "price": "0.6",
+            "size": "20",
+            "reduceOnly": true,
+            "tif": "Ioc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": false,
+            "p": "0.6",
+            "s": "20",
+            "r": true,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000008,
+      "actionHash": "0xba0b57c53922e83cd222e8d49207025e884b8d294e1f8018e1488cc755785406",
+      "agentDigest": "0xf573c9c7162db8b7fbaabb3743aa1909e7335dd56d26e504ad30bbd71338fb7e",
+      "signature": {
+        "r": "0x6bea25507af3803144f90fe86697708bc6f474c87521841a903b19f09e80b6ac",
+        "s": "0x1a3a42b3666f344d73053fd5164648e6471925aa0cc8016e9c91f7e24048a707",
+        "v": 28
+      }
+    },
+    {
+      "name": "order two-order batch",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.4",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          },
+          {
+            "asset": 100014801,
+            "isBuy": true,
+            "price": "0.55",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.4",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          },
+          {
+            "a": 100014801,
+            "b": true,
+            "p": "0.55",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000009,
+      "actionHash": "0x9a482e20817baf5d4d39f80f0324295a24bb5b8f9137d22978a90142777c146b",
+      "agentDigest": "0x6be78ffb93149b55aba510c5ac06cbbafab8d843562cf2d54d9c7952a2235932",
+      "signature": {
+        "r": "0x9151f8630d6a0a99f074f48e29739a24b31b0b01bb7a45dcab884664f3c9313c",
+        "s": "0x6c7bbe80240ac72c7a55a8484daa7d654e3d614a44d96dfae2ca1a51e02765a6",
+        "v": 28
+      }
+    },
+    {
+      "name": "order five sub-builders summing to 100,000",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.3",
+            "size": "30",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 10,
+          "subBuilders": [
+            {
+              "address": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "share": 10000
+            },
+            {
+              "address": "0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a",
+              "share": 15000
+            },
+            {
+              "address": "0x00000000000000000000000000000000000000aa",
+              "share": 20000
+            },
+            {
+              "address": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+              "share": 25000
+            },
+            {
+              "address": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf",
+              "share": 30000
+            }
+          ]
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.3",
+            "s": "30",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 10,
+          "s": [
+            {
+              "b": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "s": 10000
+            },
+            {
+              "b": "0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a",
+              "s": 15000
+            },
+            {
+              "b": "0x00000000000000000000000000000000000000aa",
+              "s": 20000
+            },
+            {
+              "b": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+              "s": 25000
+            },
+            {
+              "b": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf",
+              "s": 30000
+            }
+          ]
+        }
+      },
+      "nonce": 1794400000010,
+      "actionHash": "0x2fb8a1e86048954bcd14dc1f04a2f39acbacd0389f88b72f1d1b8d1b2e0a411a",
+      "agentDigest": "0x48c7756fb68edf4d46d46de4f0a75bb2a4457459d156da2cd31addc20f623f26",
+      "signature": {
+        "r": "0x4a344e35fdda1804b55fd01a2acd7af0b04a325ab4f629a3bf13e9dd52a6e2c1",
+        "s": "0x7a452da5962b53e1f5522ea1e6be9e9698491d6b33f7c1b6e6f3804106ae16a8",
+        "v": 28
+      }
+    },
+    {
+      "name": "cancel one",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "cancel",
+        "cancels": [
+          {
+            "asset": 100014800,
+            "oid": 123456789
+          }
+        ]
+      },
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": 100014800,
+            "o": 123456789
+          }
+        ]
+      },
+      "nonce": 1794400000011,
+      "actionHash": "0x9ac5b778ea52d78809c862920d1e252d987651871da9676701f19f4894ce98e8",
+      "agentDigest": "0x7a1a821a3b5bd1b0da7333af0d5f859908ce859ab5d94f2ba10feaa23fc9e5e4",
+      "signature": {
+        "r": "0x66f2324434958fd121bb5b3fc4279cea36108868df8744afb16931c99a440487",
+        "s": "0x1a55db837249ed1e27aad71584925b0f9f1bf2030a485ad5aee35c7367f1090f",
+        "v": 28
+      }
+    },
+    {
+      "name": "cancel two",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "cancel",
+        "cancels": [
+          {
+            "asset": 100014800,
+            "oid": 123456789
+          },
+          {
+            "asset": 100014801,
+            "oid": 123456790
+          }
+        ]
+      },
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": 100014800,
+            "o": 123456789
+          },
+          {
+            "a": 100014801,
+            "o": 123456790
+          }
+        ]
+      },
+      "nonce": 1794400000012,
+      "actionHash": "0x7931419acb62e3fff007dde6b2d80ab5b89d682c19beaaf5f088de15c13f4e8e",
+      "agentDigest": "0x1669ab1b9fdcb5847ace5bd7ae0507c82955bd99c53adf1001b42dc7c531b456",
+      "signature": {
+        "r": "0x021c9b9dd7298a13252bb9762ae508c025d8e1f9d56624228530059d92c8b597",
+        "s": "0x4d409efb49c602de872e2d0250e248700af30be28844c8d5722967c571528663",
+        "v": 27
+      }
+    },
+    {
+      "name": "cancel order id above 2^32",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "cancel",
+        "cancels": [
+          {
+            "asset": 100014800,
+            "oid": 123456789012
+          }
+        ]
+      },
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": 100014800,
+            "o": 123456789012
+          }
+        ]
+      },
+      "nonce": 1794400000013,
+      "actionHash": "0x8da39baea3327bb2e9574a4acc6b77e6cf168b77ca1e94067965445305e2eea0",
+      "agentDigest": "0xee3ed6deae109fd2a97ef2af79c8f5f7c9f39b24c8e9dc65f5736efb6f26c962",
+      "signature": {
+        "r": "0x554a72bb2a977641b4ad1fb1edf5a3d01ee070af04134aff287acdfc7421bb72",
+        "s": "0x6b357bbd0c2b65057d8cd2fef4e7db9af0f9c2c380acb7e7041c9b2e8c3ba8d6",
+        "v": 28
+      }
+    },
+    {
+      "name": "modify",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "modify",
+        "oid": 123456789,
+        "order": {
+          "asset": 100014800,
+          "isBuy": true,
+          "price": "0.210000",
+          "size": "150",
+          "reduceOnly": false,
+          "tif": "Gtc"
+        }
+      },
+      "action": {
+        "type": "modify",
+        "oid": 123456789,
+        "order": {
+          "a": 100014800,
+          "b": true,
+          "p": "0.21",
+          "s": "150",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Gtc"
+            }
+          }
+        }
+      },
+      "nonce": 1794400000014,
+      "actionHash": "0xa469f3f25c09f45e72697b8c5f42508eec8d221d5d227674bcb48e189bf6515f",
+      "agentDigest": "0x2409ad581f02a4f311f2e0010a9db60f706060cb3d8f204a6b1169d56d643a97",
+      "signature": {
+        "r": "0x38cfce4e1699ab5fb2efa7d724c978e07416f122a0e69c7f563fede3c480785d",
+        "s": "0x15c4dbe90a0661e58ed756b653b1146a631e6963663ca65d5a53109766dc1fc6",
+        "v": 28
+      }
+    },
+    {
+      "name": "modify order id above 2^32",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "modify",
+        "oid": 123456789012,
+        "order": {
+          "asset": 100014801,
+          "isBuy": false,
+          "price": "0.45",
+          "size": "8",
+          "reduceOnly": false,
+          "tif": "Alo"
+        }
+      },
+      "action": {
+        "type": "modify",
+        "oid": 123456789012,
+        "order": {
+          "a": 100014801,
+          "b": false,
+          "p": "0.45",
+          "s": "8",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Alo"
+            }
+          }
+        }
+      },
+      "nonce": 1794400000015,
+      "actionHash": "0x3efa75bafe82c7b4b3ea7bff8bccadf60ba746d98f00883b66f1ac530a125a54",
+      "agentDigest": "0x8741cc9d6b86336582c5d2ce2de82466cbe09d79eaade9783ecf71884ec018b9",
+      "signature": {
+        "r": "0xf24cd6d866cd415820d362a176263733127e12fbe4f1809e7c04c43d7dad1137",
+        "s": "0x10e772602f917b608a1245ce760e0d9b1aa6a92dd3dedb29c4afa3e9892954cf",
+        "v": 28
+      }
+    },
+    {
+      "name": "setReferrer",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "setReferrer",
+        "code": "OUTCOME"
+      },
+      "action": {
+        "type": "setReferrer",
+        "code": "OUTCOME"
+      },
+      "nonce": 1794400000016,
+      "actionHash": "0xf345dac712a040e07c2e6b3b821b14f7f24992cf3af7285c42389916f01cd95a",
+      "agentDigest": "0x6b2aa1e49a6167e721063cdf93bfe41debac5a3a14bd4d62b0d9026c76426d68",
+      "signature": {
+        "r": "0x579acf9818ca59e0c1d0233afa6790d9f17cf4d890163a01160d9c84c571bbea",
+        "s": "0x20dd258153c9c2891b5925a7d396301ff3ed9d57250c203b5856aec8539ff0b9",
+        "v": 27
+      }
+    },
+    {
+      "name": "agentSetAbstraction",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "agentSetAbstraction",
+        "abstraction": "u"
+      },
+      "action": {
+        "type": "agentSetAbstraction",
+        "abstraction": "u"
+      },
+      "nonce": 1794400000017,
+      "actionHash": "0xa50356365b0372cd0bf4b1378e5dc921559a00e30fa75db09663e37be81ac20c",
+      "agentDigest": "0x2068b48d977d7e8d02b29aba0c29c66a4b377c52e0546233179cb609b9c14bae",
+      "signature": {
+        "r": "0xc3d87af4d5591eb48ef216f6a86465b43d0bb5af19c7cdc9b735d84463ab7247",
+        "s": "0x483c0b6ec562433fa7f81a56eccb0d21a62f6996d65e0e6c514595c860567d7e",
+        "v": 28
+      }
+    },
+    {
+      "name": "order buy Ioc, builder fee 0",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.2484",
+            "size": "25",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 0,
+          "subBuilders": []
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.2484",
+            "s": "25",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 0
+        }
+      },
+      "nonce": 1794400000020,
+      "actionHash": "0x38aaa57d49fef989b8478741258d7d1e3d05a3dd5b545188bb310e217d15789b",
+      "agentDigest": "0xedb431211e06454be84d37865f7ac412d8e1129d4133634591c15375955bc842",
+      "signature": {
+        "r": "0x9fb257d36198201e28b01e7da85d51216666b82a1d643927cac9dbde5c7aaf79",
+        "s": "0x40f05591a04699100ed93c311813d839e74efcddb19f1fb02e183036fa369a30",
+        "v": 27
+      }
+    },
+    {
+      "name": "order buy, builder fee 10, one sub-builder",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.248449",
+            "size": "25",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 10,
+          "subBuilders": [
+            {
+              "address": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "share": 25000
+            }
+          ]
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.24845",
+            "s": "25",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 10,
+          "s": [
+            {
+              "b": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "s": 25000
+            }
+          ]
+        }
+      },
+      "nonce": 1794400000021,
+      "actionHash": "0xc6f6a6707a87502603ee5b9d359f7838ce4f70d2821c7ca45d4e1b2c0b3ac906",
+      "agentDigest": "0xf44ace74065b857c7ff1303c6e1ab5ba411bb393c97dcdd17c9416bda3bc486a",
+      "signature": {
+        "r": "0xfc4cf935997bea481256d4e401e3f8e5e6ad9e1be8af88907fe78230974708e6",
+        "s": "0x1deed537059431299c16f4617154f2785fe8a09541b019cc3126a4c48132ff39",
+        "v": 28
+      }
+    },
+    {
+      "name": "order sell Ioc, no builder",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014801,
+            "isBuy": false,
+            "price": "0.31250",
+            "size": "40",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014801,
+            "b": false,
+            "p": "0.3125",
+            "s": "40",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000022,
+      "actionHash": "0x274f71f29b249d0dfd471f2541c579c9584806b2cb7e88869a217f210e183fde",
+      "agentDigest": "0xf9b59103fe3359e9d6a3ba952fe11c1d3f144e4b9ff20453fe8e8c358385066b",
+      "signature": {
+        "r": "0x2aa8f770ac2198c0a798f6a913fe219673f4c27d42b42fe4340defe005005f4a",
+        "s": "0x3c0808bed1ee5f4b478d54d81e8e6d90e4bbeab3f9e65a493827570dcc852ebc",
+        "v": 27
+      }
+    },
+    {
+      "name": "order buy Gtc",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.21",
+            "size": "150",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.21",
+            "s": "150",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000023,
+      "actionHash": "0xdf7512888113d9c338bec7a4a45ba3ddb6e250e668515aaaa35d20817cfa1eab",
+      "agentDigest": "0xb91bcc4e0a06ae372d7c50435eed005dfc36ca8aa1fb4e055ed0b14fc90770fd",
+      "signature": {
+        "r": "0x550676735e3a94bbce8b61682dcc0099ac44c657756a72a9bc22ec0c2cd2590c",
+        "s": "0x773ebd918b4bf2434d0c5b27146628faf1d041f46320ff3f2669e8944e36896e",
+        "v": 28
+      }
+    },
+    {
+      "name": "order sell Alo",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014801,
+            "isBuy": false,
+            "price": "0.78",
+            "size": "12.5",
+            "reduceOnly": false,
+            "tif": "Alo"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014801,
+            "b": false,
+            "p": "0.78",
+            "s": "12.5",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Alo"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000024,
+      "actionHash": "0x467a1902b3e11687d5e23e54938fd2d882623f4d5a48e572050bea960e68201b",
+      "agentDigest": "0x2f94da1ddc8b82ace1cdcdd440effe0db98ce27e55216bee8fe7e41427c2f175",
+      "signature": {
+        "r": "0x0838bec03fb0ec53898a7663586e3aabe5102c24775c1b5bbeb96bf9fd475b35",
+        "s": "0x58708d61019b8928d06b8b6c9b1893341ba23c74e2f10aadfaa6c4294d801eaf",
+        "v": 27
+      }
+    },
+    {
+      "name": "order buy FrontendMarket at 0.99999",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.99999",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "FrontendMarket"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 0,
+          "subBuilders": []
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.99999",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "FrontendMarket"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 0
+        }
+      },
+      "nonce": 1794400000025,
+      "actionHash": "0xa357c164c97a125ba41e34aeb926efafd3ef4737838ad4391408f098843bc725",
+      "agentDigest": "0x42b75b1d69310343823e8c45e3603aa463ceb513b9e6b8eb3c9f28c1c37a9913",
+      "signature": {
+        "r": "0xbf24ad38e040c9a930e2cec1b0a3290af8e6c20b27e2cae7d6f56d543ee66a21",
+        "s": "0x2a535bf6361fc3d41262c80a6187b69b6dc501b7d496cf8111187c868582c33c",
+        "v": 28
+      }
+    },
+    {
+      "name": "order sell FrontendMarket at 0.00001",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": false,
+            "price": "0.00001",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "FrontendMarket"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 0,
+          "subBuilders": []
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": false,
+            "p": "0.00001",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "FrontendMarket"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 0
+        }
+      },
+      "nonce": 1794400000026,
+      "actionHash": "0x86a4aa158b8723886e98aa7a4ca2fc110b6317db3ac876e5d59b0f331db00fa4",
+      "agentDigest": "0x2deaae7fad6b979c5fd9a11827d2a3510b3b59708230b9250353106a541accbb",
+      "signature": {
+        "r": "0x83a8e037a3758f2172d94c329b35627a1809b09b73fa414a36ea322e638df57c",
+        "s": "0x093ef6b5bd06d1d8a94d2716bbaf54da25368a3e7e2d9d05b51708d41a3f7ec4",
+        "v": 28
+      }
+    },
+    {
+      "name": "order with a cloid",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.5",
+            "size": "20",
+            "reduceOnly": false,
+            "tif": "Gtc",
+            "cloid": "0x0123456789abcdef0123456789abcdef"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.5",
+            "s": "20",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            },
+            "c": "0x0123456789abcdef0123456789abcdef"
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000027,
+      "actionHash": "0x265e345fa7120bd68bfc4ff9f4f59775430f493d789efe051c1af9ee96af86a8",
+      "agentDigest": "0xa9e3de66396c0c5ee0ea91599a32755689b4727597d0816884956d78fa7a80c9",
+      "signature": {
+        "r": "0x47df9d72ab8e4797e5dc802810457b7530b1fddc38c2c3ba6dd65ba448e09652",
+        "s": "0x3cd2efbb9f6b4df0542d0e52288a530b4fba9b1091d9713b51496b734ad67d84",
+        "v": 27
+      }
+    },
+    {
+      "name": "order reduce-only sell",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": false,
+            "price": "0.6",
+            "size": "20",
+            "reduceOnly": true,
+            "tif": "Ioc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": false,
+            "p": "0.6",
+            "s": "20",
+            "r": true,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000028,
+      "actionHash": "0x8b64d0d948e5003091b27da6d8f6b69633cf3661c0960f6e7a09854596d5134f",
+      "agentDigest": "0x8b9ff3626fd6dac58700af397df6e5285eebe5a91bd61411cc9dc226db18f08a",
+      "signature": {
+        "r": "0xa5635d570d0c4227c88cdde4d7a567e4434075fdd0f7a8da2c02ce347397c0d8",
+        "s": "0x647eaae64beaa70c74cd7e9968759edc8b2945f0c6ce78ee53047c2304c23540",
+        "v": 28
+      }
+    },
+    {
+      "name": "order two-order batch",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.4",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          },
+          {
+            "asset": 100014801,
+            "isBuy": true,
+            "price": "0.55",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.4",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          },
+          {
+            "a": 100014801,
+            "b": true,
+            "p": "0.55",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000029,
+      "actionHash": "0x061a1d4f62290e2e37526f1b7dafc642d5de774337acbfc6172aa7223d40910d",
+      "agentDigest": "0xd2027f27b3da4e6b90bd356264f1be1e0cb83fd44a1f08e75efafef56a3d024c",
+      "signature": {
+        "r": "0x795c67721f1dec2eb48d9175bd0e91c8ecaaf932159ab48c6a52ed28487b5847",
+        "s": "0x35840cdc48637568c23bdbb0ea21bfd040bbc48aeea303cc891bbb994091810f",
+        "v": 28
+      }
+    },
+    {
+      "name": "order five sub-builders summing to 100,000",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.3",
+            "size": "30",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 10,
+          "subBuilders": [
+            {
+              "address": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "share": 10000
+            },
+            {
+              "address": "0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a",
+              "share": 15000
+            },
+            {
+              "address": "0x00000000000000000000000000000000000000aa",
+              "share": 20000
+            },
+            {
+              "address": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+              "share": 25000
+            },
+            {
+              "address": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf",
+              "share": 30000
+            }
+          ]
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.3",
+            "s": "30",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 10,
+          "s": [
+            {
+              "b": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "s": 10000
+            },
+            {
+              "b": "0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a",
+              "s": 15000
+            },
+            {
+              "b": "0x00000000000000000000000000000000000000aa",
+              "s": 20000
+            },
+            {
+              "b": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+              "s": 25000
+            },
+            {
+              "b": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf",
+              "s": 30000
+            }
+          ]
+        }
+      },
+      "nonce": 1794400000030,
+      "actionHash": "0xbd8cb94245aa20d8f8262f17c3f472ebc26184d02e1b00955ce1591bf56c2a4c",
+      "agentDigest": "0x9e858becfc377c70733a6b8fee21ced66e023078ba78f52815d557a66b75b239",
+      "signature": {
+        "r": "0xbc4d79f30c628abf3fe1e7723b40aa8fb8da7f8b22836d665515717721ecdb0d",
+        "s": "0x43baa69397b92f2b3a08c8d70873194520b6ce2c329c961f0d9a0ed66594d7dc",
+        "v": 27
+      }
+    },
+    {
+      "name": "cancel one",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "cancel",
+        "cancels": [
+          {
+            "asset": 100014800,
+            "oid": 123456789
+          }
+        ]
+      },
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": 100014800,
+            "o": 123456789
+          }
+        ]
+      },
+      "nonce": 1794400000031,
+      "actionHash": "0xb056f1fba9601c501be82e63ad8525158afd6991a613096bb7b7a9276de9e45f",
+      "agentDigest": "0xe39f8f095cf1580f5fa57ff792031eb964b4b3f7980bea060634488a2974dc89",
+      "signature": {
+        "r": "0x24dc764269ef4a742760ed4265c71966ef6e1618384d95b62fe9a27b3106f79b",
+        "s": "0x651914999747df2510aab3410d651dd45ce3ba9f30bb890381f9a47c65fd9c36",
+        "v": 28
+      }
+    },
+    {
+      "name": "cancel two",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "cancel",
+        "cancels": [
+          {
+            "asset": 100014800,
+            "oid": 123456789
+          },
+          {
+            "asset": 100014801,
+            "oid": 123456790
+          }
+        ]
+      },
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": 100014800,
+            "o": 123456789
+          },
+          {
+            "a": 100014801,
+            "o": 123456790
+          }
+        ]
+      },
+      "nonce": 1794400000032,
+      "actionHash": "0x047e6e77c29a64763e93b346096a7a33ea2f13a83dc3c1e6cd47be2c20f1dfa7",
+      "agentDigest": "0x364259ba9d5f82dddb5fe60c263323bb17095dd23dd866f1bcb5de06062c3cae",
+      "signature": {
+        "r": "0xa182a4d84834fa7f400bc2ccd8e8b5b2e450e03ae5793f809991e3fb595bb5db",
+        "s": "0x06455c19c20be2be1c49cfc9d707a1a37841d8f818fe08b3ff7adbfa13e2e70c",
+        "v": 27
+      }
+    },
+    {
+      "name": "cancel order id above 2^32",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "cancel",
+        "cancels": [
+          {
+            "asset": 100014800,
+            "oid": 123456789012
+          }
+        ]
+      },
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": 100014800,
+            "o": 123456789012
+          }
+        ]
+      },
+      "nonce": 1794400000033,
+      "actionHash": "0x20c66682e1f3991ff73b33e6a3d7a424126ba7d93f203c2baa78fe4c2048f3a9",
+      "agentDigest": "0xd9c31336b4ccaa124da49737092ec970d6a075f1c5b718b3a6131c637a1c97bb",
+      "signature": {
+        "r": "0xa8cc7dc256f97870574ab63504952873a046fec82a4ec020d39371f2039aba96",
+        "s": "0x0752b7b3afb8e414aaf4ad6e5ecafdcb9aab06c3af0692fd5a3e00948c7af4b3",
+        "v": 28
+      }
+    },
+    {
+      "name": "modify",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "modify",
+        "oid": 123456789,
+        "order": {
+          "asset": 100014800,
+          "isBuy": true,
+          "price": "0.210000",
+          "size": "150",
+          "reduceOnly": false,
+          "tif": "Gtc"
+        }
+      },
+      "action": {
+        "type": "modify",
+        "oid": 123456789,
+        "order": {
+          "a": 100014800,
+          "b": true,
+          "p": "0.21",
+          "s": "150",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Gtc"
+            }
+          }
+        }
+      },
+      "nonce": 1794400000034,
+      "actionHash": "0x9f59313d3192640950a61890eb5dfb01e129c5362aacad2100e6672483658567",
+      "agentDigest": "0x1bf42b06746cbdd031385b4df9379b7362c33afc035e991747cff57fede7044e",
+      "signature": {
+        "r": "0xe9a672360324ab43a378cdfaef88d0210bb86a06d55faae2d991a8c1fb4bbe39",
+        "s": "0x62acdd053b3afcfe1649a2b7853f36b37139d9caf694967238ce750959f372e5",
+        "v": 28
+      }
+    },
+    {
+      "name": "modify order id above 2^32",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "modify",
+        "oid": 123456789012,
+        "order": {
+          "asset": 100014801,
+          "isBuy": false,
+          "price": "0.45",
+          "size": "8",
+          "reduceOnly": false,
+          "tif": "Alo"
+        }
+      },
+      "action": {
+        "type": "modify",
+        "oid": 123456789012,
+        "order": {
+          "a": 100014801,
+          "b": false,
+          "p": "0.45",
+          "s": "8",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Alo"
+            }
+          }
+        }
+      },
+      "nonce": 1794400000035,
+      "actionHash": "0x7785c0f977f099267e8f527527e1d398277c9304f4a2f34c0826a80e952474ac",
+      "agentDigest": "0xe187ad8a6c4360cf1abe3d6fcaaf29cce8e8aeacb0927d4136175976714a815b",
+      "signature": {
+        "r": "0x2d4477413f6c7077e36369e697757ae59f78ccaf2f7b4d54a12f0e3d48223185",
+        "s": "0x7045765a74a266a539ce2e4b0189c8a9da203e23c8b8cfac595ee1bf7f984b62",
+        "v": 28
+      }
+    },
+    {
+      "name": "setReferrer",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "setReferrer",
+        "code": "OUTCOME"
+      },
+      "action": {
+        "type": "setReferrer",
+        "code": "OUTCOME"
+      },
+      "nonce": 1794400000036,
+      "actionHash": "0xcb38d3b4cb4074ffb74b6851b281a10a7aa64ac279bc78060591e6164dcd67c3",
+      "agentDigest": "0xb3edbb57cb28854b09b93831f61b20c446318ff8763068d48fd2efb7c31700a5",
+      "signature": {
+        "r": "0xbdafa8c4f3ebb75a7b95ab180ac77cdc5ee20e24cba0b6c3594bdfe423c16dbe",
+        "s": "0x73df12d694c4e621fc5e3b6293f8e83ea5593d776c0d569f6a530e3b876b2044",
+        "v": 28
+      }
+    },
+    {
+      "name": "agentSetAbstraction",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "agentSetAbstraction",
+        "abstraction": "u"
+      },
+      "action": {
+        "type": "agentSetAbstraction",
+        "abstraction": "u"
+      },
+      "nonce": 1794400000037,
+      "actionHash": "0xa41a277a8b138c017fa6b9903883d44e6af92d34e8f9da474e14ee5302886e00",
+      "agentDigest": "0x9cad2105bc432c580bd605a623967908e4e512768503835164f8fb54b291a1a1",
+      "signature": {
+        "r": "0xeea739cb3ecd5da9e7ffd6180521d1b748a5f220cccac4f806dbbe08b36812a1",
+        "s": "0x1bfda5ea6cbfdfdccc7973d610fd6fa46d231f91a6a0c2fac23df80f3e3f51ce",
+        "v": 28
+      }
+    }
+  ],
+  "userSigned": [
+    {
+      "name": "approveAgent",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "approveAgent",
+        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
+        "agentName": "Outcome-1a2b3c4d",
+        "nonce": 1794400000018
+      },
+      "action": {
+        "type": "approveAgent",
+        "signatureChainId": "0xa4b1",
+        "hyperliquidChain": "Mainnet",
+        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
+        "agentName": "Outcome-1a2b3c4d",
+        "nonce": 1794400000018
+      },
+      "digest": "0x34ffad3ed770548b264ca337bbef7bc8250c7f440a23b355ce6430f7c185b99e",
+      "signature": {
+        "r": "0x56a65199d450e55075b25e6e13e539c249e4356f40dc8eca8cb2e78e1e682809",
+        "s": "0x27fe20b9b0101cb4b2d23626163c053241894ca94a2e720ab114f7ea052d010c",
+        "v": 28
+      }
+    },
+    {
+      "name": "approveBuilderFee",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "approveBuilderFee",
+        "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+        "maxFeeRate": "1%",
+        "nonce": 1794400000019
+      },
+      "action": {
+        "type": "approveBuilderFee",
+        "signatureChainId": "0xa4b1",
+        "hyperliquidChain": "Mainnet",
+        "maxFeeRate": "1%",
+        "builder": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+        "nonce": 1794400000019
+      },
+      "digest": "0xad1c18fc73e06f28e273043cd99d40c9aed09d76fe261fde1a2e2b54f7423b64",
+      "signature": {
+        "r": "0xe6e795756cc7c2312ae9a5464f9ef56ac516b8f4f8116d2104bf3581778ddcf7",
+        "s": "0x163edbdde821f4d46510507f5f0095967c000039f9e08f6322b8eb39394a15dc",
+        "v": 28
+      }
+    },
+    {
+      "name": "approveAgent",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "approveAgent",
+        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
+        "agentName": "Outcome-1a2b3c4d",
+        "nonce": 1794400000038
+      },
+      "action": {
+        "type": "approveAgent",
+        "signatureChainId": "0x66eee",
+        "hyperliquidChain": "Testnet",
+        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
+        "agentName": "Outcome-1a2b3c4d",
+        "nonce": 1794400000038
+      },
+      "digest": "0xbe1da4c9c1d04fb008881c1a6520d01108d074c4ba024306800a127cec9d88da",
+      "signature": {
+        "r": "0x1838ef3cab38b702b9964209e90ee90ae5ef827c7b46360c0fea168c0261ebb3",
+        "s": "0x5f626587a7c702d7f64116c81a246d9d46619fe5330e1b331853d300792b13cf",
+        "v": 27
+      }
+    },
+    {
+      "name": "approveBuilderFee",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "approveBuilderFee",
+        "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+        "maxFeeRate": "1%",
+        "nonce": 1794400000039
+      },
+      "action": {
+        "type": "approveBuilderFee",
+        "signatureChainId": "0x66eee",
+        "hyperliquidChain": "Testnet",
+        "maxFeeRate": "1%",
+        "builder": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+        "nonce": 1794400000039
+      },
+      "digest": "0x19bdd62b9defd407c81c0bbe3c6e02e232d2b3a9e59fb502948f23f9b20609fc",
+      "signature": {
+        "r": "0x4e0992e6a791b7249d2d31e8d6996c130d76f7b15454e472ff41f623e7550bff",
+        "s": "0x17c91f8428d332312914f4899d5ac26a2762221961c01b9d84398ec3d57682dd",
+        "v": 28
+      }
+    },
+    {
+      "name": "approveAgent",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "approveAgent",
+        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
+        "agentName": "Outcome-1a2b3c4d",
+        "nonce": 1
+      },
+      "action": {
+        "type": "approveAgent",
+        "signatureChainId": "0xa4b1",
+        "hyperliquidChain": "Mainnet",
+        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
+        "agentName": "Outcome-1a2b3c4d",
+        "nonce": 1
+      },
+      "digest": "0xba4e7ccb2e358edc3b5c38ebbe075aabe262ed55f7bab8cc509af4bfc26e8e2f",
+      "signature": {
+        "r": "0x03023ea11035c9d7fd5b47fe2600aae1308cfa13c6dc1fa9734cd3fe703749bb",
+        "s": "0x37e3fae62ab6b38f1587e0e2251f67d3615585f475534b7c1de1db0ae129590b",
+        "v": 28
+      }
+    },
+    {
+      "name": "approveAgent",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "approveAgent",
+        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
+        "agentName": "Outcome valid_until 1767225600000",
+        "nonce": 1733212800000
+      },
+      "action": {
+        "type": "approveAgent",
+        "signatureChainId": "0xa4b1",
+        "hyperliquidChain": "Mainnet",
+        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
+        "agentName": "Outcome valid_until 1767225600000",
+        "nonce": 1733212800000
+      },
+      "digest": "0x1a8b2eb88b7daa982eeebab1c7df87aada11a4f2bc70b6d7308c183371ab8741",
+      "signature": {
+        "r": "0xc691371b9f3b81dc20880a7a3413a29680573848f9915f3e13772a6090605163",
+        "s": "0x42684a70c7757ee48fc7259e0436c3682d274a64cade11517d93889305599462",
+        "v": 27
+      }
+    },
+    {
+      "name": "approveBuilderFee",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "approveBuilderFee",
+        "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+        "maxFeeRate": "1%",
+        "nonce": 1
+      },
+      "action": {
+        "type": "approveBuilderFee",
+        "signatureChainId": "0xa4b1",
+        "hyperliquidChain": "Mainnet",
+        "maxFeeRate": "1%",
+        "builder": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+        "nonce": 1
+      },
+      "digest": "0x984b9f9cf9facce65db18dd867457a7e6b44da848065537d37f63804dd5ad8fe",
+      "signature": {
+        "r": "0x81b739e97e0c0fb16be2d56a03f732941a1800b1ee54deb14e4a337de20a1dbd",
+        "s": "0x1b9d496e73136510e6ae0a517e2cd16cdceeed30af4be227df83cb1e59ec516a",
+        "v": 28
+      }
+    },
+    {
+      "name": "approveBuilderFee",
+      "isMainnet": true,
+      "coreInput": {
+        "kind": "approveBuilderFee",
+        "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+        "maxFeeRate": "0.1%",
+        "nonce": 1733212800000
+      },
+      "action": {
+        "type": "approveBuilderFee",
+        "signatureChainId": "0xa4b1",
+        "hyperliquidChain": "Mainnet",
+        "maxFeeRate": "0.1%",
+        "builder": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+        "nonce": 1733212800000
+      },
+      "digest": "0x39b3c35a5f756b4732bc6fbdee1c0bd2d8a3f807ca925da1a4462822d818d83a",
+      "signature": {
+        "r": "0x3fb90a41240250595af23a5637b3b109194a50640c479fef561317b46fd91d34",
+        "s": "0x26ed75fc3010b1991f7de88253535be058bbc7972b41c9dc886a373f1849c340",
+        "v": 27
+      }
+    },
+    {
+      "name": "approveAgent",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "approveAgent",
+        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
+        "agentName": "Outcome-1a2b3c4d",
+        "nonce": 1
+      },
+      "action": {
+        "type": "approveAgent",
+        "signatureChainId": "0x66eee",
+        "hyperliquidChain": "Testnet",
+        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
+        "agentName": "Outcome-1a2b3c4d",
+        "nonce": 1
+      },
+      "digest": "0x032990081fa75620a348d0f0ea0d33c052457f6c84d005f191984eb8e37ab5a1",
+      "signature": {
+        "r": "0x42e3325f83110011ab72ab74f8dd3d66455fd7d64c930e2591c6ea4525e3eccd",
+        "s": "0x6a44c465597df4209a7786db537d5f9578500ba654c72dc570eef6c95c3dd395",
+        "v": 27
+      }
+    },
+    {
+      "name": "approveAgent",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "approveAgent",
+        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
+        "agentName": "Outcome valid_until 1767225600000",
+        "nonce": 1733212800000
+      },
+      "action": {
+        "type": "approveAgent",
+        "signatureChainId": "0x66eee",
+        "hyperliquidChain": "Testnet",
+        "agentAddress": "0x1563915e194d8cfba1943570603f7606a3115508",
+        "agentName": "Outcome valid_until 1767225600000",
+        "nonce": 1733212800000
+      },
+      "digest": "0xb76b1ad68a2ac643767c04a584c97dab95f4c191d49aad857e830e9449da0f68",
+      "signature": {
+        "r": "0xb8a7f5356826573a77fde88ab86ac034c729ab0908cf865745433c5769a6a127",
+        "s": "0x5ce746f3420dfaf5eb6d7bad13b2d7e9292ab5f819335ce3ec7d382c01b66e33",
+        "v": 28
+      }
+    },
+    {
+      "name": "approveBuilderFee",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "approveBuilderFee",
+        "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+        "maxFeeRate": "1%",
+        "nonce": 1
+      },
+      "action": {
+        "type": "approveBuilderFee",
+        "signatureChainId": "0x66eee",
+        "hyperliquidChain": "Testnet",
+        "maxFeeRate": "1%",
+        "builder": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+        "nonce": 1
+      },
+      "digest": "0xcec69012dd1c900aa423ad4f268c579d8df9aa2cb85b5944761c76f2f67e37f2",
+      "signature": {
+        "r": "0x2528c38359147d0d5d7d45ab3ce3c360fe1e44c2ddd01b554fae03fc80b065d4",
+        "s": "0x0b440dc85415709e5cf4b450ee6f97d0dc392619d0557c57b12c72875d3220cb",
+        "v": 28
+      }
+    },
+    {
+      "name": "approveBuilderFee",
+      "isMainnet": false,
+      "coreInput": {
+        "kind": "approveBuilderFee",
+        "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+        "maxFeeRate": "0.1%",
+        "nonce": 1733212800000
+      },
+      "action": {
+        "type": "approveBuilderFee",
+        "signatureChainId": "0x66eee",
+        "hyperliquidChain": "Testnet",
+        "maxFeeRate": "0.1%",
+        "builder": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+        "nonce": 1733212800000
+      },
+      "digest": "0x5414136e1c31f0497f4d61f70e6896e846afd8e8f25a2fe0eb312cb7467d1c5c",
+      "signature": {
+        "r": "0x647b7be1f37769ffd7cf57c307842350623da6cdba43ae9e595dd1ef170b144b",
+        "s": "0x7b7965777b3798826a229aa96d6d0e28ceef1c04f50e9430e18fa302bbca4614",
+        "v": 27
+      }
+    }
+  ]
+}
