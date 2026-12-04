@@ -38,6 +38,7 @@ features:
     done
     cargo check --all-targets --locked -p outcome-hip4 --no-default-features --features deployer
     cargo check --all-targets --locked -p outcome-hip4 --no-default-features --features rewards
+    cargo check --all-targets --locked -p outcome-hip4 --no-default-features --features templates
     hip3_tree=$(cargo tree --locked -p outcome-hip3 -e normal,build --prefix none)
     if print -r -- "$hip3_tree" | grep -E '^(outcome-hip4|k256) '; then
       print -u2 "read-only HIP-3 depends on HIP-4 or signing keys"

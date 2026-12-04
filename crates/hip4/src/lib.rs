@@ -18,22 +18,30 @@
 //! Use `ExchangeClient` for retail orders and share conversions. Enable `ws` for
 //! live market data or `deployer` for registration and settlement. `async` adds
 //! async reads and, with `deployer`, async deployer submissions. `rewards` adds
-//! the public payout service. With default features disabled, [`actions`], [`events`]
-//! and template parsing remain available offline.
+//! the public payout service. With default features disabled, [`actions`] and market
+//! decoding remain available offline; add `templates` for `events` discovery, template
+//! parsing and keyword or stamp decoding, which read dates through chrono.
 
+#[cfg(feature = "templates")]
 mod error;
+#[cfg(feature = "templates")]
 pub mod events;
+#[cfg(feature = "templates")]
 mod keyword;
 mod markets;
 mod meta;
+#[cfg(feature = "templates")]
 mod stamp;
+#[cfg(feature = "templates")]
 mod template;
 
 /// Optional public read-only HTTP clients and wire responses.
 #[cfg(feature = "http")]
 pub mod read;
 
+#[cfg(feature = "templates")]
 pub use error::Error;
+#[cfg(feature = "templates")]
 pub use keyword::{
     DeployedOutcome, EVENT_KEYWORDS, KEYWORD_ALIASES, PERP_KEYWORDS, RESOLUTION_DEADLINE_KEYWORDS,
     ScalarBand, THRESHOLD_KEYWORDS, canonical_keywords, canonical_name, event_at_from, perp_from,
@@ -42,7 +50,9 @@ pub use keyword::{
 };
 pub use markets::{Classified, QuestionGroup, RoleCounts, classify};
 pub use meta::{DeployerEntry, Outcome, OutcomeMeta, Question, SideSpec};
+#[cfg(feature = "templates")]
 pub use stamp::{format_day_stamp, format_stamp, parse_stamp, stamp_has_time};
+#[cfg(feature = "templates")]
 pub use template::{
     KNOWN_HINTS, KeywordHint, MAX_KEYWORD_HORIZON_DAYS, MAX_KEYWORD_LENGTH,
     MAX_SHORT_STRING_LENGTH, Role, RoleKind, SeriesFacts, SeriesId, SeriesSplit, Template,

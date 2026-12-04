@@ -21,12 +21,12 @@ Most apps depend directly on `outcome-hip4` or `outcome-hip3`. Both use `outcome
 | Crate | Default build | Optional features |
 | --- | --- | --- |
 | [`outcome-hip`](crates/hip) | Offline primitives | `http` · public reads<br>`verification` · signer recovery<br>`async` · async HTTP<br>`ws` · market streams<br>`local-signer` · key signing |
-| [`outcome-hip4`](crates/hip4) | Blocking HTTP<br>Reads and trading | `ws` · market streams<br>`async` · async reads<br>`deployer` · venue admin<br>`rewards` · payouts<br>`local-signer` · key signing<br>`verification` · offline recovery |
+| [`outcome-hip4`](crates/hip4) | Blocking HTTP<br>Reads and trading | `ws` · market streams<br>`async` · async reads<br>`deployer` · venue admin<br>`templates` · templates and events (default)<br>`rewards` · payouts<br>`local-signer` · key signing<br>`verification` · offline recovery |
 | [`outcome-hip3`](crates/hip3) | Blocking HTTP<br>Market data | `async` · async reads<br>`ws` · market streams<br>`verification` · signer recovery<br>`local-signer` · key signing |
 
 In `outcome-hip`, enable both `http` and `verification` to submit signed requests.
 
-For offline HIP-4 use, set `default-features = false` to decode markets and build trading actions. Add `deployer` to build registration and settlement actions offline. Reading a settled outcome uses the default features.
+For offline HIP-4 use, set `default-features = false` to decode markets and build trading actions. Add `templates` (on by default) for template parsing, keyword and stamp decoding and event discovery; it is the only part that needs `chrono`. Add `deployer` to build registration and settlement actions offline. Reading a settled outcome uses the default features.
 
 ## Quick start
 
