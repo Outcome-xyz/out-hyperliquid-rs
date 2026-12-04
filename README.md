@@ -8,7 +8,7 @@ It is the Rust counterpart of the TypeScript SDK [`@outcome.xyz/hip4`](https://g
 
 | Crate | Use it to | Network |
 | --- | --- | --- |
-| [`outcome-hip4-client`](client) | Read markets and accounts, trade, submit deployer actions, stream market data | HTTP (blocking), WebSocket (Tokio, `ws` feature) |
+| [`outcome-hip4-client`](client) | Read markets and accounts, trade, submit deployer actions, stream market data | HTTP (blocking or opt-in async for typed reads and deployer submissions), WebSocket (Tokio, `ws` feature) |
 | [`outcome-hip4-core`](core) | Decode outcomes and questions, validate and render market templates, browse events | None by default; `http` adds read clients |
 | [`outcome-hip4-deployer`](deployer) | Build venue activation, registration, settlement and sub-deployer actions | None |
 | [`outcome-hip4-signing`](signing) | Compute L1 and multisig signing digests, sign with a local key, issue nonces, recover and verify signers | None |
