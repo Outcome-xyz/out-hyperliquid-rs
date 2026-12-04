@@ -20,9 +20,9 @@ Most apps depend directly on `outcome-hip4` or `outcome-hip3`. Both use `outcome
 
 | Crate | Default build | Optional features |
 | --- | --- | --- |
-| [`outcome-hyperliquid`](crates/hyperliquid) | Offline signing digests, nonces, network identifiers and market data types | `http` for public reads, `verification` for signature recovery (combine with `http` for signed submissions), `async` for async HTTP, `ws` for streams, `local-signer` for local keys |
-| [`outcome-hip4`](crates/hip4) | Blocking HTTP for events, prices, settlements, accounts, orders and share conversions | `ws` for streams, `async` for async reads, `deployer` for venue administration, `rewards` for payouts, `local-signer` for local keys, `verification` for offline signature recovery |
-| [`outcome-hip3`](crates/hip3) | Blocking HTTP for instrument discovery, books, trades and midpoints on a builder DEX | `async` for async reads, `ws` for streams. `verification` and `local-signer` expose shared signing utilities |
+| [`outcome-hyperliquid`](crates/hyperliquid) | Offline signing digests, nonces, network identifiers and market data types | `http` for public reads<br>`verification` for signature recovery (combine with `http` for signed submissions)<br>`async` for async HTTP<br>`ws` for streams<br>`local-signer` for local keys |
+| [`outcome-hip4`](crates/hip4) | Blocking HTTP for events, prices, settlements, accounts, orders and share conversions | `ws` for streams<br>`async` for async reads<br>`deployer` for venue administration<br>`rewards` for payouts<br>`local-signer` for local keys<br>`verification` for offline signature recovery |
+| [`outcome-hip3`](crates/hip3) | Blocking HTTP for instrument discovery, books, trades and midpoints on a builder DEX | `async` for async reads<br>`ws` for streams<br>`verification` for signature recovery<br>`local-signer` for local keys |
 
 For offline HIP-4 use, set `default-features = false` to decode markets and build trading actions. Add `deployer` to build registration and settlement actions offline. Reading a settled outcome uses the default features.
 
@@ -38,7 +38,7 @@ cargo run -p outcome-hip4 --example browse
 cargo run -p outcome-hip3 --example builder_market -- xyz
 ```
 
-### Use HIP-4 in your app
+### Read outcome prices in Rust
 
 With Rust 1.94.1 or later, create a binary project and add the client from Git. The crates are not yet on crates.io.
 
@@ -71,6 +71,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 Prices, sizes and balances use decimal strings. Enable `async` for nonblocking reads with `read::AsyncInfoClient`.
 
+## Examples
+
+Run these public reads from the repository root. Stop a live stream with Ctrl-C.
+
+| Example | Command |
+| --- | --- |
+| [List recurring events](crates/hip4/examples/events.rs) | `cargo run -p outcome-hip4 --example events -- list recurring` |
+| [Read two weeks of hourly candles for the first matching outcome](crates/hip4/examples/chart.rs) | `cargo run -p outcome-hip4 --example chart -- mainnet '' first` |
+| [Stream the BTC book and trades](crates/hip4/examples/stream.rs) | `cargo run -p outcome-hip4 --features ws --example stream -- BTC` |
+| [Follow a live testnet chart](crates/hip4/examples/live_chart.rs) | `cargo run -p outcome-hip4 --features ws --example live_chart -- perp BTC` |
+| [Read balances, orders and positions for a sample address](crates/hip4/examples/account.rs) | `cargo run -p outcome-hip4 --example account -- mainnet 0x0000000000000000000000000000000000000001` |
+
 ## Place an order
 
 You need a funded account and a key that signs for it: the account's own key, or an API wallet the account approved in the Hyperliquid app. [Before you trade](crates/hip4/README.md#before-you-trade) covers the setup, which address goes where, and the nonce rules.
@@ -102,18 +114,6 @@ The [testnet retail example](crates/hip4/examples/retail.rs) prompts for an exte
 ## Deploy and settle a market
 
 Enable `deployer` to build an action with `outcome_hip4::deployer`. With HTTP enabled, `ExchangeClient::submit` signs through your callback. Use `submit_signed` when you already have the signature. Enable `async,deployer` for `AsyncExchangeClient`. The SDK also provides multisig digests. See the [deployer guide](crates/hip4/DEPLOYER.md) and [testnet deployment example](crates/hip4/examples/deployer.rs).
-
-## Examples
-
-Run these public reads from the repository root. Stop a live stream with Ctrl-C.
-
-| Example | Command |
-| --- | --- |
-| [List recurring events](crates/hip4/examples/events.rs) | `cargo run -p outcome-hip4 --example events -- list recurring` |
-| [Read two weeks of hourly candles for the first matching outcome](crates/hip4/examples/chart.rs) | `cargo run -p outcome-hip4 --example chart -- mainnet '' first` |
-| [Stream the BTC book and trades](crates/hip4/examples/stream.rs) | `cargo run -p outcome-hip4 --features ws --example stream -- BTC` |
-| [Follow a live testnet chart](crates/hip4/examples/live_chart.rs) | `cargo run -p outcome-hip4 --features ws --example live_chart -- perp BTC` |
-| [Read balances, orders and positions for a sample address](crates/hip4/examples/account.rs) | `cargo run -p outcome-hip4 --example account -- mainnet 0x0000000000000000000000000000000000000001` |
 
 ## Mobile bindings
 
