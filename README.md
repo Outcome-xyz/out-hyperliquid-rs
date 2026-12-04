@@ -78,10 +78,10 @@ Run these public reads from the repository root. Stop a live stream with Ctrl-C.
 | Example | Command |
 | --- | --- |
 | [List recurring events](crates/hip4/examples/events.rs) | `cargo run -p outcome-hip4 --example events -- list recurring` |
-| [Read two weeks of hourly candles for the first matching outcome](crates/hip4/examples/chart.rs) | `cargo run -p outcome-hip4 --example chart -- mainnet '' first` |
+| [Read candles for one outcome](crates/hip4/examples/chart.rs) | `cargo run -p outcome-hip4 --example chart -- mainnet '' first` |
 | [Stream the BTC book and trades](crates/hip4/examples/stream.rs) | `cargo run -p outcome-hip4 --features ws --example stream -- BTC` |
 | [Follow a live testnet chart](crates/hip4/examples/live_chart.rs) | `cargo run -p outcome-hip4 --features ws --example live_chart -- perp BTC` |
-| [Read balances, orders and positions for a sample address](crates/hip4/examples/account.rs) | `cargo run -p outcome-hip4 --example account -- mainnet 0x0000000000000000000000000000000000000001` |
+| [Read balances, ordersm positions](crates/hip4/examples/account.rs) | `cargo run -p outcome-hip4 --example account -- mainnet 0x0000000000000000000000000000000000000001` |
 
 ## Place an order
 
