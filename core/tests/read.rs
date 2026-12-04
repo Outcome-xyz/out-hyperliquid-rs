@@ -338,3 +338,371 @@ fn spot_contexts_use_exchange_index_and_preserve_missing_midpoint() {
     );
     peer.join().unwrap();
 }
+
+#[derive(Default)]
+struct Recorder(std::sync::Mutex<Vec<(String, outcome_hip4_core::read::CallResult)>>);
+
+impl outcome_hip4_core::read::Observer for Recorder {
+    fn on_call(&self, call: &outcome_hip4_core::read::Call<'_>) {
+        self.0
+            .lock()
+            .unwrap()
+            .push((call.kind.to_owned(), call.result));
+    }
+}
+
+#[test]
+fn deployer_reads_send_their_exact_variants_and_report_each_call() {
+    use outcome_hip4_core::read::CallResult;
+    use std::sync::Arc;
+
+    let recorder = Arc::new(Recorder::default());
+    let (url, task) = response(
+        r#"{"nDailyOutcomesRemaining":791,"nActiveOutcomesRemaining":5}"#,
+        200,
+    );
+    let limits = InfoClient::new(url)
+        .unwrap()
+        .with_observer(recorder.clone())
+        .deployer_limits("out")
+        .unwrap()
+        .unwrap();
+    assert_eq!(limits.n_daily_outcomes_remaining, 791);
+    assert_eq!(
+        body(&task.join().unwrap()),
+        json!({"type":"outcomeDeployerLimits","venue":"out"})
+    );
+
+    let (url, task) = response(r#"{"specialStatuses":null,"time":1796297712965}"#, 200);
+    let status = InfoClient::new(url)
+        .unwrap()
+        .with_observer(recorder.clone())
+        .exchange_status()
+        .unwrap();
+    assert_eq!(status.time, 1_796_297_712_965);
+    task.join().unwrap();
+
+    let (url, task) = response("oops", 503);
+    assert!(
+        InfoClient::new(url)
+            .unwrap()
+            .with_observer(recorder.clone())
+            .all_mids()
+            .is_err()
+    );
+    task.join().unwrap();
+
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![
+            ("outcomeDeployerLimits".to_owned(), CallResult::Success),
+            ("exchangeStatus".to_owned(), CallResult::Success),
+            ("allMids".to_owned(), CallResult::Failed),
+        ]
+    );
+}
+
+#[cfg(feature = "async")]
+#[tokio::test]
+async fn async_client_shares_the_blocking_wire_contract() {
+    use outcome_hip4_core::read::AsyncInfoClient;
+
+    let (url, task) = response(r#"{"outcomes":[],"questions":[],"feeScale":"1.0"}"#, 200);
+    let meta = AsyncInfoClient::new(format!("{url}/info"))
+        .unwrap()
+        .outcome_meta()
+        .await
+        .unwrap();
+    assert_eq!(meta.fee_scale.as_deref(), Some("1.0"));
+    let request = task.join().unwrap();
+    assert!(request.starts_with("POST /info "));
+    assert_eq!(body(&request), json!({"type":"outcomeMeta"}));
+
+    let (url, task) = response(
+        r#"{"cumVlm":"0.0","nRequestsUsed":91,"nRequestsCap":10000,"nRequestsSurplus":0}"#,
+        200,
+    );
+    let budget = AsyncInfoClient::new(url)
+        .unwrap()
+        .user_rate_limit(alloy_primitives::Address::repeat_byte(0xab))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(budget.n_requests_cap, 10_000);
+    assert_eq!(
+        body(&task.join().unwrap()),
+        json!({"type":"userRateLimit","user":format!("0x{}", "ab".repeat(20))})
+    );
+
+    let (url, task) = response(r#"{"BTC":"97000.123456789012345678901234567890"}"#, 200);
+    assert!(
+        AsyncInfoClient::new(url)
+            .unwrap()
+            .with_response_limit(16)
+            .all_mids()
+            .await
+            .is_err()
+    );
+    task.join().unwrap();
+}
+
+/// Accepts one request, then sends `head` (headers and part of a body, or nothing) and stalls.
+fn stalling(head: &'static str) -> (String, thread::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let task = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream.write_all(head.as_bytes()).unwrap();
+        stream.flush().unwrap();
+        thread::sleep(Duration::from_secs(2));
+    });
+    (url, task)
+}
+
+#[test]
+fn a_blocking_body_timeout_keeps_its_cause_and_reports_timeout() {
+    use outcome_hip4_core::read::{CallResult, Error};
+    use std::sync::Arc;
+
+    let recorder = Arc::new(Recorder::default());
+    let (url, task) = stalling(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{\"BTC\":",
+    );
+    let result = InfoClient::new(url)
+        .unwrap()
+        .with_timeout(Duration::from_millis(300))
+        .unwrap()
+        .with_observer(recorder.clone())
+        .all_mids();
+    assert!(matches!(result, Err(Error::Timeout)), "{result:?}");
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![("allMids".to_owned(), CallResult::Timeout)]
+    );
+    task.join().unwrap();
+}
+
+#[test]
+fn account_reads_report_to_the_observer() {
+    use outcome_hip4_core::read::CallResult;
+    use std::sync::Arc;
+
+    let recorder = Arc::new(Recorder::default());
+    let (url, task) = response(
+        r##"{"balances":[{"coin":"#70","total":"3","hold":"0","entryNtl":"1.5"},{"coin":"USDC","total":"9","hold":"0","entryNtl":"0"}]}"##,
+        200,
+    );
+    let balances = InfoClient::new(url)
+        .unwrap()
+        .with_observer(recorder.clone())
+        .outcome_balances(alloy_primitives::Address::ZERO)
+        .unwrap();
+    assert_eq!(balances.len(), 1);
+    task.join().unwrap();
+
+    let (url, task) = response("[1]", 200);
+    assert!(
+        InfoClient::new(url)
+            .unwrap()
+            .with_observer(recorder.clone())
+            .recent_outcome_fills(alloy_primitives::Address::ZERO)
+            .is_err()
+    );
+    task.join().unwrap();
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![
+            ("spotClearinghouseState".to_owned(), CallResult::Success),
+            ("userFills".to_owned(), CallResult::Failed),
+        ]
+    );
+}
+
+#[cfg(feature = "async")]
+#[tokio::test]
+async fn an_async_stall_before_headers_reports_timeout() {
+    use outcome_hip4_core::read::{AsyncInfoClient, CallResult};
+    use std::sync::Arc;
+
+    let recorder = Arc::new(Recorder::default());
+    let (url, task) = stalling("");
+    let result = AsyncInfoClient::new(url)
+        .unwrap()
+        .with_timeout(Duration::from_millis(300))
+        .unwrap()
+        .with_observer(recorder.clone())
+        .exchange_status()
+        .await;
+    assert!(
+        matches!(result, Err(outcome_hip4_core::read::Error::Timeout)),
+        "{result:?}"
+    );
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![("exchangeStatus".to_owned(), CallResult::Timeout)]
+    );
+    task.join().unwrap();
+}
+
+#[test]
+fn a_trickling_blocking_read_stops_near_the_timeout() {
+    use outcome_hip4_core::read::{CallResult, Error};
+    use std::{sync::Arc, time::Instant};
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.write_all(
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100000\r\n\r\n",
+        );
+        for _ in 0..30 {
+            thread::sleep(Duration::from_millis(100));
+            if stream
+                .write_all(b" ")
+                .and_then(|()| stream.flush())
+                .is_err()
+            {
+                return;
+            }
+        }
+    });
+    let recorder = Arc::new(Recorder::default());
+    let started = Instant::now();
+    let result = InfoClient::new(url)
+        .unwrap()
+        .with_timeout(Duration::from_millis(300))
+        .unwrap()
+        .with_observer(recorder.clone())
+        .all_mids();
+    assert!(matches!(result, Err(Error::Timeout)), "{result:?}");
+    assert!(
+        started.elapsed() < Duration::from_millis(1200),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![("allMids".to_owned(), CallResult::Timeout)]
+    );
+}
+
+#[cfg(feature = "async")]
+#[tokio::test]
+async fn an_async_body_without_length_still_respects_the_limit() {
+    use outcome_hip4_core::read::{AsyncInfoClient, Error};
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let task = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        // Read the whole request first; closing with unread input resets the connection.
+        let mut raw = Vec::new();
+        let mut byte = [0];
+        while !raw.ends_with(b"\r\n\r\n") {
+            stream.read_exact(&mut byte).unwrap();
+            raw.push(byte[0]);
+        }
+        let length = String::from_utf8(raw)
+            .unwrap()
+            .lines()
+            .find_map(|line| {
+                line.to_ascii_lowercase()
+                    .strip_prefix("content-length: ")
+                    .map(|value| value.parse::<usize>().unwrap())
+            })
+            .unwrap_or(0);
+        stream.read_exact(&mut vec![0; length]).unwrap();
+        let _ = stream.write_all(
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n",
+        );
+        let _ = stream.write_all(br#"{"BTC":"97000.123456789012345678901234567890"}"#);
+    });
+    let result = AsyncInfoClient::new(url)
+        .unwrap()
+        .with_response_limit(16)
+        .all_mids()
+        .await;
+    assert!(matches!(result, Err(Error::Protocol(_))), "{result:?}");
+    task.join().unwrap();
+}
+
+#[cfg(feature = "async")]
+#[tokio::test]
+async fn an_async_stall_mid_body_is_a_timeout() {
+    use outcome_hip4_core::read::{AsyncInfoClient, Error};
+
+    let (url, task) = stalling(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{\"BTC\":",
+    );
+    let result = AsyncInfoClient::new(url)
+        .unwrap()
+        .with_timeout(Duration::from_millis(300))
+        .unwrap()
+        .all_mids()
+        .await;
+    assert!(matches!(result, Err(Error::Timeout)), "{result:?}");
+    task.join().unwrap();
+}
+
+#[test]
+fn a_blocking_reply_cut_off_mid_body_keeps_its_transport_error() {
+    use outcome_hip4_core::read::{CallResult, Error};
+    use std::sync::Arc;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let task = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut raw = Vec::new();
+        let mut byte = [0];
+        while !raw.ends_with(b"\r\n\r\n") {
+            stream.read_exact(&mut byte).unwrap();
+            raw.push(byte[0]);
+        }
+        let length = String::from_utf8(raw)
+            .unwrap()
+            .lines()
+            .find_map(|line| {
+                line.to_ascii_lowercase()
+                    .strip_prefix("content-length: ")
+                    .map(|value| value.parse::<usize>().unwrap())
+            })
+            .unwrap_or(0);
+        stream.read_exact(&mut vec![0; length]).unwrap();
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"BTC\":")
+            .unwrap();
+    });
+    let recorder = Arc::new(Recorder::default());
+    let result = InfoClient::new(url)
+        .unwrap()
+        .with_observer(recorder.clone())
+        .all_mids();
+    assert!(matches!(result, Err(Error::Http(_))), "{result:?}");
+    assert_eq!(
+        *recorder.0.lock().unwrap(),
+        vec![("allMids".to_owned(), CallResult::Failed)]
+    );
+    task.join().unwrap();
+}
+
+struct Panicking;
+
+impl outcome_hip4_core::read::Observer for Panicking {
+    fn on_call(&self, _: &outcome_hip4_core::read::Call<'_>) {
+        panic!("metrics bug");
+    }
+}
+
+#[test]
+fn a_panicking_observer_cannot_lose_a_read() {
+    let (url, task) = response(r#"{"specialStatuses":null,"time":7}"#, 200);
+    let status = InfoClient::new(url)
+        .unwrap()
+        .with_observer(std::sync::Arc::new(Panicking))
+        .exchange_status()
+        .unwrap();
+    assert_eq!(status.time, 7);
+    task.join().unwrap();
+}

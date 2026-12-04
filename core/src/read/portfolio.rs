@@ -185,13 +185,6 @@ fn marked_positions(
 }
 
 impl InfoClient {
-    /// Current mids keyed by exchange instrument (outcome sides use #).
-    /// # Errors
-    /// Returns HTTP and response decoding errors.
-    pub fn all_mids(&self) -> Result<HashMap<String, String>, Error> {
-        self.post(&json!({"type":"allMids"}))
-    }
-
     /// Aggregated fills across venues, most recent first, within the exchange's response window.
     /// # Errors
     /// Rejects reversed time bounds and returns HTTP and decoding errors.

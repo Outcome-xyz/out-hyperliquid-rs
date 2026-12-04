@@ -19,6 +19,8 @@ workspace = true
 default = []
 http = ["dep:bigdecimal", "dep:reqwest", "dep:serde_json", "dep:alloy-primitives"]
 
+async = ["http"]
+
 [dependencies]
 bigdecimal = { version = "0.4.11", optional = true }
 alloy-primitives = { workspace = true, optional = true }
@@ -29,4 +31,5 @@ serde_json = { workspace = true, optional = true }
 thiserror.workspace = true
 
 [dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 serde_json.workspace = true
