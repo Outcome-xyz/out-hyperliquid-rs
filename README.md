@@ -20,9 +20,11 @@ Most apps depend directly on `outcome-hip4` or `outcome-hip3`. Both use `outcome
 
 | Crate | Default build | Optional features |
 | --- | --- | --- |
-| [`outcome-hip`](crates/hip) | Offline signing digests, nonces, network identifiers and market data types | `http` for public reads<br>`verification` for signature recovery<br>`async` for async HTTP<br>`ws` for streams<br>`local-signer` for local keys |
-| [`outcome-hip4`](crates/hip4) | Blocking HTTP for events, prices, settlements, accounts, orders and share conversions | `ws` for streams<br>`async` for async reads<br>`deployer` for venue administration<br>`rewards` for payouts<br>`local-signer` for local keys<br>`verification` for offline signature recovery |
-| [`outcome-hip3`](crates/hip3) | Blocking HTTP for instrument discovery, books, trades and midpoints on a builder DEX | `async` for async reads<br>`ws` for streams<br>`verification` for signature recovery<br>`local-signer` for local keys |
+| [`outcome-hip`](crates/hip) | Offline primitives | `http` · public reads<br>`verification` · signer recovery<br>`async` · async HTTP<br>`ws` · market streams<br>`local-signer` · key signing |
+| [`outcome-hip4`](crates/hip4) | Blocking HTTP<br>Reads and trading | `ws` · market streams<br>`async` · async reads<br>`deployer` · venue admin<br>`rewards` · payouts<br>`local-signer` · key signing<br>`verification` · offline recovery |
+| [`outcome-hip3`](crates/hip3) | Blocking HTTP<br>Market data | `async` · async reads<br>`ws` · market streams<br>`verification` · signer recovery<br>`local-signer` · key signing |
+
+In `outcome-hip`, enable both `http` and `verification` to submit signed requests.
 
 For offline HIP-4 use, set `default-features = false` to decode markets and build trading actions. Add `deployer` to build registration and settlement actions offline. Reading a settled outcome uses the default features.
 
