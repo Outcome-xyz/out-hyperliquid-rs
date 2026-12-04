@@ -1,5 +1,8 @@
 # cargo-deny 0.21.0 configuration. Run with: just deny
 
+[graph]
+all-features = true
+
 [advisories]
 # The default RustSec advisory database.
 yanked = "deny"

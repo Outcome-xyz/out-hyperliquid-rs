@@ -46,8 +46,19 @@ impl NonceCounter {
     }
 
     /// The next nonce.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the last nonce was `u64::MAX`. Use [`Self::try_next`] when
+    /// resuming from an untrusted persisted value.
     #[must_use]
     pub fn next(&self) -> u64 {
+        self.try_next().expect("nonce counter exhausted")
+    }
+
+    /// Returns the next nonce, or `None` if every larger value is exhausted.
+    #[must_use]
+    pub fn try_next(&self) -> Option<u64> {
         self.next_at(now_ms())
     }
 
@@ -58,17 +69,17 @@ impl NonceCounter {
         self.last.load(Ordering::Acquire)
     }
 
-    fn next_at(&self, now: u64) -> u64 {
+    fn next_at(&self, now: u64) -> Option<u64> {
         let mut previous = self.last.load(Ordering::Acquire);
         loop {
-            let next = now.max(previous.saturating_add(1));
+            let next = now.max(previous.checked_add(1)?);
             match self.last.compare_exchange_weak(
                 previous,
                 next,
                 Ordering::AcqRel,
                 Ordering::Acquire,
             ) {
-                Ok(_) => return next,
+                Ok(_) => return Some(next),
                 Err(current) => previous = current,
             }
         }
@@ -90,20 +101,28 @@ mod tests {
     #[test]
     fn follows_the_clock_and_never_repeats() {
         let nonces = NonceCounter::new();
-        assert_eq!(nonces.next_at(1_000), 1_000);
-        assert_eq!(nonces.next_at(1_000), 1_001);
-        assert_eq!(nonces.next_at(1_000), 1_002);
-        assert_eq!(nonces.next_at(5_000), 5_000);
+        assert_eq!(nonces.next_at(1_000), Some(1_000));
+        assert_eq!(nonces.next_at(1_000), Some(1_001));
+        assert_eq!(nonces.next_at(1_000), Some(1_002));
+        assert_eq!(nonces.next_at(5_000), Some(5_000));
         // A clock that steps back does not take the nonce with it.
-        assert_eq!(nonces.next_at(4_000), 5_001);
+        assert_eq!(nonces.next_at(4_000), Some(5_001));
         assert_eq!(nonces.last(), 5_001);
     }
 
     #[test]
     fn resumes_after_a_persisted_nonce() {
         let nonces = NonceCounter::after(9_000);
-        assert_eq!(nonces.next_at(1_000), 9_001);
+        assert_eq!(nonces.next_at(1_000), Some(9_001));
         assert!(NonceCounter::new().next() > 1_700_000_000_000);
+    }
+
+    #[test]
+    fn exhaustion_never_reissues_the_last_nonce() {
+        let counter = NonceCounter::after(u64::MAX - 1);
+        assert_eq!(counter.try_next(), Some(u64::MAX));
+        assert_eq!(counter.try_next(), None);
+        assert_eq!(counter.last(), u64::MAX);
     }
 
     #[test]

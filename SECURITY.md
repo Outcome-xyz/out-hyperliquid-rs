@@ -6,10 +6,16 @@ Run `just security` from the workspace root with Cargo, `just`, `zsh`, `cargo-de
 
 | Check | What it checks | When CI runs it |
 | --- | --- | --- |
-| Cargo Audit | Checks `Cargo.lock` against RustSec. Known vulnerabilities fail the job. Informational advisories are reported as warnings. | Pull requests, pushes to `main`, weekly and on manual dispatch |
+| Cargo Audit | Checks `Cargo.lock` against RustSec. Known vulnerabilities fail the job. Informational advisories are reported as warnings. | Pull requests, pushes to `main`, weekly, on manual dispatch and before publishing a release tag |
 | Gitleaks | Scans Git history reachable from `HEAD` for potential credentials and redacts matches in its output. CI fetches full history. Reviewed exceptions are listed by finding in [.gitleaksignore](.gitleaksignore). | Same as Cargo Audit |
-| `just deny` | Checks advisories, yanked crates, licenses, wildcard dependencies and dependency sources against [deny.toml](deny.toml). Exceptions include their rationale. | Pull requests, pushes to `main` and manual dispatch |
+| `just deny` | Checks advisories, yanked crates, licenses, wildcard dependencies and dependency sources against [deny.toml](deny.toml). Exceptions include their rationale. | Pull requests, pushes to `main`, manual dispatch and release tags |
 | `just pins` | Checks that the lockfile is tracked and the dependency tree resolves to the reviewed versions of the signing library (`k256`) and bindings generator (`uniffi`). | Same as `just deny` |
+
+Dependabot checks Cargo, Gradle and GitHub Actions weekly and opens update PRs for review. Review changes to build scripts, procedural macros, signing dependencies, and new transitive dependencies before merging. Revisit the two build-time advisory exceptions when upgrading Alloy or UniFFI. Applications consuming the Rust crates resolve dependencies using their own lockfile and should scan it as well.
+
+GitHub requires a pull request and passing Rust, dependency-policy, advisory and secret checks for merges to `main`. Only repository administrators can create `v*` release tags. Existing release tags are protected against updates and deletion. Release publication runs the checks again on the tagged commit and compares the license in each distribution archive with the repository copy.
+
+Android builds verify dependency artifacts against [reviewed Gradle checksums](mobile/README.md). GitHub Actions use full commit SHAs.
 
 For changes you have staged locally, run `gitleaks git --pre-commit --staged --redact` before committing. The history scan in `just security` starts at the current commit.
 

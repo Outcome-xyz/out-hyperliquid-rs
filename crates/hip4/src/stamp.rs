@@ -51,6 +51,10 @@ pub fn stamp_has_time(stamp: &str) -> bool {
 }
 
 /// Formats a UTC instant as `YYYYMMDD-HHMM`, for a `dateTime` keyword.
+///
+/// # Panics
+///
+/// Panics if the UTC date is outside the range supported by `time`.
 #[must_use]
 pub fn format_stamp(at: OffsetDateTime) -> String {
     let utc = at.to_utc();
@@ -63,6 +67,10 @@ pub fn format_stamp(at: OffsetDateTime) -> String {
 }
 
 /// Formats a UTC instant as `YYYYMMDD`, for a `date` keyword.
+///
+/// # Panics
+///
+/// Panics if the UTC date is outside the range supported by `time`.
 #[must_use]
 pub fn format_day_stamp(at: OffsetDateTime) -> String {
     let (year, month, day) = at.to_utc().to_calendar_date();
