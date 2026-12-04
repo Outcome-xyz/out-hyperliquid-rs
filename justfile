@@ -100,8 +100,8 @@ phone-tree-check:
     tooling_re='^(cargo_metadata|clap|uniffi_bindgen|uniffi_build|uniffi_udl|askama|basic-toml|target-lexicon) '
     # The phone library works offline: the HTTP client crate and everything under it (the
     # runtime, the HTTP stack, TLS) stay out of it. The bare root build is not searched for
-    # these, since the default members include the client itself.
-    network_re='^(outcome-hip4-client|reqwest|tokio|tokio-rustls|tokio-tungstenite|hyper|hyper-util|hyper-rustls|h2|rustls|rustls-webpki|webpki-roots|ring|mio|socket2) '
+    # these, since the SDK crates enable HTTP by default.
+    network_re='^(reqwest|tokio|tokio-rustls|tokio-tungstenite|hyper|hyper-util|hyper-rustls|h2|rustls|rustls-webpki|webpki-roots|ring|mio|socket2) '
     # Each tree is captured before it is searched, so a failing `cargo tree` stops the
     # recipe (set -e) instead of reading as an empty, clean tree.
     leaks() {

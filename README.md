@@ -74,7 +74,7 @@ A HIP-4 app needs one dependency. Set `default-features = false` to decode marke
 
 For HIP-3 market data, run `cargo run -p outcome-hip3 --example builder_market -- xyz`. HIP-3 trading and deployment are outside this release.
 
-The old `outcome-hip4-core` and `outcome-hip4-client` packages remain Git compatibility re-exports. Direct signing, signer, trading and deployer imports move to `outcome_hip4::{signing, signer, actions, deployer}` with the corresponding features. The [parity matrix](PARITY.md) tracks coverage against the [TypeScript SDK](https://github.com/Outcome-xyz/hip4).
+The [parity matrix](PARITY.md) tracks coverage against the [TypeScript SDK](https://github.com/Outcome-xyz/hip4).
 
 ## Place an order
 

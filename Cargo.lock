@@ -1263,20 +1263,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "outcome-hip4-client"
-version = "0.1.0"
-dependencies = [
- "outcome-hip4",
-]
-
-[[package]]
-name = "outcome-hip4-core"
-version = "0.1.0"
-dependencies = [
- "outcome-hip4",
-]
-
-[[package]]
 name = "outcome-hip4-uniffi"
 version = "0.1.0"
 dependencies = [
