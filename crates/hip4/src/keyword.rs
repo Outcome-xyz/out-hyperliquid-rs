@@ -18,7 +18,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use chrono::{DateTime, Utc};
+use time::OffsetDateTime;
 
 use crate::{Outcome, Question, parse_instance_description, parse_stamp, template_id_of_outcome};
 
@@ -76,7 +76,7 @@ pub fn canonical_keywords(values: &BTreeMap<String, String>) -> BTreeMap<String,
 }
 
 /// The first parseable stamp under any of `keys`, in order.
-fn first_stamp(values: &BTreeMap<String, String>, keys: &[&str]) -> Option<DateTime<Utc>> {
+fn first_stamp(values: &BTreeMap<String, String>, keys: &[&str]) -> Option<OffsetDateTime> {
     keys.iter()
         .find_map(|key| values.get(*key).and_then(|value| parse_stamp(value)))
 }
@@ -86,7 +86,7 @@ fn first_stamp(values: &BTreeMap<String, String>, keys: &[&str]) -> Option<DateT
 /// Falls back to the earliest parseable stamp under any keyword that is not a resolution
 /// deadline, so a template this SDK has not seen still yields something rather than nothing.
 #[must_use]
-pub fn event_at_from(values: &BTreeMap<String, String>) -> Option<DateTime<Utc>> {
+pub fn event_at_from(values: &BTreeMap<String, String>) -> Option<OffsetDateTime> {
     let canonical = canonical_keywords(values);
     if let Some(named) = first_stamp(&canonical, EVENT_KEYWORDS) {
         return Some(named);
@@ -101,7 +101,7 @@ pub fn event_at_from(values: &BTreeMap<String, String>) -> Option<DateTime<Utc>>
 /// The deadline the template itself publishes for resolving, or `None` when it publishes
 /// none.
 #[must_use]
-pub fn resolution_deadline_from(values: &BTreeMap<String, String>) -> Option<DateTime<Utc>> {
+pub fn resolution_deadline_from(values: &BTreeMap<String, String>) -> Option<OffsetDateTime> {
     first_stamp(&canonical_keywords(values), RESOLUTION_DEADLINE_KEYWORDS)
 }
 
@@ -157,9 +157,9 @@ pub struct DeployedOutcome {
     /// Keyword values with aliases resolved to current template names.
     pub keywords: BTreeMap<String, String>,
     /// When the underlying event happens.
-    pub event_at: Option<DateTime<Utc>>,
+    pub event_at: Option<OffsetDateTime>,
     /// The template's own resolution deadline, where it publishes one.
-    pub resolution_deadline: Option<DateTime<Utc>>,
+    pub resolution_deadline: Option<OffsetDateTime>,
     /// The perp a price market is written against.
     pub perp: Option<String>,
     /// The single price level it settles against.
@@ -216,8 +216,8 @@ pub fn read_deployed_outcome(
     });
 
     let inherit_stamp =
-        |own: Option<DateTime<Utc>>,
-         from: fn(&BTreeMap<String, String>) -> Option<DateTime<Utc>>| {
+        |own: Option<OffsetDateTime>,
+         from: fn(&BTreeMap<String, String>) -> Option<OffsetDateTime>| {
             own.or_else(|| parent.as_ref().and_then(from))
         };
     let inherit_value = |own: Option<&str>, from: fn(&BTreeMap<String, String>) -> Option<&str>| {

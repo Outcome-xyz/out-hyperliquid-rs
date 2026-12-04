@@ -1,6 +1,6 @@
 # Protocol compatibility and HIP-4 regression tests
 
-The protocol reference is the official Hyperliquid Python SDK. The generators pin `hyperliquid-python-sdk==0.24.1` and `eth-account==0.13.7` for repeatable wire, digest and signature checks. Some HIP-4 actions are assembled locally and passed through the official signing functions. A matching signature checks the encoding and signing of those inputs. Exchange acceptance is tested separately.
+The protocol reference is the [official Hyperliquid Python SDK](https://github.com/hyperliquid-dex/hyperliquid-python-sdk). The generators pin `hyperliquid-python-sdk==0.24.1` and `eth-account==0.13.7` for repeatable wire, digest and signature checks. Some HIP-4 actions are assembled locally and passed through the official signing functions. A matching signature checks the encoding and signing of those inputs. Exchange acceptance is tested separately.
 
 ## Run the checks
 
@@ -19,7 +19,7 @@ The events, market data, portfolio and order snapshots exercise Rust product beh
 | --- | --- | --- | --- |
 | Limit and market orders | GTC, IOC, post-only; whole or decimal shares; protected buy/sell; native market orders; minimum-notional checks; status and cancel by client ID | Regression fixtures for GTC partial fill, IOC, post-only, market buy/sell, unmatched rejection, uncertain writes | GTC partial fill (13 of 20 at 0.51), cancel, fees and balances; IOC (14 of 20, no remainder); post-only rejected when crossing, rested and canceled otherwise |
 | Batches and order management | Mixed limit/market batches, batch cancel by exchange ID, single and batch modify, scheduled cancel-all | Per-entry statuses, bare acknowledgements, uncertain submissions, mixed-validity batches | Single modify (21 @ 0.49 → 22 @ 0.47); batch place and cancel with mixed results. **Pending:** batch modify, mixed market/limit batch, scheduled cancel |
-| Builder fees | Owner-wallet approval and revocation, ceiling and approved-builder reads, per-order overrides, splits | Approval digest, defaults, overrides, split batches | **Pending:** fee charged on a fill, split attribution |
+| Builder fees | Owner-wallet approval and revocation, ceiling and approved-builder reads, per-order overrides, splits | Approval digest, defaults, overrides, split batches | IOC buy filled 2 shares at 0.52. Its accepted transaction carried the testnet Outcome builder, zero builder fee and configured SDK sub-builder share. **Pending:** nonzero builder fee paid on a fill and volume credited to the sub-builder |
 | Share conversions | Split, merge outcome, merge question, negate; exact or maximum amounts | Six action and signing vectors | **Pending** |
 | Discovery and market data | Metadata, templates, settlements, books, trades; event catalog with search, categories and pagination; two-sided prices; candles; live outcome and perp charts; asset contexts; catalog updates; WebSocket reconnect | Regression fixtures for events, prices, candle requests and subscription channels; reconnect replay; catalog update payloads | Public reads |
 | Accounts | Spot balances, open orders across venues, fills, 30-day outcome activity, non-funding ledger, marked positions, ten-second polling | Regression tests on fixed and testnet snapshots | Read-only account example |

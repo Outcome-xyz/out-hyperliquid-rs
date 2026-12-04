@@ -6,6 +6,7 @@
 # outcome-hyperliquid-rs
 
 [![CI status on main](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+[![Security scans on main](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/security.yml?query=branch%3Amain)
 [![Mobile workflow status on main](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/mobile.yml/badge.svg?branch=main&event=push)](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/mobile.yml?query=branch%3Amain+event%3Apush)
 [![Minimum Rust version 1.94.1](https://img.shields.io/badge/MSRV-1.94.1-blue)](Cargo.toml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -45,11 +46,11 @@ cargo run -p outcome-hip3 --example builder_market -- xyz
 | Command | What it does |
 | --- | --- |
 | `just testnet::read` | Validates live HTTP and WebSocket order books. No wallet needed. |
-| `just testnet::account "$HL_TESTNET_ACCOUNT"` | Prints the owner's balances, positions, open orders, activity and ledger updates as JSON. Requires only the public address. |
-| `just testnet::trade` | Selects a market, places a post-only buy, updates its price and cancels it. Submits signed testnet orders. |
-| `just testnet::trade fill` | Also attempts one immediate-or-cancel buy at the current ask and checks the fill for SDK sub-builder attribution. Executed shares remain in the account. |
+| `just testnet::account OWNER_ADDRESS` | Prints the owner's balances, positions, open orders, activity and ledger updates as JSON. Requires only the public address. |
+| `just testnet::orders OWNER_ADDRESS` | Selects a market, places a post-only buy, updates its price and cancels it. Submits signed testnet orders. |
+| `just testnet::trade OWNER_ADDRESS` | Runs the post-only lifecycle, then attempts one immediate-or-cancel buy at the current best ask and verifies the primary builder, zero builder fee and SDK sub-builder on the filled order. Executed shares remain in the account. |
 
-For the account report, export the owner's public address as `HL_TESTNET_ACCOUNT`. For the signed test, fund the owner, approve an agent and export its key file path as `HL_TESTNET_AGENT_KEY_FILE`. See [account setup](TESTNET_ACCOUNT.md) and the [trade runbook](TESTNET.md#place-modify-and-cancel) for order limits and recovery.
+Replace `OWNER_ADDRESS` with the public address. For automatic trading, with either signed recipe, export just one environment variable: `HL_TESTNET_AGENT_KEY_FILE`, the path to the owner-approved agent’s private key file. The owner needs a spendable spot balance in the selected market’s quote token. See [account setup](TESTNET_ACCOUNT.md) and the [trade runbook](TESTNET.md#place-modify-and-cancel) for order limits and recovery.
 
 ## Read outcome prices
 
@@ -128,7 +129,7 @@ When submitting orders:
 
 The client also covers IOC, post-only, price-protected and native market orders, decimal sizing with a minimum-notional check, mixed batches, amendments, cancellations, scheduled cancel-all, builder fees and share conversions. See the [HIP-4 trading guide](crates/hip4).
 
-For a runnable place–modify–cancel example, use [`just testnet::trade`](TESTNET.md#place-modify-and-cancel). The separate [retail example](crates/hip4/examples/retail.rs) also supports external signatures.
+For a runnable place–modify–cancel example, use [`just testnet::orders OWNER_ADDRESS`](TESTNET.md#place-modify-and-cancel). The separate [retail example](crates/hip4/examples/retail.rs) also supports external signatures.
 
 ### Builder and sub-builder codes
 
@@ -158,11 +159,18 @@ Swift apps import `OutcomeHip4`. Kotlin apps use `xyz.outcome.hip4`. Both build 
 
 ## Development
 
+For setup, bug reports and pull requests, see the [contributing guide](CONTRIBUTING.md).
+
 ```sh
 just test                  # workspace tests, parity fixtures and doctests
+just coverage              # per-crate line coverage and a local HTML report
 just ci                    # fmt, clippy, docs, feature combinations, MSRV, tests
 just parity::python-check  # regenerate the Python SDK vectors and check for drift
 ```
+
+## Security
+
+CI checks Rust dependencies against RustSec advisories and scans commit history for secrets with Gitleaks on pull requests, pushes to `main` and a weekly schedule. Run `just security` locally to run both scans and check dependency policy and version pins. See the [security checks and tool requirements](SECURITY.md#automated-checks).
 
 ## Licence
 

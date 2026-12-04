@@ -208,14 +208,18 @@ impl<'a> DisplayFields<'a> {
             values = parse_instance_description(description, Some(&t.declared()));
             for (key, value) in &mut values {
                 let raw = value.trim();
-                let date_format = match t.hint_of(key) {
-                    Some(KeywordHint::Date) => Some("%b %-d, %Y"),
-                    Some(KeywordHint::DateTime) => Some("%b %-d, %H:%M UTC"),
-                    _ => None,
+                *value = match (t.hint_of(key), parse_stamp(raw)) {
+                    (Some(hint @ (KeywordHint::Date | KeywordHint::DateTime)), Some(date)) => {
+                        let month = date.month().to_string();
+                        let prefix = format!("{} {}, ", &month[..3], date.day());
+                        if *hint == KeywordHint::Date {
+                            format!("{prefix}{:04}", date.year())
+                        } else {
+                            format!("{prefix}{:02}:{:02} UTC", date.hour(), date.minute())
+                        }
+                    }
+                    _ => raw.to_owned(),
                 };
-                *value = date_format
-                    .and_then(|fmt| parse_stamp(raw).map(|d| d.format(fmt).to_string()))
-                    .unwrap_or_else(|| raw.to_owned());
             }
         }
         Self { template, values }

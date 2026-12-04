@@ -6,8 +6,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
+use time::{Duration, OffsetDateTime};
 
 use crate::{Error, parse_stamp, stamp_has_time};
 
@@ -334,7 +334,7 @@ pub struct ValidateOptions {
     /// hint is not checked, since the alternative is refusing every perp.
     pub known_perps: Option<HashSet<String>>,
     /// Clock for the dated hints. Defaults to now.
-    pub now: Option<DateTime<Utc>>,
+    pub now: Option<OffsetDateTime>,
     /// Allow a dated keyword in the past, for example when re-reading a settled market.
     pub allow_past_dates: bool,
 }
@@ -349,8 +349,8 @@ impl ValidateOptions {
         }
     }
 
-    fn clock(&self) -> DateTime<Utc> {
-        self.now.unwrap_or_else(Utc::now)
+    fn clock(&self) -> OffsetDateTime {
+        self.now.unwrap_or_else(OffsetDateTime::now_utc)
     }
 }
 
@@ -406,7 +406,7 @@ pub fn validate_keyword_value(
             if !options.allow_past_dates && parsed <= now {
                 return Some("Must be in the future".to_owned());
             }
-            if parsed > now + Duration::days(MAX_KEYWORD_HORIZON_DAYS) {
+            if parsed - now > Duration::days(MAX_KEYWORD_HORIZON_DAYS) {
                 return Some("Must be within one year".to_owned());
             }
             None

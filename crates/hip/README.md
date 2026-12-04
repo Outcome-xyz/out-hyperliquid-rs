@@ -33,4 +33,4 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 `l1_action_digest` hashes the MessagePack action and its `Context` (nonce, optional vault and expiry), then binds that hash to the network through an EIP-712 agent digest. Declare action fields in wire order and use `LowerAddress` for address strings. Changing either encoding changes the digest.
 
-Share one `NonceCounter` per signer. To resume after a restart, persist its last value and use `NonceCounter::after(last)`. For multisig, all participants must use the same context. The [signing module](src/signing/mod.rs) documents the inner and leader digests. The [parity vectors](tests/parity) pin encodings and digests against the Hyperliquid Python SDK.
+Share one `NonceCounter` per signer. To resume after a restart, persist its last value and use `NonceCounter::after(last)`. For multisig, all participants must use the same context. The [signing module](src/signing/mod.rs) documents the inner and leader digests. The [parity guide](../../PARITY.md#run-the-checks) explains how to verify the committed encodings and digests against the official Hyperliquid Python SDK.

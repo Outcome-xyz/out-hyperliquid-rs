@@ -20,7 +20,7 @@
 //! async reads and, with `deployer`, async deployer submissions. `rewards` adds
 //! the public payout service. With default features disabled, [`actions`] and market
 //! decoding remain available offline; add `templates` for `events` discovery, template
-//! parsing and keyword or stamp decoding, which read dates through chrono.
+//! parsing and keyword or stamp decoding, which read dates through `time`.
 
 #[cfg(feature = "templates")]
 mod error;

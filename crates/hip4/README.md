@@ -4,6 +4,8 @@ Discover HIP-4 markets, read account positions and trade outcome shares. Public 
 
 ## Reading
 
+Default blocking reads and retail trading work from a regular `fn main()`. Use a Tokio runtime for async HTTP or WebSocket streams.
+
 ```rust
 use outcome_hip4::read::InfoClient;
 

@@ -1,6 +1,6 @@
 //! Template date stamps: `YYYYMMDD` and `YYYYMMDD-HHMM`, always UTC.
 
-use chrono::{DateTime, NaiveDate, TimeZone, Utc};
+use time::{Date, OffsetDateTime};
 
 /// Parses a `YYYYMMDD` or `YYYYMMDD-HHMM` UTC stamp.
 ///
@@ -8,7 +8,7 @@ use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 /// 13 into the following January and `20260231` into 2 March, quietly deploying a market
 /// that expires on a different day than the one asked for.
 #[must_use]
-pub fn parse_stamp(stamp: &str) -> Option<DateTime<Utc>> {
+pub fn parse_stamp(stamp: &str) -> Option<OffsetDateTime> {
     let (day, time) = match stamp.split_once('-') {
         Some((day, time)) => (day, Some(time)),
         None => (stamp, None),
@@ -18,8 +18,8 @@ pub fn parse_stamp(stamp: &str) -> Option<DateTime<Utc>> {
         return None;
     }
     let year: i32 = day[0..4].parse().ok()?;
-    let month: u32 = day[4..6].parse().ok()?;
-    let date: u32 = day[6..8].parse().ok()?;
+    let month: u8 = day[4..6].parse().ok()?;
+    let date: u8 = day[6..8].parse().ok()?;
 
     let (hour, minute) = match time {
         None => (0, 0),
@@ -27,8 +27,8 @@ pub fn parse_stamp(stamp: &str) -> Option<DateTime<Utc>> {
             if time.len() != 4 || !time.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
             }
-            let hour: u32 = time[0..2].parse().ok()?;
-            let minute: u32 = time[2..4].parse().ok()?;
+            let hour: u8 = time[0..2].parse().ok()?;
+            let minute: u8 = time[2..4].parse().ok()?;
             if hour > 23 || minute > 59 {
                 return None;
             }
@@ -36,11 +36,11 @@ pub fn parse_stamp(stamp: &str) -> Option<DateTime<Utc>> {
         }
     };
 
-    // `from_ymd_opt` rejects a day that does not exist in that month, which is the check a
-    // rolling constructor would skip.
-    NaiveDate::from_ymd_opt(year, month, date)?
-        .and_hms_opt(hour, minute, 0)
-        .map(|naive| Utc.from_utc_datetime(&naive))
+    Date::from_calendar_date(year, month.try_into().ok()?, date)
+        .ok()?
+        .with_hms(hour, minute, 0)
+        .ok()
+        .map(time::PrimitiveDateTime::assume_utc)
 }
 
 /// Whether a stamp carries a time component, which is how the `date` and `dateTime` hints
@@ -52,14 +52,23 @@ pub fn stamp_has_time(stamp: &str) -> bool {
 
 /// Formats a UTC instant as `YYYYMMDD-HHMM`, for a `dateTime` keyword.
 #[must_use]
-pub fn format_stamp(at: DateTime<Utc>) -> String {
-    at.format("%Y%m%d-%H%M").to_string()
+pub fn format_stamp(at: OffsetDateTime) -> String {
+    let utc = at.to_utc();
+    format!(
+        "{}-{:02}{:02}",
+        format_day_stamp(at),
+        utc.hour(),
+        utc.minute()
+    )
 }
 
 /// Formats a UTC instant as `YYYYMMDD`, for a `date` keyword.
 #[must_use]
-pub fn format_day_stamp(at: DateTime<Utc>) -> String {
-    at.format("%Y%m%d").to_string()
+pub fn format_day_stamp(at: OffsetDateTime) -> String {
+    let (year, month, day) = at.to_utc().to_calendar_date();
+    // A negative year has four digits plus the sign, as in ISO 8601.
+    let width = if year < 0 { 5 } else { 4 };
+    format!("{year:0width$}{:02}{day:02}", u8::from(month))
 }
 
 #[cfg(test)]
@@ -86,6 +95,16 @@ mod tests {
         assert!(parse_stamp("20260001").is_none(), "month zero");
         assert!(parse_stamp("20260901-2400").is_none(), "hour 24");
         assert!(parse_stamp("20260901-1260").is_none(), "minute 60");
+    }
+
+    #[test]
+    fn formatting_uses_the_utc_calendar_day() {
+        let local = parse_stamp("20260101-2330")
+            .unwrap()
+            .to_offset(time::UtcOffset::from_hms(2, 0, 0).unwrap());
+        assert_eq!(local.day(), 2);
+        assert_eq!(format_stamp(local), "20260101-2330");
+        assert_eq!(format_day_stamp(local), "20260101");
     }
 
     #[test]

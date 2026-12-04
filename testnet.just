@@ -1,5 +1,9 @@
 set shell := ["zsh", "-cu"]
 
+[private]
+default:
+    @just --list testnet
+
 # Read live HIP-4 HTTP and WebSocket market data.
 read:
     cargo run --locked -p outcome-hip4 --features ws --example testnet_read
@@ -32,6 +36,10 @@ create-owner:
 account address:
     cargo run --locked -p outcome-hip4 --example account -- testnet {{quote(address)}}
 
-# Signed retail lifecycle; discover a market and place, modify and cancel using the configured agent.
-trade mode='':
-    cargo run --locked -p outcome-hip4 --features local-signer --example testnet_trade -- {{quote(mode)}}
+# Place, modify and cancel, then attempt a fill and verify builder codes. Executed shares remain in the account.
+trade address:
+    cargo run --locked -p outcome-hip4 --features local-signer --example testnet_trade -- {{quote(address)}} fill
+
+# Verify post-only placement, modification and cancellation.
+orders address:
+    cargo run --locked -p outcome-hip4 --features local-signer --example testnet_trade -- {{quote(address)}}

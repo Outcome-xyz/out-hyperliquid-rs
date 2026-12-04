@@ -351,17 +351,15 @@ mod fill;
 
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
-    let with_fill = match args.as_slice() {
-        [] => false,
-        [arg] if arg.is_empty() => false,
-        [arg] if arg == "fill" => true,
-        _ => return Err("usage: just testnet::trade [fill]".into()),
+    let (address, with_fill) = match args.as_slice() {
+        [address] => (address, false),
+        [address, mode] if mode.is_empty() || mode == "fill" => (address, mode == "fill"),
+        _ => return Err("usage: testnet_trade OWNER_ADDRESS [fill]".into()),
     };
-    execute(with_fill)
+    execute(address.parse()?, with_fill)
 }
 
-fn execute(with_fill: bool) -> Result<()> {
-    let account = required("HL_TESTNET_ACCOUNT")?.parse()?;
+fn execute(account: Address, with_fill: bool) -> Result<()> {
     let signer =
         LocalSigner::from_hex(&fs::read_to_string(required("HL_TESTNET_AGENT_KEY_FILE")?)?)?;
     let info =

@@ -1,6 +1,8 @@
 # Offline HIP-4 templates
 
-Types and logic for understanding HIP-4 markets: the template registry, keyword validation and rendering, the `outcomeMeta` snapshot, decoding a deployed market back into what it is about, and event discovery. They read dates through chrono and sit behind the `templates` feature, which is on by default. To use them offline, set `default-features = false, features = ["templates"]`.
+With default features disabled, you can decode saved `outcomeMeta` snapshots into `OutcomeMeta`, `Outcome` and `Question` and classify the markets they contain.
+
+The default-enabled `templates` feature adds template parsing and rendering, keyword validation, date stamps and event discovery. To use these offline, set `default-features = false, features = ["templates"]`. Public timestamps use `time::OffsetDateTime`. Stamp formatting converts the instant to UTC before choosing the day and minute.
 
 ```rust
 use outcome_hip4::{instance_description, parse_instance_description, render};

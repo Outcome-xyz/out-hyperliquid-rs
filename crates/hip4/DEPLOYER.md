@@ -48,4 +48,4 @@ The example uses a fixed nonce for an offline digest. For a live submission allo
 
 ## Tests
 
-`tests/deployer_parity.rs` checks every action against [vectors](tests/parity) from the official Hyperliquid Python SDK. `tests/roundtrip.rs` covers serialisation round trips and validation.
+The [deployer tests](tests/deployer_parity.rs) compare Rust outputs with fixtures built from locally assembled actions and the official Hyperliquid Python SDK’s signing functions. The [round-trip tests](tests/roundtrip.rs) cover serialization and validation. Live deployment and settlement remain unverified. See the [protocol testing guide](../../PARITY.md#workflows).

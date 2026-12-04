@@ -3,7 +3,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Duration, Utc};
 use outcome_hip4::{
     Error, KeywordHint, Role, RoleKind, Template, ValidateOptions, assert_instance, find,
     instance_description, named_outcome_templates, parse_instance_description, parse_series_id,
@@ -11,6 +10,7 @@ use outcome_hip4::{
     template_id_of_outcome, validate_instance, validate_keyword_value,
 };
 use serde_json::json;
+use time::{Duration, OffsetDateTime};
 
 fn values(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
     pairs
@@ -23,7 +23,7 @@ fn declared(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|n| (*n).to_owned()).collect()
 }
 
-fn now() -> DateTime<Utc> {
+fn now() -> OffsetDateTime {
     parse_stamp("20260901-0000").unwrap()
 }
 
@@ -246,10 +246,10 @@ fn dated_keywords_must_be_ahead_but_within_a_year() {
         "and allowed when re-reading a settled market"
     );
 
-    let within = format!("{}", (now() + Duration::days(300)).format("%Y%m%d-%H%M"));
+    let within = outcome_hip4::format_stamp(now() + Duration::days(300));
     assert_eq!(validate_keyword_value(&hint, &within, &deploying()), None);
 
-    let beyond = format!("{}", (now() + Duration::days(400)).format("%Y%m%d-%H%M"));
+    let beyond = outcome_hip4::format_stamp(now() + Duration::days(400));
     assert!(validate_keyword_value(&hint, &beyond, &deploying()).is_some());
 }
 

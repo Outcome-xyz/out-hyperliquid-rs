@@ -25,6 +25,19 @@ test:
     cargo test --locked --workspace --all-targets --all-features
     cargo test --locked --workspace --doc --all-features
 
+# Measure line coverage for the SDK libraries and write an HTML report.
+coverage:
+    #!/usr/bin/env zsh
+    set -euo pipefail
+    report=target/coverage
+    mkdir -p "$report"
+    cargo llvm-cov clean --workspace
+    cargo llvm-cov --locked -p outcome-hip -p outcome-hip3 -p outcome-hip4 --all-features --lib --tests --examples --no-report
+    exclude='/(tests|examples|mobile)/'
+    cargo llvm-cov report --html --output-dir "$report" --ignore-filename-regex "$exclude"
+    cargo llvm-cov report --json --summary-only --ignore-filename-regex "$exclude" | python3 scripts/coverage-summary.py > "$report/summary.md"
+    cat "$report/summary.md"
+
 # Check product features independently so workspace feature unification cannot hide leaks.
 features:
     #!/usr/bin/env zsh
@@ -70,6 +83,11 @@ msrv:
 # Check advisories, licences, duplicate and wildcard dependencies, and sources (deny.toml).
 deny:
     cargo deny --locked check
+
+# Check dependency policy, pinned versions, RustSec advisories and committed secrets.
+security: deny pins
+    cargo audit --file Cargo.lock
+    gitleaks git --redact --log-opts=HEAD
 
 # All quality gates and tests, as CI runs them.
 ci: check test features msrv deny pins mobile::tree-check mobile::bindings-check

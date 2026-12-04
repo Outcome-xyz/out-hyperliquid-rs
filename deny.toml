@@ -8,9 +8,6 @@ yanked = "deny"
 ignore = [
     # paste is unmaintained; a build-time proc-macro of alloy-primitives and syn-solidity.
     { id = "RUSTSEC-2024-0436", reason = "build-time proc-macro inside alloy; nothing of it is in the built library" },
-    # chrono is unmaintained; outcome-hip4's `templates` feature (date stamps) uses it. The
-    # phone library does not enable it (`just mobile::tree-check`).
-    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no known vulnerability; replacing it is separate work" },
     # basic-toml is unmaintained; askama's template derive reads its config with it, inside
     # UniFFI 0.33.0's binding generator. Not linked into the phone library (`just mobile::tree-check`).
     { id = "RUSTSEC-2026-0374", reason = "unmaintained, no known vulnerability; build-time only, inside the UniFFI 0.33.0 binding generator" },

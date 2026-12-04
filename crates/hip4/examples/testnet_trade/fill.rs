@@ -3,29 +3,22 @@ use super::{
     Address, BigDecimal, Context, Duration, Instant, NonZeroU64, Order, OrderReceipt, Path, Result,
     Run, Side, TimeInForce, ToPrimitive, Write, check_balance, fs, json, thread,
 };
-use outcome_hip4::trading::OUTCOME_SUB_BUILDER;
+use outcome_hip4::trading::{
+    DEFAULT_BUILDER_FEE, OUTCOME_SUB_BUILDER, OUTCOME_SUB_BUILDER_SHARE, TESTNET_OUTCOME_BUILDER,
+};
 use serde_json::Value;
 
-fn tagged(row: &Value) -> bool {
-    fn address(entry: &Value) -> bool {
-        entry
-            .as_str()
-            .or_else(|| entry["b"].as_str())
-            .or_else(|| entry["address"].as_str())
-            .and_then(|s| s.parse::<Address>().ok())
-            == Some(OUTCOME_SUB_BUILDER)
-    }
-    [
-        row.get("subBuilder"),
-        row.get("subBuilders"),
-        row.pointer("/builder/s"),
-    ]
-    .into_iter()
-    .flatten()
-    .any(|entry| match entry.as_array() {
-        Some(entries) => entries.iter().any(address),
-        None => address(entry),
-    })
+fn tagged(action: &Value) -> bool {
+    let builder = &action["builder"];
+    let address = |entry: &Value| entry["b"].as_str().and_then(|s| s.parse::<Address>().ok());
+    address(builder) == Some(TESTNET_OUTCOME_BUILDER)
+        && builder["f"].as_u64() == Some(u64::from(DEFAULT_BUILDER_FEE))
+        && builder["s"].as_array().is_some_and(|splits| {
+            splits.iter().any(|entry| {
+                address(entry) == Some(OUTCOME_SUB_BUILDER)
+                    && entry["s"].as_u64() == Some(u64::from(OUTCOME_SUB_BUILDER_SHARE))
+            })
+        })
 }
 
 fn tagged_transaction(tx: &Value, hash: &str, account: Address, cloid: super::B128) -> bool {
@@ -123,25 +116,22 @@ fn verify_fill(run: &Run, oid: u64, cloid: super::B128) -> Result<()> {
             }
             observed_fill = true;
             println!("Matched userFills row: {row}");
-            if tagged(row) {
-                println!("PASS: fill {oid} carries SDK sub-builder {OUTCOME_SUB_BUILDER:#x}");
-                return Ok(());
-            }
             let hash = row["hash"]
                 .as_str()
                 .ok_or("matched fill is missing its transaction hash")?;
             let details = explorer.read(&json!({"type":"txDetails","hash":hash}), Ok)?;
             if tagged_transaction(&details["tx"], hash, run.account, cloid) {
                 println!(
-                    "PASS: fill {oid} matched accepted transaction {hash} with SDK sub-builder {OUTCOME_SUB_BUILDER:#x}"
+                    "PASS: fill {oid} matched accepted transaction {hash} with builder {TESTNET_OUTCOME_BUILDER:#x}, zero builder fee and SDK sub-builder {OUTCOME_SUB_BUILDER:#x}"
                 );
                 return Ok(());
             }
         }
         if observed_fill && Instant::now() >= deadline {
-            return Err(
-                format!("fill {oid} confirmed; SDK tag unverified on its transaction").into(),
-            );
+            return Err(format!(
+                "fill {oid} confirmed; builder configuration unverified on its transaction"
+            )
+            .into());
         }
         if Instant::now() >= deadline {
             return Err(format!("execution acknowledged but fill {oid} not visible in userFills; reconcile before rerunning").into());
@@ -157,7 +147,7 @@ mod tests {
     fn explorer_tag_must_belong_to_the_filled_order() {
         let cloid = super::super::B128::repeat_byte(1);
         let mut tx = json!({"hash":"hash","error":null,"user":format!("{:#x}", Address::ZERO),
-            "action":{"type":"order","orders":[{"c":format!("{cloid:#x}")}],"builder":{"s":[{"b":format!("{OUTCOME_SUB_BUILDER:#x}"),"s":1}]}}});
+            "action":{"type":"order","orders":[{"c":format!("{cloid:#x}")}],"builder":{"b":format!("{TESTNET_OUTCOME_BUILDER:#x}"),"f":0,"s":[{"b":format!("{OUTCOME_SUB_BUILDER:#x}"),"s":1}]}}});
         assert!(tagged_transaction(&tx, "hash", Address::ZERO, cloid));
         assert!(!tagged_transaction(&tx, "different", Address::ZERO, cloid));
         assert!(!tagged_transaction(
@@ -170,15 +160,21 @@ mod tests {
         assert!(!tagged_transaction(&tx, "hash", Address::ZERO, cloid));
     }
     #[test]
-    fn only_a_sub_builder_address_proves_attribution() {
-        assert!(tagged(
-            &json!({"builder":{"s":[{"b":format!("{:#x}", OUTCOME_SUB_BUILDER),"s":1}]}})
-        ));
-        assert!(!tagged(
-            &json!({"builder":format!("{:#x}", OUTCOME_SUB_BUILDER),"builderFee":"0"})
-        ));
-        assert!(!tagged(
-            &json!({"subBuilders":[{"b":format!("{:#x}", Address::ZERO)}]})
-        ));
+    fn both_addresses_rate_and_split_are_required() {
+        let action = json!({"builder":{"b":format!("{TESTNET_OUTCOME_BUILDER:#x}"),"f":0,"s":[{"b":format!("{OUTCOME_SUB_BUILDER:#x}"),"s":1}]}});
+        assert!(tagged(&action));
+        for (path, wrong) in [
+            ("/builder/b", json!(format!("{OUTCOME_SUB_BUILDER:#x}"))),
+            ("/builder/f", json!(1)),
+            (
+                "/builder/s/0/b",
+                json!(format!("{TESTNET_OUTCOME_BUILDER:#x}")),
+            ),
+            ("/builder/s/0/s", json!(0)),
+        ] {
+            let mut changed = action.clone();
+            *changed.pointer_mut(path).unwrap() = wrong;
+            assert!(!tagged(&changed));
+        }
     }
 }

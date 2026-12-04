@@ -1,5 +1,9 @@
 set shell := ["zsh", "-cu"]
 
+[private]
+default:
+    @just --list mobile
+
 # Check phone dependency trees for binding-generator and networking dependencies.
 tree-check:
     #!/usr/bin/env zsh
@@ -10,10 +14,10 @@ tree-check:
     # these, since the SDK crates enable HTTP by default.
     network_re='^(reqwest|tokio|tokio-rustls|tokio-tungstenite|hyper|hyper-util|hyper-rustls|h2|rustls|rustls-webpki|webpki-roots|ring|mio|socket2) '
     # Nor does it read dates: template parsing and event discovery (outcome-hip4's `templates`
-    # feature) stay out, and with them chrono and the platform time-zone readers under it.
+    # feature) stay out, and with them date and time-zone dependencies.
     # Checked for `-p outcome-hip4-uniffi` only, as the phone builds run: a bare root build
     # unifies the SDK's default features, `templates` among them.
-    time_re='^(chrono|iana-time-zone|iana-time-zone-haiku|core-foundation-sys|android_system_properties|android-tzdata) '
+    time_re='^(time|chrono|iana-time-zone|iana-time-zone-haiku|core-foundation-sys|android_system_properties|android-tzdata) '
     # Each tree is captured before it is searched, so a failing `cargo tree` stops the
     # recipe (set -e) instead of reading as an empty, clean tree.
     leaks() {
@@ -44,7 +48,7 @@ tree-check:
         print -u2 "leaked   outcome-hip4-uniffi links on ${target}: ${dates//$'\n'/, }"
         failed=1
       else
-        print "ok       outcome-hip4-uniffi on ${target} links no chrono or time-zone crates"
+        print "ok       outcome-hip4-uniffi on ${target} links no template date or time-zone crates"
       fi
     done
     # A bare `cargo build --target ...` at the root builds the default members together;

@@ -1,5 +1,9 @@
 set shell := ["zsh", "-cu"]
 
+[private]
+default:
+    @just --list parity
+
 # Check the parity vectors still match the Hyperliquid Python SDK.
 python-check:
     #!/usr/bin/env zsh
