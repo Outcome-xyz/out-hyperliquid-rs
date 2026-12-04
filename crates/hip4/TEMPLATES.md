@@ -11,9 +11,11 @@ assert_eq!(instance_description(&values), "perp:BTC|threshold:50000"); // what t
 assert_eq!(parse_instance_description("perp:BTC|threshold:50000", None), values);
 ```
 
-## What's inside
+## Template APIs
 
-| Module | Purpose |
+The crate root re-exports the template, keyword, stamp and metadata APIs. The event catalog lives in the public `events` module.
+
+| Source module | Purpose |
 | --- | --- |
 | `template` | The `outcomeTemplates` registry. A `Template` is a market shape with `{keyword}` placeholders. `validate_instance` reports every problem with a set of values at once. `render` fills the text. `instance_description` produces the on-chain description. |
 | `keyword` | Reading a deployed outcome back. `read_deployed_outcome` recovers the template and values. `canonical_keywords` maps names that differ between template generations (`underlying` → `perp`, `targetPrice` → `threshold`). Helpers extract the asset, threshold, event time and resolution deadline. |

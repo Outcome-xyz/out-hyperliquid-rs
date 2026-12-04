@@ -24,10 +24,12 @@ Attach a `read::Observer` with `with_observer` to record HTTP call outcomes and 
 
 ## Before you trade
 
-To place a retail order:
+For your first signed testnet order, follow the [testnet account setup guide](../../TESTNET_ACCOUNT.md).
+
+Retail orders require the following:
 
 1. **A funded account.** This is the address that holds balances and positions. Fund it in the Hyperliquid app: the SDK has no deposit, transfer or withdrawal actions yet.
-2. **A key that signs for it.** Use either the account's own key or an API wallet (agent) the account has approved. Approve agents once per network in the Hyperliquid app. For wallet integrations, `actions::ApproveAgent` builds the approval and its EIP-712 digest. Your app handles master-wallet signing and submission. Use the account wallet for builder-fee approvals.
+2. **A key that signs for it.** Use either the account's own key or an API wallet (agent) the account has approved. Approve agents once per network in the Hyperliquid app. For wallet integrations, `actions::ApproveAgent` builds the approval and its EIP-712 digest. Your app handles owner-wallet signing and submission. Use the account wallet for builder-fee approvals.
 3. **A signing callback.** For a key held in the process, enable `local-signer` and use `LocalSigner`. For a hardware wallet, HSM or custodian, write a closure that returns `Signature::from_parts(r, s, v)`. Either way, the client recovers the signer before posting.
 
 The [retail example](examples/retail.rs) shows local and external signing on testnet.
@@ -36,8 +38,8 @@ Use the right address in each place:
 
 | Where | Address |
 | --- | --- |
-| Reads: balances, orders, positions, `order_status` | The account. An agent's address returns empty results. |
-| The `signer` argument | The key that signs: the account or its agent |
+| Reads: balances, orders, positions, `order_status` | The address that holds the balances and positions. |
+| The `signer` argument | The public address of the signing wallet (owner or approved agent) |
 | `Context::vault` | The subaccount or vault you trade for, if any |
 
 **Nonces.** Hyperliquid tracks nonces per signer. A nonce must be within two days before and one day after the current time in milliseconds, must be higher than the smallest of that signer's 100 highest nonces, and can never be reused. In practice:
@@ -63,7 +65,7 @@ The network is part of the signature. If `Chain` doesn't match the endpoint, the
 | Amend | `modify_order`, `modify_orders` (by exchange order ID, with a fresh client ID for each replacement) |
 | Cancel | `cancel_order` (by client ID), `cancel_orders` (by exchange ID) |
 | Cancel everything at a deadline | `schedule_cancel(Some(ms))`, refreshed with each new nonce; `None` disarms it. Needs at least five seconds of lead time. |
-| Builder fees | `approve_builder_fee` (master wallet; zero revokes), `BuilderFee::with_splits`, `with_builder_fee`. Rates are tenths of a basis point. |
+| Builder fees | `approve_builder_fee` (owner wallet; zero revokes), `BuilderFee::with_splits`, `with_builder_fee`. Rates are tenths of a basis point. |
 | Split, merge or negate shares | `convert_shares(ShareConversion::…)`, with `MergeAmount::Exact` or `MergeAmount::All` |
 | Deployer actions (`deployer` feature) | `submit`, `submit_signed`, `submit_activation`. See the [deployer guide](DEPLOYER.md). |
 | Check an order | `InfoClient::order_status(account, cloid)` |
@@ -82,7 +84,7 @@ Use `client.with_builder_fee(Some(BuilderFee::new(address, rate)))` to set a cus
 
 | Error | Meaning |
 | --- | --- |
-| `InvalidOrder`, `InvalidBuilder`, `InvalidAction`, `Signing`, `Signer` | Nothing was sent |
+| `Setup`, `InvalidOrder`, `InvalidBuilder`, `InvalidAction`, `Signing`, `Signer` | Nothing was sent |
 | `NotSent { nonce, .. }` | Request construction failed or the connection could not be opened. No signed request was written. |
 | `Rejected` | The exchange refused the request |
 | `Unconfirmed { nonce, .. }` | The request may have landed. Check by client order ID, open orders or metadata before sending another. |

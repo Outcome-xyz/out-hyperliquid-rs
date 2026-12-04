@@ -1,6 +1,6 @@
 # HIP-4 mobile bindings
 
-Build trading actions and sign them offline from Swift or Kotlin. Your app stores the key, allocates the nonce and posts the signed action. The bindings also build wallet approval typed data and format outcome prices.
+Build trading actions and sign them offline from Swift or Kotlin. Your app stores the key, allocates the nonce and posts the signed action. For agent and builder-fee approvals, the bindings return the action JSON and EIP-712 digest for the owner wallet to sign. They also format outcome prices.
 
 ## Swift package
 
@@ -24,7 +24,7 @@ Import `xyz.outcome.hip4`. The library targets API 28 and later. The ABI filter 
 
 ## Sign an agent action
 
-Pass wire JSON from an action builder, a fresh nonce, the network and an approved agent’s 32-byte secp256k1 key. `signAgentAction` accepts order, cancel, modify, set-referrer and agent-set-abstraction actions up to 256 KiB. It signs with no vault or expiry. Wallet approvals require the account wallet to sign their typed data separately.
+Pass wire JSON from an action builder, a fresh nonce, the network and an approved agent’s 32-byte secp256k1 key. `signAgentAction` accepts order, cancel, modify, set-referrer and agent-set-abstraction actions up to 256 KiB. It signs with no vault or expiry. For orders, supply the builder explicitly or omit it. The zero-fee Outcome default applies to the Rust HTTP client. Wallet approvals require the account wallet to sign their typed data separately.
 
 In Swift, pass a mutable `Data` buffer and clear it after the synchronous call. In Kotlin, pass a **direct** `ByteBuffer`. Its bytes between `position()` and `limit()` must contain exactly the key. A heap buffer raises `IllegalArgumentException`; an invalid scalar raises an SDK invalid-key error. Keep the buffer reachable until the call returns and wipe it even on failure. For example, given an `actionJson`, `nonce` and an exclusively owned `key` buffer positioned for reading:
 

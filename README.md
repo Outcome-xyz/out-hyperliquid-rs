@@ -87,7 +87,7 @@ Run these public reads from the repository root. Stop a live stream with Ctrl-C.
 
 ## Place an order
 
-You need a funded account and a key that signs for it: the account's own key, or an API wallet the account approved in the Hyperliquid app. [Before you trade](crates/hip4/README.md#before-you-trade) covers the setup, which address goes where, and the nonce rules.
+You need a funded account and a key that signs for it: the account's own key, or an API wallet the account approved in the Hyperliquid app. [Before you trade](crates/hip4/README.md#before-you-trade) covers signer selection, account addresses and nonce rules.
 
 To place an order, supply a nonce, the expected signer address and a signing callback. With `local-signer` enabled, `LocalSigner` covers a key held in the process. A closure can call a remote signer or hardware wallet instead. Either way, the client recovers the address from the signature and refuses to submit if it isn't the expected signer.
 
@@ -113,7 +113,7 @@ New HIP-4 orders placed through `ExchangeClient` include Outcome’s builder cod
 
 The client also covers IOC, post-only, price-protected and native market orders, decimal sizing with a minimum-notional check, mixed batches, amendments, cancellations, scheduled cancel-all, builder fees and share conversions. See the [HIP-4 trading guide](crates/hip4).
 
-The [testnet retail example](crates/hip4/examples/retail.rs) prompts for an external signature. For local signing, point `HL_TESTNET_AGENT_KEY_FILE` at a private key file for an approved testnet agent. Keep that file outside the checkout and readable only by you.
+The [testnet retail example](crates/hip4/examples/retail.rs) prompts for an external signature. For local signing, set `HL_TESTNET_AGENT_KEY_FILE` to the raw hex key file for an approved testnet agent. The encrypted owner keystore is used separately during [account setup](TESTNET_ACCOUNT.md). Keep that file outside the checkout and readable only by you.
 
 ## Deploy and settle a market
 
@@ -131,7 +131,7 @@ Swift apps import `OutcomeHip4`. Kotlin apps use `xyz.outcome.hip4`. Both build 
 
 ## Live HIP-4 testnet checks
 
-Run `just testnet::read` to verify public HTTP and WebSocket market data. `just testnet::trade` checks a signed place, modify and cancel lifecycle using a funded testnet account. Start with the [wallet and funding setup](TESTNET.md#one-time-account-setup) to create an owner wallet, check its balance and authorize a trading agent.
+Run `just testnet::read` to verify public HTTP and WebSocket market data. The [testnet runbook](TESTNET.md) covers the signed place, modify and cancel lifecycle with `just testnet::trade`. Start with the [testnet account setup guide](TESTNET_ACCOUNT.md) to create an owner wallet, check its balance and authorize a trading agent.
 
 ## Development
 
@@ -140,7 +140,7 @@ just test                  # workspace tests, parity fixtures and doctests
 just ci                    # fmt, clippy, docs, feature combinations, MSRV, tests
 just parity::python-check  # regenerate the Python SDK vectors and check for drift
 just parity::hip4-check    # check the mobile trading vectors against the TypeScript SDK
-just parity::ts-check      # regenerate the TypeScript fixtures and check for drift (TS_SDK=path)
+TS_SDK=../hip4 just parity::ts-check  # compare fixtures with a TypeScript SDK checkout
 ```
 
 ## Licence

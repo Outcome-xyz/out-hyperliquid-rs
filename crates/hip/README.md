@@ -4,7 +4,7 @@ Shared Hyperliquid protocol types, signing digests and transports for `outcome-h
 
 ## Compute a digest offline
 
-This prints the EIP-712 digest a master wallet would sign for a testnet builder-fee approval. The percentage string and nonce must match the eventual submission exactly.
+This prints the EIP-712 digest the account owner would sign for a testnet builder-fee approval. The percentage string and nonce must match the eventual submission exactly.
 
 ```rust
 use outcome_hip::signing::{Chain, builder_fee_digest};

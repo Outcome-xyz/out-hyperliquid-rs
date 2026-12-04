@@ -1,6 +1,6 @@
 # HIP-4 deployment
 
-Typed builders for the HIP-4 deployer actions: activating a venue, registering outcomes and questions, settling them, and granting sub-deployer permissions. Enable `deployer` to build actions offline. Add `http` to submit with `ExchangeClient`.
+Typed builders for the HIP-4 deployer actions: activating a venue, registering outcomes and questions, settling them, and granting sub-deployer permissions. Enable `deployer` to build actions. For an offline-only build, set `default-features = false`. With the default `http` feature, submit through `ExchangeClient`.
 
 ```rust
 use outcome_hip4::deployer::{OutcomeDeploy, Venue, fee_scale};
@@ -36,7 +36,7 @@ The example uses a fixed nonce for an offline digest. For a live submission allo
 | `OutcomeDeploy::register_question` | Register a question that groups named outcomes |
 | `OutcomeDeploy::register_and_associate_named_outcome` | Register an outcome and attach it to a question |
 | `OutcomeDeploy::settle_outcome` | Settle one outcome with the fraction paid to its first side |
-| `settle_question` | Settle every remaining outcome of a question in one batch, given the winner |
+| `settle_question` | Settle the remaining named outcomes in one action, given an unsettled winner |
 | `OutcomeDeploy::set_sub_deployers` | Grant or revoke sub-deployer permissions |
 
 ## Design
