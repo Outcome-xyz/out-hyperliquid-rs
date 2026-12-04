@@ -28,8 +28,8 @@ A typed equivalent alone proves nothing about wire format or signatures. Only le
 ## Not yet in Rust
 
 - **Wallet and funding:** agent approval, USD and spot transfers, withdrawals, EVM bridging, HYPE and USDH swaps, referrer.
-- **Account state:** perp clearinghouse, fees, role, referrals, delegations, abstraction, extra agents, multisig signers, user WebSocket events.
-- **Deployer operations:** staking, multisig submission, conversion to a multisig user, setting abstraction, deployer status and limits, settlement queue and suggestions, agent expiry helpers, fee-split helpers.
+- **Account state:** perp clearinghouse, fees, role, referrals, delegations, extra agents, multisig signers, user WebSocket events.
+- **Deployer operations:** staking, multisig submission, conversion to a multisig user, setting abstraction, deployer status, settlement queue and suggestions, agent expiry helpers, fee-split helpers.
 - **Market helpers:** market classification (price binary, price bucket, multi-outcome), description parsing, tick size and minimum-share helpers, trade cost and potential return.
 - **Rewards:** wallet summaries and leaderboard.
 
@@ -42,7 +42,7 @@ A typed equivalent alone proves nothing about wire format or signatures. Only le
 - **A missing midpoint stays optional** in prices. It is valued at zero in positions, as in TS.
 - **Sub-builder shares are raw units.** Rust takes 0.001% units only, with no `sharePercent`. The limits (five entries, 100,000 total) are enforced but not exported.
 - **Networks are explicit.** Rust clients take a network or URL. The TS adapter defaults to testnet.
-- **The runtime model differs.** HTTP is blocking, WebSocket is async, and price feeds are pull-driven. Perp charts show gaps rather than synthetic bars. Browser wallet prompts have no Rust equivalent.
+- **The runtime model differs.** Typed info reads and deployer submissions support async HTTP, retail trading uses blocking HTTP, WebSocket is async, and price feeds are pull-driven. Perp charts show gaps rather than synthetic bars. Browser wallet prompts have no Rust equivalent.
 
 ## Checking parity
 

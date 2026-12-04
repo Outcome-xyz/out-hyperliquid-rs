@@ -1,6 +1,6 @@
 # outcome-hip4-client
 
-The network layer. Use it to read markets and accounts, trade outcome shares, submit deployer actions and stream market data. HTTP is blocking. The optional WebSocket client runs on Tokio. It re-exports the read API from `outcome-hip4-core` as `read` and `events`.
+The network layer. Use it to read markets and accounts, trade outcome shares, submit deployer actions and stream market data. HTTP is blocking by default. The optional WebSocket client runs on Tokio. It re-exports the read API from `outcome-hip4-core` as `read` and `events`.
 
 ## Reading
 
@@ -12,7 +12,9 @@ let catalog = info.priced_event_catalog()?;          // events with side midpoin
 let positions = info.positions(account)?;            // named, marked outcome positions
 ```
 
-In an async application, run blocking calls on a blocking thread.
+Enable the `async` feature for `read::AsyncInfoClient` and `AsyncExchangeClient`. The async clients cover typed info reads and deployer submissions, including `submit_signed` for a signature obtained earlier. Retail trading and portfolio helpers use the blocking client. Run those on a blocking thread in a Tokio application.
+
+Attach a `read::Observer` with `with_observer` to record HTTP call outcomes and elapsed time. If an async submission future is dropped after transmission, reconcile the action before submitting again.
 
 ## Before you trade
 
@@ -76,10 +78,13 @@ Batch calls sign one request and return a result per input, in input order. Some
 | Error | Meaning |
 | --- | --- |
 | `InvalidOrder`, `InvalidBuilder`, `InvalidAction`, `Signing`, `Signer` | Nothing was sent |
+| `NotSent { nonce, .. }` | Request construction failed or the connection could not be opened. No signed request was written. |
 | `Rejected` | The exchange refused the request |
 | `Unconfirmed { nonce, .. }` | The request may have landed. Check by client order ID, open orders or metadata before sending another. |
 
-The client never retries a signed request and never follows redirects.
+The client never retries a signed request and never follows redirects. A gateway error such as HTTP 502 or 429 leaves the submission unconfirmed even if its body reports a rejection.
+
+When updating from an earlier revision, add a fallback arm to exhaustive matches on `ExchangeError` and `read::Error`. Both enums are now non-exhaustive. Read timeouts have their own `read::Error::Timeout` variant.
 
 ## Streaming (`ws` feature)
 

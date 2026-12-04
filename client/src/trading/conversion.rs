@@ -109,7 +109,13 @@ impl ExchangeClient {
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<(), ExchangeError> {
-        self.send_reply(&conversion.wire()?, context, signer, sign)?;
-        Ok(())
+        self.send_then(
+            "userOutcome",
+            &conversion.wire()?,
+            context,
+            signer,
+            sign,
+            |reply| crate::exchange::checked_reply(reply).map(|_| ()),
+        )
     }
 }

@@ -34,6 +34,7 @@ assert_eq!(parse_instance_description("perp:BTC|threshold:50000", None), values)
 
 | Feature | Default | Adds |
 | --- | --- | --- |
+| `async` | no | Enables `http` and adds `AsyncInfoClient` for typed reads, including venue limits, the server clock and mids |
 | `http` | no | The `read` module: `InfoClient` and `RewardsClient` over blocking HTTPS |
 
 ## Dependencies
