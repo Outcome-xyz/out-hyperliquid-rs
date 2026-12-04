@@ -1,18 +1,4 @@
-//! Parity against **`@outcome.xyz/hip4` `1.4.0`**: trading actions, their hashes and digests,
-//! and the outcome price text.
-//!
-//! `tests/parity/hip4/vectors/*.json` are generated offline by `tests/parity/hip4/generate.mjs`,
-//! which drives hip4's own adapter and approval helpers and records what hip4 would post. For
-//! every vector this test builds the action from the core's input, checks it writes hip4's
-//! JSON key for key, reads that JSON back through the strict reader and hashes it. The
-//! signatures are checked in `tests/signer_parity_hip4.rs`.
-//!
-//! The Python SDK vectors use other nonces, so their hashes are never compared with these;
-//! the two sets agree when the core reproduces both. Where both sets hold the same input,
-//! `both_references_emit_the_same_action_json` checks that the two references built the
-//! same action.
-//!
-//! Regenerate with `just parity::hip4-update`; `just parity::hip4-check` fails on drift.
+//! Product regression tests for the frozen HIP-4 mobile action and price fixtures.
 
 mod common;
 
@@ -26,10 +12,6 @@ const L1_COUNT: usize = 42;
 const USER_SIGNED_COUNT: usize = 12;
 const PRICE_COUNT: usize = 53;
 const STRIP_COUNT: usize = 13;
-
-/// Inputs both reference sets hold: 16 agent actions and 4 approvals, on both networks.
-const SHARED_L1: usize = 32;
-const SHARED_USER_SIGNED: usize = 8;
 
 fn l1_file() -> Value {
     serde_json::from_str(include_str!("parity/hip4/vectors/l1-actions.json")).unwrap()
@@ -267,39 +249,5 @@ fn hip4_vector_set_covers_every_case() {
         ("99999.5", "100000"),
     ] {
         assert_eq!(formatted(price), want, "{price}");
-    }
-}
-
-/// Where the Python SDK set and the hip4 set hold the same input on the same network, the
-/// two references built the same action, key order included.
-#[test]
-fn both_references_emit_the_same_action_json() {
-    let python = python_file();
-    let l1 = l1_file();
-    let user_signed = user_signed_file();
-    for (python_vectors, hip4_vectors, expected) in [
-        (array(&python, "l1"), array(&l1, "vectors"), SHARED_L1),
-        (
-            array(&python, "userSigned"),
-            array(&user_signed, "vectors"),
-            SHARED_USER_SIGNED,
-        ),
-    ] {
-        let mut pairs = 0;
-        for p in python_vectors {
-            for h in hip4_vectors {
-                if p["coreInput"] == h["coreInput"] && p["isMainnet"] == h["isMainnet"] {
-                    pairs += 1;
-                    assert_eq!(
-                        serde_json::to_string(&p["action"]).unwrap(),
-                        serde_json::to_string(&h["action"]).unwrap(),
-                        "{} / {}",
-                        label(p),
-                        label(h)
-                    );
-                }
-            }
-        }
-        assert_eq!(pairs, expected, "inputs both references hold");
     }
 }

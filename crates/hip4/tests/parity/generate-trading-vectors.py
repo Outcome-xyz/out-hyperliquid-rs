@@ -35,6 +35,7 @@ the justfile). Run with the Python SDK installed:
 
 import json
 import sys
+from pathlib import Path
 from decimal import ROUND_HALF_UP, Decimal
 
 from eth_account import Account
@@ -343,5 +344,31 @@ def main():
     print(f"userSigned  {len(user_signed)}", file=sys.stderr)
 
 
+def check_mobile():
+    """Verify signing outputs for frozen mobile inputs using the Python reference."""
+    directory = Path(__file__).parent / "hip4" / "vectors"
+    for row in json.loads((directory / "l1-actions.json").read_text())["vectors"]:
+        action, nonce, vault, mainnet = (row[k] for k in ("action", "nonce", "vaultAddress", "isMainnet"))
+        hashed = action_hash(action, vault, nonce, None)
+        digest = typed_digest(l1_payload(construct_phantom_agent(hashed, mainnet)))
+        signature = padded(sign_l1_action(AGENT, action, vault, nonce, None, mainnet))
+        if ("0x" + hashed.hex(), digest, signature) != (row["actionHash"], row["agentDigest"], row["signature"]):
+            raise ValueError(f"mobile L1 signing mismatch: {row['name']}")
+    for row in json.loads((directory / "user-signed.json").read_text())["vectors"]:
+        action = row["action"]
+        primary, fields = {
+            "approveAgent": ("ApproveAgent", APPROVE_AGENT_TYPES),
+            "approveBuilderFee": ("ApproveBuilderFee", APPROVE_BUILDER_FEE_TYPES),
+        }[action["type"]]
+        expected = user_signed_vector(row["name"], row["isMainnet"], row["coreInput"], action,
+                                      "HyperliquidTransaction:" + primary, fields)
+        if any(expected[k] != row[k] for k in ("digest", "signature")):
+            raise ValueError(f"mobile approval signing mismatch: {row['name']}")
+    print("ok       mobile action hashes, digests and signatures match the Python reference")
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--check-mobile"]:
+        check_mobile()
+    else:
+        main()

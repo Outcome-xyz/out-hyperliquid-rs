@@ -141,9 +141,9 @@ Swift apps import `OutcomeHip4`. Kotlin apps use `xyz.outcome.hip4`. Both build 
 
 ## What the SDK guarantees
 
-- **Signing matches the reference vectors.** L1 actions use ordered MessagePack fields to compute the connection ID that goes into the signing digest. Wallet approvals such as builder-fee approval use EIP-712 typed data directly. Tests compare encodings and digests against the Hyperliquid Python SDK.
+- **Signing is checked against Hyperliquid’s official Python SDK.** Run `just parity::python-check` to regenerate the reference vectors and detect drift. `just test` checks the Rust implementation against the committed vectors.
 - **Order inputs are checked before signing.** HIP-4 order builders validate prices and sizes and encode decimal amounts in canonical form. Wire types lowercase addresses where the exchange expects address strings.
-- **Trading behaviour is checked against the TypeScript SDK.** The [parity matrix](PARITY.md) distinguishes fixture coverage from flows exercised on testnet.
+- **HIP-4 behavior has regression coverage.** The [testing guide](PARITY.md) lists the protocol vectors, product fixtures and flows exercised on testnet.
 
 ## Development
 
@@ -151,8 +151,6 @@ Swift apps import `OutcomeHip4`. Kotlin apps use `xyz.outcome.hip4`. Both build 
 just test                  # workspace tests, parity fixtures and doctests
 just ci                    # fmt, clippy, docs, feature combinations, MSRV, tests
 just parity::python-check  # regenerate the Python SDK vectors and check for drift
-just parity::hip4-check    # check the mobile trading vectors against the TypeScript SDK
-TS_SDK=../hip4 just parity::ts-check  # compare fixtures with a TypeScript SDK checkout
 ```
 
 ## Licence

@@ -160,8 +160,6 @@ doctor:
     fi
     # Only `just parity::python-check` needs this, and it builds its own throwaway venv.
     print "note     the reference SDK is installed on demand by: just parity::python-check"
-    # Only `just parity::hip4-check` needs Node; it installs the pinned packages itself.
-    print "note     Node 22 or later and npm are needed only by: just parity::hip4-check"
     # Only `just mobile::android` and `just mobile::android-test` need these; they are notes, not failures.
     # mobile/scripts/build-android.sh requires exactly this version: it shapes the libraries' bytes.
     ndk_version=$(cargo ndk --version 2>/dev/null || true)

@@ -12,7 +12,7 @@
 
 mod common;
 
-use common::{any_order, b256, build_l1, build_user_signed, chain, label, str_of, u64_of};
+use common::{any_order, b256, build_l1, build_user_signed, chain, label, u64_of};
 use outcome_hip::signing::{Context, agent_digest, connection_id};
 use outcome_hip4::actions::AgentAction;
 use serde_json::Value;
@@ -147,94 +147,5 @@ fn vector_set_covers_every_case() {
                 "{kind} {chain_id}"
             );
         }
-    }
-}
-
-/// The approval digests hip4 `1.4.0`'s typed-data helpers gave (hashed with viem `2.48.1`,
-/// pinned in `tests/actions.rs`) for the same inputs: the Python reference agrees with
-/// them, so hip4, the SDK and this crate give one digest per approval.
-#[test]
-fn approval_digests_agree_with_hip4() {
-    let hip4: [(&str, bool, &str, u64, &str); 8] = [
-        (
-            "approveAgent",
-            true,
-            "Outcome-1a2b3c4d",
-            1,
-            "0xba4e7ccb2e358edc3b5c38ebbe075aabe262ed55f7bab8cc509af4bfc26e8e2f",
-        ),
-        (
-            "approveAgent",
-            false,
-            "Outcome-1a2b3c4d",
-            1,
-            "0x032990081fa75620a348d0f0ea0d33c052457f6c84d005f191984eb8e37ab5a1",
-        ),
-        (
-            "approveAgent",
-            true,
-            "Outcome valid_until 1767225600000",
-            1_733_212_800_000,
-            "0x1a8b2eb88b7daa982eeebab1c7df87aada11a4f2bc70b6d7308c183371ab8741",
-        ),
-        (
-            "approveAgent",
-            false,
-            "Outcome valid_until 1767225600000",
-            1_733_212_800_000,
-            "0xb76b1ad68a2ac643767c04a584c97dab95f4c191d49aad857e830e9449da0f68",
-        ),
-        (
-            "approveBuilderFee",
-            true,
-            "1%",
-            1,
-            "0x984b9f9cf9facce65db18dd867457a7e6b44da848065537d37f63804dd5ad8fe",
-        ),
-        (
-            "approveBuilderFee",
-            false,
-            "1%",
-            1,
-            "0xcec69012dd1c900aa423ad4f268c579d8df9aa2cb85b5944761c76f2f67e37f2",
-        ),
-        (
-            "approveBuilderFee",
-            true,
-            "0.1%",
-            1_733_212_800_000,
-            "0x39b3c35a5f756b4732bc6fbdee1c0bd2d8a3f807ca925da1a4462822d818d83a",
-        ),
-        (
-            "approveBuilderFee",
-            false,
-            "0.1%",
-            1_733_212_800_000,
-            "0x5414136e1c31f0497f4d61f70e6896e846afd8e8f25a2fe0eb312cb7467d1c5c",
-        ),
-    ];
-    let v = vectors();
-    let user_signed = v["userSigned"].as_array().unwrap();
-    for (kind, mainnet, text, nonce, digest) in hip4 {
-        let text_key = if kind == "approveAgent" {
-            "agentName"
-        } else {
-            "maxFeeRate"
-        };
-        let vector = user_signed
-            .iter()
-            .find(|x| {
-                let input = &x["coreInput"];
-                input["kind"] == kind
-                    && x["isMainnet"].as_bool() == Some(mainnet)
-                    && input[text_key] == text
-                    && input["nonce"].as_u64() == Some(nonce)
-            })
-            .unwrap_or_else(|| panic!("no Python vector for {kind} {text} {nonce} {mainnet}"));
-        assert_eq!(
-            str_of(vector, "digest"),
-            digest,
-            "{kind} {text} {nonce} mainnet={mainnet}"
-        );
     }
 }

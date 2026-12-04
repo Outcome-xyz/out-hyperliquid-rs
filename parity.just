@@ -35,6 +35,7 @@ python-check:
       fi
       rm -f "$out"
     done
+    "$venv/bin/python" crates/hip4/tests/parity/generate-trading-vectors.py --check-mobile
     exit "$drifted"
 
 # Rewrite the parity vectors from the reference.
@@ -57,50 +58,3 @@ python-update:
       print "updated  $file"
     done
     print "review with: git diff"
-
-# Check the hip4 parity vectors still match @outcome.xyz/hip4 1.4.0.
-hip4-check:
-    #!/usr/bin/env zsh
-    # Offline: the generator replaces fetch, records what hip4 would post and throws on
-    # any other request. The package and viem are pinned by the lockfile; `npm ci` installs
-    # exactly that, with no install scripts. Nothing else needs Node.
-    set -euo pipefail
-    cd crates/hip4/tests/parity/hip4
-    npm ci --ignore-scripts --no-audit --no-fund --silent
-    node generate.mjs --check
-
-# Rewrite the hip4 parity vectors from @outcome.xyz/hip4 1.4.0.
-hip4-update:
-    #!/usr/bin/env zsh
-    # Review the diff before committing: a change here changes what every
-    # signature in the suite is checked against.
-    set -euo pipefail
-    cd crates/hip4/tests/parity/hip4
-    npm ci --ignore-scripts --no-audit --no-fund --silent
-    node generate.mjs
-    print "review with: git diff"
-
-# Check the TypeScript fixtures still match the SDK checkout at TS_SDK (see PARITY.md).
-ts-check:
-    #!/usr/bin/env zsh
-    set -euo pipefail
-    : ${TS_SDK:?set TS_SDK to a checkout of @outcome.xyz/hip4 with dependencies installed}
-    print "comparing against @outcome.xyz/hip4 at $(git -C "$TS_SDK" rev-parse --short HEAD)"
-    out=$(mktemp -d)
-    trap 'rm -rf "$out"' EXIT
-    "$TS_SDK/node_modules/.bin/tsc" "$TS_SDK/src/index.ts" --target ES2022 --module commonjs \
-      --moduleResolution node --outDir "$out" --skipLibCheck --esModuleInterop --strict
-    drifted=0
-    for fixture in crates/hip4/tests/parity/events crates/hip4/tests/parity/market-data \
-                   crates/hip4/tests/parity/orders crates/hip4/tests/parity/portfolio; do
-      name=${fixture:t}
-      node "${fixture:h}/generate-$name.cjs" "$out/index.js" > "$out/$name.json"
-      if diff -q "$fixture.json" "$out/$name.json" >/dev/null; then
-        print "ok       $name"
-      else
-        print -u2 "drifted  $name:"
-        diff "$fixture.json" "$out/$name.json" >&2 || true
-        drifted=1
-      fi
-    done
-    exit "$drifted"

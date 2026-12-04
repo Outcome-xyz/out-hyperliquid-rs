@@ -113,4 +113,4 @@ Use the [template guide](TEMPLATES.md) to render descriptions and decode deploye
 
 For live public reads and signed testnet checks, follow the [retail testnet runbook](../../TESTNET.md).
 
-The runnable examples are listed in the [root README](../../README.md#examples). `tests/exchange.rs` runs trading flows against a local mock exchange and replays [TypeScript fixtures](tests/parity). `tests/streams.rs` covers reconnects and subscription payloads.
+The runnable examples are listed in the [root README](../../README.md#examples). `tests/exchange.rs` runs trading flows against a local mock exchange and replays [HIP-4 regression fixtures](tests/parity). `tests/streams.rs` covers reconnects and subscription payloads.

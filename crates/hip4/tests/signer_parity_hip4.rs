@@ -1,10 +1,4 @@
-//! Parity against **`@outcome.xyz/hip4` `1.4.0`**: the signatures hip4 posted.
-//!
-//! The vectors live with the trading crate (`tests/parity/hip4/vectors/`, generated
-//! offline from hip4's own adapter), whose parity test checks the action JSON, the action
-//! hash and the digests. This test checks the half that needs a key: each agent action, read
-//! through the strict reader and signed by this crate, gives hip4's hash and `r`, `s`, `v`;
-//! each approval digest, signed with the user key, gives the signature hip4 posted.
+//! Regression checks for the frozen mobile signature fixtures.
 
 use outcome_hip::signer::{address_of, sign_digest, sign_l1_action};
 use outcome_hip::signing::agent_digest;
