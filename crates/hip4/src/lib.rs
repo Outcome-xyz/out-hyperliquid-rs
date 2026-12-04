@@ -1,50 +1,25 @@
-//! Core types for Hyperliquid HIP-4: the template registry, keyword validation and
-//! rendering, the `outcomeMeta` read types, and decoding a deployed market back into what it
-//! is about.
+//! Read HIP-4 markets and accounts, trade outcome shares, and administer venues.
+//! Blocking HTTP is enabled by default. This public read needs no wallet.
 //!
-//! Blocking HTTP reads and retail trading are enabled by default. Disable default
-//! features for offline parsing and action building. Enable `deployer` for venue administration.
+//! ```no_run
+//! # #[cfg(feature = "http")]
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! use outcome_hip4::read::InfoClient;
 //!
-//! # The two halves
-//!
-//! **Deploying**: a [`Template`] is a market shape with `{keyword}`
-//! placeholders. [`validate_instance`] says everything wrong with a proposed set of values
-//! at once, [`render`] fills the text, and [`instance_description`] produces the description
-//! the market will carry on chain.
-//!
-//! **Reading it back**: [`read_deployed_outcome`] is the inverse. The exchange
-//! assigns an id and echoes the instance back as a pipe-joined description;
-//! [`parse_instance_description`] recovers the values and [`canonical_keywords`] resolves
-//! the names that older template generations spell differently.
-//!
-//! The two round-trip, which is what [`instance_description`] and
-//! [`parse_instance_description`] are tested against.
-//!
-//! # Example
-//!
+//! let info = InfoClient::new("https://api.hyperliquid.xyz/info")?;
+//! for market in info.outcome_meta()?.outcomes {
+//!     println!("{} {}", market.outcome, market.name);
+//! }
+//! # Ok(())
+//! # }
+//! # #[cfg(not(feature = "http"))] fn main() {}
 //! ```
-//! use std::collections::BTreeMap;
-//! use outcome_hip4::{
-//!     ValidateOptions, instance_description, parse_instance_description, render,
-//! };
 //!
-//! let values: BTreeMap<String, String> = [
-//!     ("perp".to_owned(), "BTC".to_owned()),
-//!     ("threshold".to_owned(), "50000".to_owned()),
-//! ]
-//! .into();
-//!
-//! assert_eq!(
-//!     render("Will {perp} close above {threshold}?", &values),
-//!     "Will BTC close above 50000?"
-//! );
-//!
-//! // Sorted and pipe-joined, which is what the deployed market carries.
-//! let description = instance_description(&values);
-//! assert_eq!(description, "perp:BTC|threshold:50000");
-//! assert_eq!(parse_instance_description(&description, None), values);
-//! # let _ = ValidateOptions::default();
-//! ```
+//! Use `ExchangeClient` for retail orders and share conversions. Enable `ws` for
+//! live market data or `deployer` for registration and settlement. `async` adds
+//! async reads and, with `deployer`, async deployer submissions. `rewards` adds
+//! the public payout service. With default features disabled, [`actions`], [`events`]
+//! and template parsing remain available offline.
 
 mod error;
 pub mod events;

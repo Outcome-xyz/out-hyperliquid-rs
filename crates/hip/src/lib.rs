@@ -1,4 +1,9 @@
 //! Shared Hyperliquid protocol primitives and optional transports.
+//!
+//! Use [`signing`] for offline L1 and wallet digests and nonce management. Enable
+//! `verification` to recover signers or `local-signer` to sign with an in-process key.
+//! `http` adds public info reads, `http` with `verification` adds verified exchange
+//! submissions, `async` adds async HTTP, and `ws` adds reconnecting streams.
 #[cfg(all(feature = "http", feature = "verification"))]
 pub mod exchange;
 #[cfg(feature = "http")]

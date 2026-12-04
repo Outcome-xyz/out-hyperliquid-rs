@@ -1,39 +1,59 @@
-# Mobile bindings
+# HIP-4 mobile bindings
 
-Use `outcome-hip4` to read markets and send orders over HTTP from a server or CLI. Use `outcome-hip4` with default features disabled and `local-signer` enabled (through `outcome-hip4-uniffi` on phones) to build and sign actions offline, with no network code in the library; the app posts the signed action itself.
-
-`outcome-hip4-uniffi` exposes the trading builders, `format_outcome_price`, the two approvals and `sign_agent_action` to Swift (module `OutcomeHip4`) and Kotlin (package `xyz.outcome.hip4`). `sign_agent_action` signs only the five agent actions, read strictly from their wire JSON (at most 256 KiB), under a nonce with no vault or expiry. Nothing in the bindings signs an arbitrary digest.
-
-The agent key is passed as bytes and borrowed for the call; the library keeps nothing after it returns. The bindings make no copy of their own, but k256 moves the secret scalar through stack temporaries that are not all wiped. On Swift pass `Data`. On Kotlin pass a **direct** `ByteBuffer` (`ByteBuffer.allocateDirect(32)`); its bytes from `position()` to `limit()` are the key, and a heap buffer is refused with `IllegalArgumentException`. Keep the buffer reachable until the call returns, then wipe it. A key that is not 32 bytes holding a valid secp256k1 scalar is refused with `CoreError.InvalidKey`, and no error carries key bytes.
-
-The generators are vendored in `mobile/uniffi-bindgen` at the same UniFFI version. Phone builds must use `-p outcome-hip4-uniffi`. A `--workspace` build selects the generator too, and Cargo then compiles the generator's tooling (`cargo_metadata`, `clap` and the rest) into the phone library; no check can see that, because it depends on the command a script runs. `uniffi-bindgen` is left out of the workspace's default members, so a bare `cargo build --target …` at the root keeps the generator out; it does enable HTTP for the HIP-3 and HIP-4 SDKs, so phone builds still use `-p outcome-hip4-uniffi`. `just phone-tree-check` checks both: the `-p outcome-hip4-uniffi` dependency tree on each phone target, and the default members.
-
-The generated bindings are checked in: Swift in `mobile/swift` (sources, and the C header and module map of module `OutcomeHip4FFI`), Kotlin in `mobile/android`. After changing the exported API or its doc comments, run `just bindings` to regenerate them; `just bindings-check`, part of `just ci`, fails while they are stale.
+Build trading actions and sign them offline from Swift or Kotlin. Your app stores the key, allocates the nonce and posts the signed action. The bindings also build wallet approval typed data and format outcome prices.
 
 ## Swift package
 
-`mobile/swift` is a Swift package (Swift 6, iOS 17, macOS 14) with one product, `OutcomeHip4`. Its binary target is `OutcomeHip4FFI.xcframework`, which is built locally and not checked in. On a Mac with Xcode and the Rust targets `aarch64-apple-ios`, `aarch64-apple-ios-sim` and `aarch64-apple-darwin`:
+Use Swift 6 with iOS 17 or macOS 14 and later. From a checkout on a Mac, run `just ios`, add [mobile/swift](swift) as a local Swift package, depend on the `OutcomeHip4` product and `import OutcomeHip4`. The local package expects `OutcomeHip4FFI.xcframework` beside `Package.swift`.
 
-- `just ios` (`mobile/scripts/build-ios.sh`) builds the static library for iOS devices, the iOS simulator and Apple-silicon Macs, packs it with the C header and module map into the XCFramework, copies the vector files the Swift tests read, prints each library's size, and checks that the bindings generated from the iOS library equal the checked-in ones. Source paths are remapped (`mobile/scripts/phone-build-env.sh`) and the build fails if a library still holds a path of the build machine. `just ios --release-zip` also writes `dist/OutcomeHip4FFI.xcframework.zip`, reproducibly (fixed timestamps, sorted entries), and prints its SwiftPM checksum.
-- `just ios-test` builds, then runs the Swift tests with `swift test` on the Mac and with `xcodebuild test` on the first available iPhone simulator (`mobile/scripts/test-ios-sim.sh`). The tests run both reference vector sets through the generated Swift API.
-
-Today `Package.swift` points at the XCFramework by local path, so the package works only as a local dependency of a checkout where `just ios` has run. Apps consume the release zip and its checksum, which the release workflow publishes (see Releases below), through a `url:` and `checksum:` binary target. Either way, depend on the `OutcomeHip4` product. Catch `CoreError` and, separately, any other error: a panic inside the library arrives as UniFFI's internal error type, not as `CoreError`.
+For a release integration, use the XCFramework URL and SwiftPM checksum from the same GitHub Release in your binary target alongside the matching generated Swift source. Handle `CoreError` for SDK errors and other thrown errors for UniFFI internal failures.
 
 ## Android library
 
-`mobile/android` is a Gradle Android library (namespace `xyz.outcome.hip4`, min SDK 28, compile SDK 35, JDK 17) with the generated Kotlin and the native libraries for `arm64-v8a` and `x86_64`. The native libraries are built locally into `src/main/jniLibs` and not checked in. With `cargo-ndk` 4.1.2 (the script requires exactly this version, since it shapes the libraries' bytes), the Rust targets `aarch64-linux-android` and `x86_64-linux-android`, NDK `29.0.14206865` in `ANDROID_NDK_HOME`, `ANDROID_HOME` and `JAVA_HOME`:
+Use the release AAR, or build `dist/outcome-hip4.aar` with `just android --release-zip`. Place it in the app’s `libs` directory and configure Gradle:
 
-- `just android` (`mobile/scripts/build-android.sh`) builds both libraries for API 28 and up, and the host library the JVM tests load. As for iOS, source paths are remapped and the build fails if a library holds a path of the build machine. It also fails if a library has an ELF `LOAD` segment aligned below 16 KB (`mobile/scripts/check-16kb.sh`), which Android 15 devices with 16 KB pages cannot load, then prints each library's size and checks that the bindings generated from the Android library equal the checked-in ones. `just android --release-zip` also writes `dist/outcome-hip4-android.zip` (both libraries and the Kotlin file) and `dist/outcome-hip4.aar` (`./gradlew assembleRelease`), both reproducibly; the AAR passes the same 16 KB check. The Gradle distribution and every Gradle dependency are verified by sha256 (`gradle/wrapper/gradle-wrapper.properties`, `gradle/verification-metadata.xml`); after changing a dependency, regenerate the metadata with `./gradlew --write-verification-metadata sha256 testDebugUnitTest assembleRelease assembleDebugAndroidTest` and review the diff. Regeneration records only the `aapt2` jar of the machine it runs on (`aapt2-<version>-osx.jar` on a Mac); add the `-linux.jar` and `-windows.jar` hashes for the same version by hand, checked against fresh downloads from Google Maven, or the Linux CI job fails verification.
-- `just android-test` builds, runs the Kotlin tests on the JVM, checks the test APK (every library 16 KB aligned, only the two ABI folders, `zipalign -c -P 16`), then runs the same tests on the connected device or emulator. Start an emulator first, for example an arm64 API 35 image. The tests run both reference vector sets through the generated Kotlin API.
+```kotlin
+dependencies {
+    implementation(files("libs/outcome-hip4.aar"))
+    implementation("net.java.dev.jna:jna:5.19.1@aar")
+}
+android.defaultConfig.ndk.abiFilters += listOf("arm64-v8a", "x86_64")
+```
 
-The AAR does not carry its dependency: add `implementation("net.java.dev.jna:jna:5.19.1@aar")` next to it. Set `ndk { abiFilters += listOf("arm64-v8a", "x86_64") }` in the app's `defaultConfig`: JNA's AAR also ships 32-bit and other ABIs, and an app that keeps them installs on a device this library has no build for and fails on the first call with `UnsatisfiedLinkError`. Pass the key in a direct `ByteBuffer`, keep a reference to it until the call returns and wipe it afterwards, as the tests do. Catch `CoreException` and, separately, `InternalException`: a panic inside the library arrives as the latter. An app that minifies with R8 has to keep `com.sun.jna` and `xyz.outcome.hip4` classes, which JNA reads by reflection; the AAR ships no keep rules yet and a minified build is not tested.
+Import `xyz.outcome.hip4`. The library targets API 28 and later. The ABI filter keeps JNA and the native HIP-4 library on the same supported architectures. Catch `CoreException` for SDK errors and `InternalException` for a Rust panic. Apps using R8 need keep rules for `com.sun.jna` and `xyz.outcome.hip4`. The AAR ships without keep rules, and minified builds are untested.
 
-Linked size added to an app, per ABI (stripped, as packed in the APK): `arm64-v8a` about 0.74 MB for the core plus 0.17 MB for JNA's `libjnidispatch.so`; `x86_64` about 0.81 MB plus 0.12 MB.
+## Sign an agent action
 
-## Releases
+Pass wire JSON from an action builder, a fresh nonce, the network and an approved agent’s 32-byte secp256k1 key. `signAgentAction` accepts order, cancel, modify, set-referrer and agent-set-abstraction actions up to 256 KiB. It signs with no vault or expiry. Wallet approvals require the account wallet to sign their typed data separately.
 
-Pushing a tag `v<version>` (or `v<version>-rc.<n>`, published as a pre-release), where `<version>` is `outcome-hip4-uniffi`'s version, runs `.github/workflows/release.yml`: every quality gate, the iOS and Android builds and tests from scratch with no cache, then a GitHub Release with `OutcomeHip4FFI.xcframework.zip`, `outcome-hip4-android.zip`, `outcome-hip4.aar`, the two generated binding files, `vectors.zip` and `SHA256SUMS`. The release notes carry the `binaryTarget` snippet with its URL and SwiftPM checksum.
+In Swift, pass a mutable `Data` buffer and clear it after the synchronous call. In Kotlin, pass a **direct** `ByteBuffer`. Its bytes between `position()` and `limit()` must contain exactly the key. A heap buffer raises `IllegalArgumentException`; an invalid scalar raises an SDK invalid-key error. Keep the buffer reachable until the call returns and wipe it even on failure. For example, given an `actionJson`, `nonce` and an exclusively owned `key` buffer positioned for reading:
 
-The release checksums (the SwiftPM checksum of the XCFramework zip, and the sha256 of the Android zip and the AAR) come only from that CI run: the XCFramework is built on the macOS runner, the Android files on the Linux runner. Never take them from a local build. Each build is reproducible on its own OS, but the Android files built on macOS differ from those built on Linux, so a local checksum is not the published one.
+```kotlin
+val signed = try {
+    signAgentAction(actionJson, nonce, Network.TESTNET, key)
+} finally {
+    key.clear()
+    while (key.hasRemaining()) key.put(0.toByte())
+}
+```
 
-On a pull request, the iOS job runs only when the `ios-ci` label is on it: adding the label runs it once (`ios-label.yml`), and every later push runs it again while the label stays. A push to `main` runs the Rust and Android jobs but not the iOS job; apart from labelled pull requests, the iOS job runs on a release tag.
+The bindings borrow the key for the call. Wiping the app buffer does not erase other copies or all temporary values used by the signing library. The [Swift tests](swift/Tests/OutcomeHip4Tests/VectorTests.swift) exercise signing, invalid inputs and key slices.
+
+## Maintainers
+
+### Bindings and builds
+
+Build the phone crate with `-p outcome-hip4-uniffi`. A workspace-wide build also selects the [binding generator](uniffi-bindgen) and unifies its tooling dependencies. `just phone-tree-check` checks the phone targets for network and generator dependencies. After changing exported APIs or their doc comments, run `just bindings`. `just bindings-check` compares generated files with the checked-in Swift and Kotlin sources.
+
+| Platform | Prerequisites | Build and test from the repository root |
+| --- | --- | --- |
+| Apple | macOS, Xcode, Rust targets `aarch64-apple-ios`, `aarch64-apple-ios-sim`, `aarch64-apple-darwin` | `just ios-test` builds the XCFramework and runs Swift tests on the Mac and an iPhone simulator. `just ios --release-zip` packages the XCFramework and prints its checksum. |
+| Android | JDK 17, Android SDK 35, `cargo-ndk` 4.1.2, NDK `29.0.14206865`, Rust targets `aarch64-linux-android` and `x86_64-linux-android`. Set `JAVA_HOME`, `ANDROID_HOME` and `ANDROID_NDK_HOME`. | Start a device or emulator and run `just android-test` for JVM tests, APK alignment checks and device tests. `just android --release-zip` packages the AAR and native libraries. |
+
+Both builds remap source paths, reject binaries containing build-machine paths and compare generated bindings. Android packaging checks 16 KiB alignment. The [Gradle wrapper](android/gradle/wrapper/gradle-wrapper.properties) and [dependency verification metadata](android/gradle/verification-metadata.xml) pin checksums. After a dependency update, run `./gradlew --write-verification-metadata sha256 testDebugUnitTest assembleRelease assembleDebugAndroidTest` from `mobile/android` and review the diff. Gradle records the `aapt2` JAR for the host OS. Verify the SHA-256 hashes of the other OS variants against fresh Google Maven downloads before adding them to the metadata.
+
+### Releases
+
+Tag `v<version>` or `v<version>-rc.<n>` using the `outcome-hip4-uniffi` package version. The [release workflow](../.github/workflows/release.yml) builds and tests on clean runners and publishes the XCFramework zip, Android zip, AAR, generated binding files, parity vectors and `SHA256SUMS`. Use the checksums in that release. Local Android builds on macOS can differ from release artifacts built on Linux.
+
+The `ios-ci` pull request label enables the iOS job for the current head and subsequent pushes while the label is present. Pushes to `main` run Rust and Android checks. Release tags also run the iOS build.

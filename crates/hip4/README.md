@@ -1,37 +1,36 @@
 # outcome-hip4
 
-The network layer. Use it to read markets and accounts, trade outcome shares, submit deployer actions and stream market data. HTTP is blocking by default. The optional WebSocket client runs on Tokio. Use `read` for public queries and `events` for the catalog.
+Discover HIP-4 markets, read account positions and trade outcome shares. Public reads use blocking HTTP by default. Offline trading action builders and template parsing are available with `default-features = false`.
 
 ## Reading
 
 ```rust
 use outcome_hip4::read::InfoClient;
 
-let info = InfoClient::new("https://api.hyperliquid.xyz/info")?;
-let catalog = info.priced_event_catalog()?;          // events with side midpoints
-let positions = info.positions(account)?;            // named, marked outcome positions
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let info = InfoClient::new("https://api.hyperliquid.xyz/info")?;
+    for market in info.outcome_meta()?.outcomes {
+        println!("{} {}", market.outcome, market.name);
+    }
+    Ok(())
+}
 ```
 
-Enable `async` for `read::AsyncInfoClient` and `async,deployer` for `AsyncExchangeClient`. The async clients cover typed info reads and deployer submissions, including `submit_signed` for a signature obtained earlier. Retail trading and portfolio helpers use the blocking client. Run those on a blocking thread in a Tokio application.
+`priced_event_catalog` adds side midpoints to events. `positions(account)` marks holdings with exact decimal arithmetic and values an absent midpoint at zero. `position_updates` polls every ten seconds as you consume it. Info reads default to a 15-second timeout and an 8 MiB response limit. Enable `rewards` for public payout totals and periods.
+
+Enable `async` for typed reads with `read::AsyncInfoClient`, or `async,deployer` for deployment with `AsyncExchangeClient`. Retail trading and portfolio helpers use the blocking client. Run those on a blocking thread in a Tokio application.
 
 Attach a `read::Observer` with `with_observer` to record HTTP call outcomes and elapsed time. If an async submission future is dropped after transmission, reconcile the action before submitting again.
 
 ## Before you trade
 
-Signed requests need three things.
+To place a retail order:
 
 1. **A funded account.** This is the address that holds balances and positions. Fund it in the Hyperliquid app: the SDK has no deposit, transfer or withdrawal actions yet.
-2. **A key that signs for it.** Use either the account's own key or an API wallet (agent) the account has approved. Approve agents in the Hyperliquid app, once per network; the SDK can't approve them yet. Agents suit automation because they only sign trading actions. Transfers, withdrawals and builder-fee approvals need the account's own key.
+2. **A key that signs for it.** Use either the account's own key or an API wallet (agent) the account has approved. Approve agents once per network in the Hyperliquid app. For wallet integrations, `actions::ApproveAgent` builds the approval and its EIP-712 digest. Your app handles master-wallet signing and submission. Use the account wallet for builder-fee approvals.
 3. **A signing callback.** For a key held in the process, enable `local-signer` and use `LocalSigner`. For a hardware wallet, HSM or custodian, write a closure that returns `Signature::from_parts(r, s, v)`. Either way, the client recovers the signer before posting.
 
-```rust
-use outcome_hip4::signing::{Chain, Context, LocalSigner, NonceCounter};
-
-let signer = LocalSigner::from_hex(&std::fs::read_to_string(&key_file)?)?; // agent key
-let nonces = NonceCounter::new();                                         // one per signer
-let client = ExchangeClient::new(Chain::Testnet)?;
-client.place_limit(&order, Context::new(nonces.next()), signer.address(), signer.callback())?;
-```
+The [retail example](examples/retail.rs) shows local and external signing on testnet.
 
 Use the right address in each place:
 
@@ -52,7 +51,7 @@ The network is part of the signature. If `Chain` doesn't match the endpoint, the
 
 ## Trading
 
-`ExchangeClient::new(Chain)` targets the official exchange. `with_endpoint` takes any trusted URL. Every write takes a `Context` (nonce, plus an optional vault and expiry), the expected signer address and a `sign` callback. The client builds the action, computes the digest, calls `sign`, recovers the signer and checks it, then POSTs once.
+`ExchangeClient::new(Chain)` targets the official exchange. `with_endpoint` takes any trusted URL. Retail order calls take a `Context` (nonce, optional vault and expiry), the expected signer and a callback. The client verifies the signature before posting. For an already signed deployer action, use `submit_signed` with the original context and expected signer.
 
 | Need | API |
 | --- | --- |
@@ -66,7 +65,7 @@ The network is part of the signature. If `Chain` doesn't match the endpoint, the
 | Cancel everything at a deadline | `schedule_cancel(Some(ms))`, refreshed with each new nonce; `None` disarms it. Needs at least five seconds of lead time. |
 | Builder fees | `approve_builder_fee` (master wallet; zero revokes), `BuilderFee::with_splits`, `with_builder_fee`. Rates are tenths of a basis point. |
 | Split, merge or negate shares | `convert_shares(ShareConversion::…)`, with `MergeAmount::Exact` or `MergeAmount::All` |
-| Deployer actions | `submit` (revalidates the action first), `submit_activation` |
+| Deployer actions (`deployer` feature) | `submit`, `submit_signed`, `submit_activation`. See the [deployer guide](DEPLOYER.md). |
 | Check an order | `InfoClient::order_status(account, cloid)` |
 
 Batch calls sign one request and return a result per input, in input order. Some entries can succeed while others fail.
@@ -84,34 +83,21 @@ Batch calls sign one request and return a result per input, in input order. Some
 
 The client never retries a signed request and never follows redirects. A gateway error such as HTTP 502 or 429 leaves the submission unconfirmed even if its body reports a rejection.
 
-When updating from an earlier revision, add a fallback arm to exhaustive matches on `ExchangeError` and `read::Error`. Both enums are now non-exhaustive. Read timeouts have their own `read::Error::Timeout` variant.
-
 ## Streaming (`ws` feature)
 
-```rust
-use outcome_hip4::ws::{MarketStream, Subscription};
+From the workspace root, stream a book and recent trades until interrupted:
 
-let mut stream = MarketStream::new("wss://api.hyperliquid.xyz/ws");
-stream.subscribe(Subscription::Book { coin: "#120".into() }).await?;
-loop {
-    match stream.next_event().await {
-        Ok(event) => { /* … */ }
-        Err(err) => eprintln!("{err}"), // the next call reconnects
-    }
-}
+```sh
+cargo run -p outcome-hip4 --features ws --example stream -- BTC
 ```
 
 Subscriptions cover books, trades, candles, all mids, two-sided outcome prices, spot and perp asset contexts, and catalog changes. After a disconnect, the next read reconnects with capped backoff and restores the subscriptions. Each `Event::Connected` starts a new session: trades may have a gap, so refresh books, the account and the event catalog. Dropping the stream closes it. No background tasks are left running.
 
-`chart::PriceFeed` loads candle history and then updates live. It reloads history after a reconnect. Outcome bars are built from midpoints, so they carry no volume. Perp bars come from the exchange's candles.
+With both `http` and `ws`, `chart::PriceFeed` loads candle history and then updates live. It reloads history after a reconnect. Outcome bars are built from midpoints, so they carry no volume. Perp bars come from the exchange's candles.
 
-## Design
+## Offline templates and deployment
 
-- **Small, explicit transport.** 15-second timeouts, a 1 MiB limit on write responses, no redirects, no automatic retries.
-- **The caller owns keys and nonces.** The client never stores a key and signs only through the callback. `LocalSigner` and `NonceCounter` are conveniences from `signing`, not requirements.
-- **Validate before signing.** Prices, sizes, builder splits and deployer actions are checked before `sign` is called.
-
-See the [workspace feature table](../../README.md#crates-and-features) for offline, streaming, signing and deployment options.
+Use the [template guide](TEMPLATES.md) to render descriptions and decode deployed outcomes. Enable `deployer` to build registration and settlement actions offline. Keep the default HTTP feature to submit them. See the [workspace feature table](../../README.md#crates-and-features) for other combinations.
 
 ## Examples and tests
 
