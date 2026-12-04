@@ -27,9 +27,33 @@ The runner discovers a live outcome with a quoted side, prints both side mids (a
 
 ### One-time account setup
 
-1. Connect the wallet that owns your trading account to the Hyperliquid **testnet** app. It needs enough available quote balance for the chosen buy order. If you need test funds, check the [official faucet eligibility requirements](https://hyperliquid.gitbook.io/hyperliquid-docs/onboarding/testnet-faucet).
-2. From that account, approve a dedicated API wallet (agent) on the [testnet API wallet page](https://app.hyperliquid-testnet.xyz/API). `HL_TESTNET_ACCOUNT` is the funded account’s public `0x` address. The runner derives the agent’s address from its key and verifies the account association before signing.
-3. Save **the agent’s private key** in a file outside the checkout: one 32-byte hex key, for example `0x` followed by 64 hex digits. A trailing newline is fine. Restrict the file to your user (`chmod 600 /path/to/testnet-agent.key`). Set `HL_TESTNET_AGENT_KEY_FILE` to its path. Keep the master wallet key out of this workflow. Run one lifecycle at a time per agent.
+The **owner wallet** holds the test funds and approves the **API wallet** (agent). The test runner signs orders with the agent. Only the owner’s public address and the agent’s key file go into the runner.
+
+1. **Create or choose the owner wallet.** In an EVM wallet such as Rabby or MetaMask, create an account, back up its recovery phrase privately, and connect it to the [Hyperliquid testnet app](https://app.hyperliquid-testnet.xyz/). Copy its public address and set it in the shell you’ll use for the test:
+
+   ```sh
+   export HL_TESTNET_ACCOUNT='YOUR_OWNER_0x_ADDRESS'
+   ```
+
+2. **Fund the owner on testnet.** If the same address has previously deposited on Hyperliquid mainnet, it is eligible to claim mock USDC from the [testnet faucet](https://app.hyperliquid-testnet.xyz/drip). A freshly generated address alone does not qualify. For a fresh owner, arrange a transfer of testnet funds from an already funded Hyperliquid testnet account. Use the owner address as the recipient. [Faucet eligibility](https://hyperliquid.gitbook.io/hyperliquid-docs/onboarding/testnet-faucet)
+
+3. **Check the spendable spot balance.** Look up the quote token for your chosen outcome in the testnet app. If the faucet credited your perps balance, move the required amount to spot in the app. If the market uses a different quote token, such as USDH, exchange enough testnet USDC for that token. Then run:
+
+   ```sh
+   just testnet::account "$HL_TESTNET_ACCOUNT"
+   ```
+
+   Find the quote token under `Spot balances`. Its `total` minus `hold` should cover your intended buy and any exchange fees. This check uses only the public owner address.
+
+4. **Create and approve the agent.** With the owner connected, open the [testnet API wallet page](https://app.hyperliquid-testnet.xyz/API), generate a dedicated agent, save its private key, and sign the approval with the owner. Keep the owner’s private key in its wallet. Store only the agent key in a private file outside the checkout. The following creates an empty, owner-only file with a unique name. Open it in your editor and paste the agent key as a single line of 64 hex digits, optionally prefixed with `0x`.
+
+   ```sh
+   mkdir -p -m 700 "$HOME/.config/outcome-testnet"
+   export HL_TESTNET_AGENT_KEY_FILE="$(mktemp "$HOME/.config/outcome-testnet/agent.XXXXXXXX")"
+   vi "$HL_TESTNET_AGENT_KEY_FILE"
+   ```
+
+   Keep this file path for subsequent runs. The runner derives the signer address from the key and checks that Hyperliquid lists it as an agent of `HL_TESTNET_ACCOUNT` before signing. Run one lifecycle at a time per agent.
 
 ### Per-run inputs
 
@@ -38,8 +62,7 @@ The runner discovers a live outcome with a quoted side, prints both side mids (a
 3. Set a maximum combined notional in quote units, excluding fees. The runner checks `(original price + replacement price) × shares` against it before signing, so even fills racing with amendment stay within that notional budget.
 
 ```sh
-export HL_TESTNET_ACCOUNT='YOUR_FUNDED_TESTNET_ACCOUNT_ADDRESS'
-export HL_TESTNET_AGENT_KEY_FILE='/absolute/path/to/your/testnet-agent.key'
+# Use the owner address and agent key file from the one-time setup.
 export HL_TESTNET_OUTCOME='LIVE_OUTCOME_ID'
 export HL_TESTNET_SIDE='first'  # or second
 # Illustrative terms; choose them from the current book and your own budget.

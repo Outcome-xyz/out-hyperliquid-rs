@@ -131,7 +131,7 @@ Swift apps import `OutcomeHip4`. Kotlin apps use `xyz.outcome.hip4`. Both build 
 
 ## Live HIP-4 testnet checks
 
-Run `just testnet::read` to verify public HTTP and WebSocket market data. `just testnet::trade` checks a signed place, modify and cancel lifecycle using a funded testnet account. See the [runbook](TESTNET.md) for sizing, credentials and recovery by client order ID.
+Run `just testnet::read` to verify public HTTP and WebSocket market data. `just testnet::trade` checks a signed place, modify and cancel lifecycle using a funded testnet account. Start with the [wallet and funding setup](TESTNET.md#one-time-account-setup) to create an owner wallet, check its balance and authorize a trading agent.
 
 ## Development
 
