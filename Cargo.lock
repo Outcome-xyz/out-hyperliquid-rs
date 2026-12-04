@@ -1268,6 +1268,7 @@ dependencies = [
  "bigdecimal",
  "chrono",
  "futures-util",
+ "getrandom 0.4.3",
  "k256",
  "outcome-hip",
  "reqwest",

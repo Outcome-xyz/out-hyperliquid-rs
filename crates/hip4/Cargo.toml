@@ -32,6 +32,7 @@ alloy-primitives.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+getrandom = { version = "0.4", features = ["std"] }
 k256.workspace = true
 rmp-serde.workspace = true
 serde_json.workspace = true
@@ -98,3 +99,11 @@ required-features = ["http", "local-signer"]
 [[example]]
 name = "stream"
 required-features = ["ws"]
+
+[[example]]
+name = "testnet_read"
+required-features = ["http", "ws"]
+
+[[example]]
+name = "testnet_trade"
+required-features = ["http", "local-signer"]

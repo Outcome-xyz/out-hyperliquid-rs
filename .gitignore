@@ -11,3 +11,5 @@ mobile/android/local.properties
 crates/hip4/tests/parity/hip4/node_modules/
 mobile/android/.kotlin/
 .dist-android.*/
+
+.testnet-runs/

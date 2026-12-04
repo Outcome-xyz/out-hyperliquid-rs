@@ -339,3 +339,11 @@ doctor:
       fi
     done
     exit "$failed"
+
+# Live HIP-4 testnet checks. Neither recipe runs in CI.
+testnet-read:
+    cargo run --locked -p outcome-hip4 --features ws --example testnet_read
+
+# Signed retail lifecycle; requires the explicit limits and agent in TESTNET.md.
+testnet-trade:
+    cargo run --locked -p outcome-hip4 --features local-signer --example testnet_trade

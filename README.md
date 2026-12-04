@@ -127,6 +127,10 @@ Swift apps import `OutcomeHip4`. Kotlin apps use `xyz.outcome.hip4`. Both build 
 - **Order inputs are checked before signing.** HIP-4 order builders validate prices and sizes and encode decimal amounts in canonical form. Wire types lowercase addresses where the exchange expects address strings.
 - **Trading behaviour is checked against the TypeScript SDK.** The [parity matrix](PARITY.md) distinguishes fixture coverage from flows exercised on testnet.
 
+## Live HIP-4 testnet checks
+
+Run `just testnet-read` to verify public HTTP and WebSocket market data. `just testnet-trade` checks a signed place, modify and cancel lifecycle using a funded testnet account. See the [runbook](TESTNET.md) for sizing, credentials and recovery by client order ID.
+
 ## Development
 
 ```sh
