@@ -71,7 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 Prices, sizes and balances use decimal strings. Enable `async` for nonblocking reads with `read::AsyncInfoClient`.
 
-## Examples
+### Examples
 
 Run these public reads from the repository root. Stop a live stream with Ctrl-C.
 
