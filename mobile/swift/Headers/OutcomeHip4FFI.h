@@ -294,6 +294,21 @@ RustBuffer uniffi_outcome_hip4_uniffi_fn_func_core_version(RustCallStatus *_Nonn
 RustBuffer uniffi_outcome_hip4_uniffi_fn_func_format_outcome_price(RustBuffer price, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_FN_FUNC_KECCAK256
+#define UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_FN_FUNC_KECCAK256
+RustBuffer uniffi_outcome_hip4_uniffi_fn_func_keccak256(RustBuffer data, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_FN_FUNC_RECOVER_ADDRESS
+#define UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_FN_FUNC_RECOVER_ADDRESS
+RustBuffer uniffi_outcome_hip4_uniffi_fn_func_recover_address(RustBuffer signature, RustBuffer message_hash, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_FN_FUNC_RECOVER_PUBLIC_KEY
+#define UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_FN_FUNC_RECOVER_PUBLIC_KEY
+RustBuffer uniffi_outcome_hip4_uniffi_fn_func_recover_public_key(RustBuffer signature, RustBuffer message_hash, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_FN_FUNC_SIGN_AGENT_ACTION
 #define UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_FN_FUNC_SIGN_AGENT_ACTION
 RustBuffer uniffi_outcome_hip4_uniffi_fn_func_sign_agent_action(RustBuffer action_json, uint64_t nonce, RustBuffer network, ForeignBytes key, RustCallStatus *_Nonnull out_status
@@ -616,6 +631,24 @@ uint16_t uniffi_outcome_hip4_uniffi_checksum_func_core_version(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_CHECKSUM_FUNC_FORMAT_OUTCOME_PRICE
 #define UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_CHECKSUM_FUNC_FORMAT_OUTCOME_PRICE
 uint16_t uniffi_outcome_hip4_uniffi_checksum_func_format_outcome_price(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_CHECKSUM_FUNC_KECCAK256
+#define UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_CHECKSUM_FUNC_KECCAK256
+uint16_t uniffi_outcome_hip4_uniffi_checksum_func_keccak256(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_CHECKSUM_FUNC_RECOVER_ADDRESS
+#define UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_CHECKSUM_FUNC_RECOVER_ADDRESS
+uint16_t uniffi_outcome_hip4_uniffi_checksum_func_recover_address(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_CHECKSUM_FUNC_RECOVER_PUBLIC_KEY
+#define UNIFFI_FFIDEF_UNIFFI_OUTCOME_HIP4_UNIFFI_CHECKSUM_FUNC_RECOVER_PUBLIC_KEY
+uint16_t uniffi_outcome_hip4_uniffi_checksum_func_recover_public_key(void
     
 );
 #endif

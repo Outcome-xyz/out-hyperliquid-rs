@@ -39,6 +39,36 @@ val signed = try {
 
 The bindings borrow the key for the call. Wiping the app buffer does not erase other copies or all temporary values used by the signing library. The [Swift tests](swift/Tests/OutcomeHip4Tests/VectorTests.swift) exercise signing, invalid inputs and key slices.
 
+## CryptoProvider for WalletConnect
+
+WalletConnect’s Swift SDKs (reown-swift: WalletKit, AppKit, Sign) ask the app for a `CryptoProvider` with two methods, `keccak256(_:)` and `recoverPubKey(signature:message:)`. The library implements both, so the app needs no other crypto library. `recoverPubKey` is given the EIP-191 prefixed message, not its hash, and must return the 64-byte public key `X ‖ Y` without the `0x04` prefix: WalletConnect’s verifier hashes those 64 bytes into the address. `recoverPublicKey` returns exactly that from a 65-byte `r ‖ s ‖ v` signature (`v` 0, 1, 27 or 28; high `s` accepted) and the 32-byte hash.
+
+```swift
+// Inside the struct, `keccak256` names its own member, so the library's function is
+// called as `OutcomeHip4.keccak256(data:)`.
+import OutcomeHip4
+import WalletConnectSigner
+
+struct OutcomeCryptoProvider: CryptoProvider {
+    func recoverPubKey(signature: EthereumSignature, message: Data) throws -> Data {
+        try recoverPublicKey(
+            signature: Data(signature.r + signature.s + [signature.v]),
+            messageHash: OutcomeHip4.keccak256(data: message))
+    }
+
+    func keccak256(_ data: Data) -> Data {
+        OutcomeHip4.keccak256(data: data)
+    }
+}
+```
+
+Pass it as `crypto:` where the SDK is configured. The Kotlin SDK (reown-kotlin) has no such interface and verifies signatures itself, but the same functions are there for the app’s own checks, such as confirming which wallet signed a message:
+
+```kotlin
+val digest = keccak256(prefixedMessage)
+val signer = recoverAddress(signature, digest) // "0x" + 40 lowercase hex digits
+```
+
 ## Maintainers
 
 ### Bindings and builds
