@@ -89,6 +89,7 @@ info["AvailableLibraries"].sort(key=lambda lib: lib["LibraryIdentifier"])
 with open(path, "wb") as f:
     plistlib.dump(info, f, sort_keys=True)
 ' "$xcframework/Info.plist"
+cp LICENSE "$xcframework/LICENSE"
 echo "built    mobile/swift/$name.xcframework"
 
 # The vector files the Swift tests read, from where the Rust tests read them.

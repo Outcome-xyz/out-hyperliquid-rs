@@ -127,12 +127,16 @@ pins:
 fmt:
     cargo fmt --all
 
-# Dry-run publishing the crates that can be checked. Uploads nothing.
+# Verify all publishable crates and their packaged license notices.
 publish-check:
     #!/usr/bin/env zsh
     set -euo pipefail
-    cargo publish --locked --dry-run -p outcome-hip
-    print "Publish outcome-hip before packaging outcome-hip3 and outcome-hip4 against the registry."
+    cargo publish --locked --dry-run -p outcome-hip -p outcome-hip3 -p outcome-hip4
+    target=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.target_directory')
+    for crate in outcome-hip outcome-hip3 outcome-hip4; do
+      version=$(cargo pkgid -p "$crate" | sed 's/.*[#@]//')
+      tar -xzOf "$target/package/tmp-crate/$crate-$version.crate" "$crate-$version/LICENSE" | cmp LICENSE -
+    done
 
 # Verify the local toolchain has what the recipes above need.
 doctor:

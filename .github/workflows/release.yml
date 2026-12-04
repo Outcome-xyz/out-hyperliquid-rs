@@ -30,6 +30,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  security:
+    uses: ./.github/workflows/security.yml
+
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -83,6 +86,8 @@ jobs:
       - name: just ci
         run: just ci
 
+      - run: just publish-check
+
       # As in ci.yml: each package on its own, so no test passes only through features
       # another package's dev-dependencies turn on.
       - name: Tests of the phone library and the signer, each on its own
@@ -97,7 +102,7 @@ jobs:
       release-artefacts: true
 
   publish:
-    needs: [verify, mobile]
+    needs: [verify, mobile, security]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -128,7 +133,9 @@ jobs:
             release/
           # The vectors both test suites run, flat and reproducible (fixed mtimes, sorted
           # entries, no extra attributes).
+          cp LICENSE release/
           mkdir vectors
+          cp LICENSE vectors/
           cp crates/hip4/tests/parity/trading-vectors.json \
             crates/hip4/tests/parity/hip4/vectors/l1-actions.json \
             crates/hip4/tests/parity/hip4/vectors/user-signed.json \
@@ -139,6 +146,10 @@ jobs:
             find . -exec env TZ=UTC touch -h -t 200001010000.00 {} +
             find . -type f | sed 's|^\./||' | LC_ALL=C sort | TZ=UTC zip -q -X -D ../release/vectors.zip -@
           )
+          unzip -p release/OutcomeHip4FFI.xcframework.zip OutcomeHip4FFI.xcframework/LICENSE | cmp LICENSE -
+          unzip -p release/outcome-hip4-android.zip LICENSE | cmp LICENSE -
+          unzip -p release/outcome-hip4.aar assets/outcome-hip4-LICENSE | cmp LICENSE -
+          unzip -p release/vectors.zip LICENSE | cmp LICENSE -
           # SwiftPM's checksum is the zip's sha256; the iOS job computed it with SwiftPM itself.
           swiftpm_checksum=$(cat artefacts/ios/OutcomeHip4FFI.xcframework.zip.swiftpm-checksum)
           zip_sha256=$(sha256sum release/OutcomeHip4FFI.xcframework.zip | cut -d' ' -f1)
@@ -147,7 +158,7 @@ jobs:
             exit 1
           fi
           # Named files, so the sums file never lists itself.
-          (cd release && sha256sum -- *.zip *.aar *.swift *.kt > SHA256SUMS)
+          (cd release && sha256sum -- LICENSE *.zip *.aar *.swift *.kt > SHA256SUMS)
           cat release/SHA256SUMS
 
       - name: Write the release notes
@@ -216,4 +227,5 @@ jobs:
             release/OutcomeHip4.swift \
             release/outcome_hip4_uniffi.kt \
             release/vectors.zip \
+            release/LICENSE \
             release/SHA256SUMS

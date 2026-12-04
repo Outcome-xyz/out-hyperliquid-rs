@@ -92,12 +92,13 @@ if ((release_zip)); then
   stage=$(mktemp -d)
   # Reproducible: fixed mtimes, sorted entries, no extra attributes.
   mkdir -p "$stage/kotlin/xyz/outcome/hip4"
+  cp LICENSE "$stage/LICENSE"
   cp -R "$jni_libs" "$stage/jniLibs"
   cp mobile/android/src/main/kotlin/xyz/outcome/hip4/outcome_hip4_uniffi.kt "$stage/kotlin/xyz/outcome/hip4/"
   (
     cd "$stage"
     find . -exec env TZ=UTC touch -h -t 200001010000.00 {} +
-    find jniLibs kotlin -type f | LC_ALL=C sort | TZ=UTC zip -q -X -D "$out/outcome-hip4-android.zip" -@
+    find LICENSE jniLibs kotlin -type f | LC_ALL=C sort | TZ=UTC zip -q -X -D "$out/outcome-hip4-android.zip" -@
   )
   cp "$aar" "$out/outcome-hip4.aar"
 
