@@ -24,4 +24,6 @@ class VectorsJvmTest {
     @Test fun oversizedActionJsonThrowsInputTooLarge() = VectorChecks.oversizedActionJsonThrowsInputTooLarge(read)
 
     @Test fun unsupportedActionTypeThrows() = VectorChecks.unsupportedActionTypeThrows(read)
+
+    @Test fun cryptoProviderVectors() = VectorChecks.cryptoProviderVectors()
 }

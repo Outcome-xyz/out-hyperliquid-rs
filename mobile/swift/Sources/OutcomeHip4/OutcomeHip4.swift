@@ -1873,6 +1873,60 @@ public func formatOutcomePrice(price: String)throws  -> String  {
 })
 }
 /**
+ * The Keccak-256 hash of `data`: 32 bytes.
+ *
+ * Infallible, as `WalletConnect`'s `CryptoProvider.keccak256` is: hashing reads nothing, so
+ * the text cap of the other functions does not apply.
+ */
+public func keccak256(data: Data) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_outcome_hip4_uniffi_fn_func_keccak256(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+/**
+ * The address that signed `message_hash`: `0x` and 40 lowercase hex digits. Takes the same
+ * input as [`recover_public_key`].
+ *
+ * # Errors
+ *
+ * As [`recover_public_key`].
+ */
+public func recoverAddress(signature: Data, messageHash: Data)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_outcome_hip4_uniffi_fn_func_recover_address(
+        FfiConverterData.lower(signature),
+        FfiConverterData.lower(messageHash),uniffiCallStatus
+    )
+})
+}
+/**
+ * The public key that signed `message_hash`: 64 bytes, `X ‖ Y`, uncompressed and without
+ * the `0x04` prefix, which is what `WalletConnect`'s `CryptoProvider.recoverPubKey` returns
+ * (its verifier hashes these 64 bytes into the address).
+ *
+ * `signature` is 65 bytes, `r ‖ s ‖ v`, with `v` 0, 1, 27 or 28; a high `s` is accepted.
+ * `message_hash` is the 32-byte digest that was signed, not the message: for a
+ * `personal_sign` message, the Keccak-256 of the EIP-191 prefixed message.
+ *
+ * # Errors
+ *
+ * [`CoreError::InvalidInput`] if a length is wrong, `v` is another value, `r` or `s` is zero
+ * or not below the group order, or no key recovers. The reason never carries input bytes.
+ */
+public func recoverPublicKey(signature: Data, messageHash: Data)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_outcome_hip4_uniffi_fn_func_recover_public_key(
+        FfiConverterData.lower(signature),
+        FfiConverterData.lower(messageHash),uniffiCallStatus
+    )
+})
+}
+/**
  * Signs an agent action with the agent key, for `network`, under `nonce`.
  *
  * `action_json` is read by the strict reader: it must be the wire form of an `order`,
@@ -1947,6 +2001,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_outcome_hip4_uniffi_checksum_func_format_outcome_price() != 14174) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_outcome_hip4_uniffi_checksum_func_keccak256() != 9867) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_outcome_hip4_uniffi_checksum_func_recover_address() != 57677) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_outcome_hip4_uniffi_checksum_func_recover_public_key() != 19799) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_outcome_hip4_uniffi_checksum_func_sign_agent_action() != 35872) {

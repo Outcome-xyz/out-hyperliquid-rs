@@ -282,6 +282,44 @@ object VectorChecks {
 
     private fun network(vector: JSONObject) = if (bool(vector, "isMainnet")) Network.MAINNET else Network.TESTNET
 
+    // CryptoProvider (WalletConnect)
+
+    /**
+     * WalletConnect's own EIP-191 vector (reown-swift `EIP191VerifierTests`): the prefixed
+     * message is hashed, the 64-byte key recovered, and its hash's last 20 bytes are the signer.
+     * Also: `v` 0/1 equals 27/28, and malformed signatures throw `InvalidInput`.
+     */
+    fun cryptoProviderVectors() {
+        assertEquals(
+            "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45",
+            hex(keccak256("abc".toByteArray())),
+        )
+        val signer = "15bca56b6e2728aec2532df9d436bd1600e86688"
+        val digest = keccak256("\u0019Ethereum Signed Message:\n7Message".toByteArray())
+        val signature = bytes(
+            "66121e60cccc01fbf7fcba694a1e08ac5db35fb4ec6c045bedba7860445b95c0" +
+                "21cad2c595f0bf68ff896964c7c02bb2f3a3e9540e8e4595c98b737ce264cc541b",
+        )
+        val publicKey = recoverPublicKey(signature, digest)
+        assertEquals(64, publicKey.size)
+        assertEquals(signer, hex(keccak256(publicKey).copyOfRange(12, 32)))
+        assertEquals("0x$signer", recoverAddress(signature, digest))
+        val zeroBased = signature.copyOf().also { it[64] = 0 }
+        assertTrue(publicKey.contentEquals(recoverPublicKey(zeroBased, digest)))
+        for (bad in listOf(signature.copyOf(64), signature.copyOf().also { it[64] = 2 }, ByteArray(65))) {
+            try {
+                recoverPublicKey(bad, digest)
+                fail("a malformed signature was accepted")
+            } catch (expected: CoreException.InvalidInput) {
+                // Expected.
+            }
+        }
+    }
+
+    private fun bytes(text: String) = ByteArray(text.length / 2) { i -> text.substring(2 * i, 2 * i + 2).toInt(16).toByte() }
+
+    private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
     // Keys
 
     private fun agentKeyBytes(file: JSONObject): ByteArray {

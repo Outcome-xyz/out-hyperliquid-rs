@@ -8,6 +8,9 @@
 //! the strict reader and signs it under a nonce and nothing else (no vault, no expiry).
 //! No function signs an arbitrary digest.
 //!
+//! [`keccak256`], [`recover_public_key`] and [`recover_address`] are the two primitives
+//! `WalletConnect`'s Swift `CryptoProvider` asks for, so an app needs no other crypto library.
+//!
 //! The generated Swift module is `OutcomeHip4` (C module `OutcomeHip4FFI`) and the Kotlin
 //! package is `xyz.outcome.hip4`; see `uniffi.toml`.
 //!
@@ -535,6 +538,95 @@ pub fn format_outcome_price(price: &str) -> Result<String, CoreError> {
 #[uniffi::export]
 pub fn agent_address(key: &[u8]) -> Result<String, CoreError> {
     Ok(hex::encode_prefixed(outcome_hip4::signer::address_of(key)?))
+}
+
+/// The Keccak-256 hash of `data`: 32 bytes.
+///
+/// Infallible, as `WalletConnect`'s `CryptoProvider.keccak256` is: hashing reads nothing, so
+/// the text cap of the other functions does not apply.
+#[must_use]
+#[uniffi::export]
+pub fn keccak256(data: Vec<u8>) -> Vec<u8> {
+    alloy_primitives::keccak256(data).to_vec()
+}
+
+/// Reads a 65-byte `r ‖ s ‖ v` signature and a 32-byte prehash, and recovers the signer's
+/// public key. Error reasons are fixed text: no input byte is echoed.
+fn recover_key(
+    signature: &[u8],
+    message_hash: &[u8],
+) -> Result<k256::ecdsa::VerifyingKey, CoreError> {
+    let reason = |text: &str| invalid(text.to_owned());
+    let signature: &[u8; 65] = signature
+        .try_into()
+        .map_err(|_| reason("the signature is not 65 bytes (r, s, v)"))?;
+    if message_hash.len() != 32 {
+        return Err(reason("the message hash is not 32 bytes"));
+    }
+    let odd = match signature[64] {
+        0 | 27 => false,
+        1 | 28 => true,
+        _ => return Err(reason("the signature's v is not 0, 1, 27 or 28")),
+    };
+    let r: [u8; 32] = signature[..32].try_into().map_err(|_| reason("bad r"))?;
+    let s: [u8; 32] = signature[32..64].try_into().map_err(|_| reason("bad s"))?;
+    // Refuses r or s that is zero or not below the group order.
+    let parsed = k256::ecdsa::Signature::from_scalars(r, s)
+        .map_err(|_| reason("the signature's r or s is zero or out of range"))?;
+    // A high `s` is valid ECDSA, and wallets do return it: recovered through its low twin,
+    // whose parity is flipped.
+    let low = parsed.normalize_s();
+    let parity = odd ^ (low != parsed);
+    k256::ecdsa::VerifyingKey::recover_from_prehash(
+        message_hash,
+        &low,
+        k256::ecdsa::RecoveryId::new(parity, false),
+    )
+    .map_err(|_| reason("no public key recovers from the signature"))
+}
+
+/// The public key that signed `message_hash`: 64 bytes, `X ‖ Y`, uncompressed and without
+/// the `0x04` prefix, which is what `WalletConnect`'s `CryptoProvider.recoverPubKey` returns
+/// (its verifier hashes these 64 bytes into the address).
+///
+/// `signature` is 65 bytes, `r ‖ s ‖ v`, with `v` 0, 1, 27 or 28; a high `s` is accepted.
+/// `message_hash` is the 32-byte digest that was signed, not the message: for a
+/// `personal_sign` message, the Keccak-256 of the EIP-191 prefixed message.
+///
+/// # Errors
+///
+/// [`CoreError::InvalidInput`] if a length is wrong, `v` is another value, `r` or `s` is zero
+/// or not below the group order, or no key recovers. The reason never carries input bytes.
+// Owned, not borrowed: a borrowed `&[u8]` would be a direct `ByteBuffer` in Kotlin, which is
+// right for the key but awkward for a public signature. `Vec<u8>` is `ByteArray` / `Data`.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI maps Vec<u8> to ByteArray"
+)]
+#[uniffi::export]
+pub fn recover_public_key(signature: Vec<u8>, message_hash: Vec<u8>) -> Result<Vec<u8>, CoreError> {
+    let key = recover_key(&signature, &message_hash)?;
+    Ok(key.to_sec1_point(false).as_bytes()[1..].to_vec())
+}
+
+/// The address that signed `message_hash`: `0x` and 40 lowercase hex digits. Takes the same
+/// input as [`recover_public_key`].
+///
+/// # Errors
+///
+/// As [`recover_public_key`].
+// Owned, not borrowed: a borrowed `&[u8]` would be a direct `ByteBuffer` in Kotlin, which is
+// right for the key but awkward for a public signature. `Vec<u8>` is `ByteArray` / `Data`.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI maps Vec<u8> to ByteArray"
+)]
+#[uniffi::export]
+pub fn recover_address(signature: Vec<u8>, message_hash: Vec<u8>) -> Result<String, CoreError> {
+    let key = recover_key(&signature, &message_hash)?;
+    Ok(hex::encode_prefixed(Address::from_raw_public_key(
+        &key.to_sec1_point(false).as_bytes()[1..],
+    )))
 }
 
 /// This library's version, the same as its release tag without the `v`.

@@ -752,6 +752,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_outcome_hip4_uniffi_checksum_func_format_outcome_price(
     ): Int
+    external fun uniffi_outcome_hip4_uniffi_checksum_func_keccak256(
+    ): Int
+    external fun uniffi_outcome_hip4_uniffi_checksum_func_recover_address(
+    ): Int
+    external fun uniffi_outcome_hip4_uniffi_checksum_func_recover_public_key(
+    ): Int
     external fun uniffi_outcome_hip4_uniffi_checksum_func_sign_agent_action(
     ): Int
     external fun ffi_outcome_hip4_uniffi_uniffi_contract_version(
@@ -789,6 +795,12 @@ internal object UniffiLib {
     external fun uniffi_outcome_hip4_uniffi_fn_func_core_version(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_outcome_hip4_uniffi_fn_func_format_outcome_price(`price`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_outcome_hip4_uniffi_fn_func_keccak256(`data`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_outcome_hip4_uniffi_fn_func_recover_address(`signature`: RustBuffer.ByValue,`messageHash`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_outcome_hip4_uniffi_fn_func_recover_public_key(`signature`: RustBuffer.ByValue,`messageHash`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_outcome_hip4_uniffi_fn_func_sign_agent_action(`actionJson`: RustBuffer.ByValue,`nonce`: Long,`network`: RustBuffer.ByValue,`key`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -939,6 +951,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_format_outcome_price() and 0xFFFF) != 14174) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_keccak256() and 0xFFFF) != 9867) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_recover_address() and 0xFFFF) != 57677) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_recover_public_key() and 0xFFFF) != 19799) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_sign_agent_action() and 0xFFFF) != 35872) {
@@ -2268,6 +2289,71 @@ public object FfiConverterSequenceTypeSubBuilderInput: FfiConverterRustBuffer<Li
     
         
         FfiConverterString.lower(`price`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The Keccak-256 hash of `data`: 32 bytes.
+         *
+         * Infallible, as `WalletConnect`'s `CryptoProvider.keccak256` is: hashing reads nothing, so
+         * the text cap of the other functions does not apply.
+         */ fun `keccak256`(`data`: kotlin.ByteArray): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_outcome_hip4_uniffi_fn_func_keccak256(
+    
+        
+        FfiConverterByteArray.lower(`data`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The address that signed `message_hash`: `0x` and 40 lowercase hex digits. Takes the same
+         * input as [`recover_public_key`].
+         *
+         * # Errors
+         *
+         * As [`recover_public_key`].
+         */
+    @Throws(CoreException::class) fun `recoverAddress`(`signature`: kotlin.ByteArray, `messageHash`: kotlin.ByteArray): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_outcome_hip4_uniffi_fn_func_recover_address(
+    
+        
+        FfiConverterByteArray.lower(`signature`),
+        FfiConverterByteArray.lower(`messageHash`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The public key that signed `message_hash`: 64 bytes, `X ‖ Y`, uncompressed and without
+         * the `0x04` prefix, which is what `WalletConnect`'s `CryptoProvider.recoverPubKey` returns
+         * (its verifier hashes these 64 bytes into the address).
+         *
+         * `signature` is 65 bytes, `r ‖ s ‖ v`, with `v` 0, 1, 27 or 28; a high `s` is accepted.
+         * `message_hash` is the 32-byte digest that was signed, not the message: for a
+         * `personal_sign` message, the Keccak-256 of the EIP-191 prefixed message.
+         *
+         * # Errors
+         *
+         * [`CoreError::InvalidInput`] if a length is wrong, `v` is another value, `r` or `s` is zero
+         * or not below the group order, or no key recovers. The reason never carries input bytes.
+         */
+    @Throws(CoreException::class) fun `recoverPublicKey`(`signature`: kotlin.ByteArray, `messageHash`: kotlin.ByteArray): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_outcome_hip4_uniffi_fn_func_recover_public_key(
+    
+        
+        FfiConverterByteArray.lower(`signature`),
+        FfiConverterByteArray.lower(`messageHash`),_status)
 }
     )
     }

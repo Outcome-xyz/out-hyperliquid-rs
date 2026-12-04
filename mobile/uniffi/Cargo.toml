@@ -33,6 +33,8 @@ module_name_repetitions = "allow"
 [dependencies]
 outcome-hip4 = { version = "0.1.0", path = "../../crates/hip4", default-features = false, features = ["local-signer"] }
 alloy-primitives.workspace = true
+# Already in the phone library through the signer; named here for public key recovery.
+k256.workspace = true
 serde.workspace = true
 # Not the workspace entry, which turns `preserve_order` on for the HTTP client: no code here
 # depends on the order of a JSON object's keys (the strict reader compares values, which

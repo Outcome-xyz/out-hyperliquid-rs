@@ -1285,6 +1285,7 @@ name = "outcome-hip4-uniffi"
 version = "0.1.0"
 dependencies = [
  "alloy-primitives",
+ "k256",
  "outcome-hip4",
  "serde",
  "serde_json",
