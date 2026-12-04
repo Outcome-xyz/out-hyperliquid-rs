@@ -153,6 +153,11 @@ doctor:
       print "missing  cargo-deny (cargo install --locked cargo-deny --version 0.21.0)"
       failed=1
     fi
+    if command -v cast >/dev/null; then
+      print "ok       Foundry cast (just testnet::create-owner)"
+    else
+      print "optional Foundry cast for just testnet::create-owner (install with just testnet::tools or see TESTNET_ACCOUNT.md)"
+    fi
     # Only `just parity::python-check` needs this, and it builds its own throwaway venv.
     print "note     the reference SDK is installed on demand by: just parity::python-check"
     # Only `just parity::hip4-check` needs Node; it installs the pinned packages itself.

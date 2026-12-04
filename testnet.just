@@ -4,11 +4,21 @@ set shell := ["zsh", "-cu"]
 read:
     cargo run --locked -p outcome-hip4 --features ws --example testnet_read
 
+# Install Foundry with Homebrew if the CLI wallet tool is missing.
+tools:
+    #!/usr/bin/env zsh
+    set -eu
+    if ! command -v cast >/dev/null; then
+      command -v brew >/dev/null || { print -u2 "Homebrew unavailable. Install Foundry using the instructions in TESTNET_ACCOUNT.md."; exit 1; }
+      brew install foundry
+    fi
+    cast --version
+
 # Create a password-encrypted testnet owner keystore with Foundry's cast.
 create-owner:
     #!/usr/bin/env zsh
     set -eu
-    command -v cast >/dev/null || { print -u2 "Install Foundry's cast to create an encrypted keystore."; exit 1; }
+    command -v cast >/dev/null || { print -u2 "Missing Foundry cast. Run just testnet::tools or see TESTNET_ACCOUNT.md."; exit 1; }
     umask 077
     dir="$HOME/.config/outcome-testnet"
     mkdir -p "$dir"

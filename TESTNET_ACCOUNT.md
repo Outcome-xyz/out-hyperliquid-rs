@@ -12,7 +12,7 @@ Run SDK commands from the directory containing `testnet.just`. Use the same shel
 | Create an owner and approve an agent in the app | A browser with a compatible EVM wallet. For the optional CLI owner, also install Foundry’s `cast` and use a wallet that can import its encrypted JSON file. |
 | Fund the owner | Faucet eligibility or a funded testnet sender. The optional clearing transfer requires a configured `outcome-clearing` checkout with its `wallet.just`, Cargo, `cast`, and access to the funded sender’s encrypted keystore and password. |
 
-List this SDK’s recipes with `just --list testnet`. For the CLI owner path, check `cast --version`; the two-argument keystore command below was verified with Foundry 1.9.0.
+List the recipes with `just --list testnet`. For the CLI owner path, run `just testnet::tools`. It prints the installed `cast` version, using Homebrew to install Foundry if `cast` is missing. Without Homebrew, follow the [Foundry installation guide](https://www.getfoundry.sh/introduction/installation/). The keystore command below was verified with Foundry 1.9.0. `just doctor` reports whether `cast` is on your path. All wallet and testnet steps here work without `jq`.
 
 ## Set up the owner and agent
 
