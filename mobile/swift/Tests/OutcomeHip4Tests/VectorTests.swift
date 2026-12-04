@@ -363,6 +363,15 @@ final class VectorTests: XCTestCase {
         var zeroBased = signature
         zeroBased[64] = 0
         XCTAssertEqual(try recoverPublicKey(signature: zeroBased, messageHash: digest), publicKey)
+        // The README's adapter, run as WalletConnect's EIP191Verifier runs it: the prefixed
+        // message in, the signer as the last 20 bytes of the key's hash out.
+        let provider = ReadmeCryptoProvider()
+        let message = Data("\u{19}Ethereum Signed Message:\n7Message".utf8)
+        let recovered = try provider.recoverPubKey(
+            signature: ReownSignature(
+                v: 0, r: [UInt8](signature.prefix(32)), s: [UInt8](signature[32 ..< 64])),
+            message: message)
+        XCTAssertEqual(provider.keccak256(recovered).suffix(20), try hexBytes(signer))
         var badV = signature
         badV[64] = 2
         for bad in [signature.prefix(64), badV, Data(count: 65)] {
@@ -370,5 +379,28 @@ final class VectorTests: XCTestCase {
                 guard case CoreError.InvalidInput = error else { return XCTFail("\(error)") }
             }
         }
+    }
+}
+
+/// The shape of reown-swift's `EthereumSignature` (`v` already 0 or 1, as its
+/// `init(serialized:)` leaves it).
+private struct ReownSignature {
+    let v: UInt8
+    let r: [UInt8]
+    let s: [UInt8]
+}
+
+/// The `CryptoProvider` adapter of mobile/README.md, with the same member names and bodies, so
+/// the README's code is compiled here (inside it, `keccak256` names the member, hence
+/// `OutcomeHip4.keccak256(data:)`).
+private struct ReadmeCryptoProvider {
+    func recoverPubKey(signature: ReownSignature, message: Data) throws -> Data {
+        try recoverPublicKey(
+            signature: Data(signature.r + signature.s + [signature.v]),
+            messageHash: OutcomeHip4.keccak256(data: message))
+    }
+
+    func keccak256(_ data: Data) -> Data {
+        OutcomeHip4.keccak256(data: data)
     }
 }

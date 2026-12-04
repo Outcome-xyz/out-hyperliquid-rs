@@ -108,12 +108,19 @@ fn a_high_s_twin_recovers_the_same_key() {
     assert_eq!(recover_public_key(high, digest).unwrap(), public);
 }
 
-const REASONS: [&str; 4] = [
-    "the signature is not 65 bytes (r, s, v)",
-    "the message hash is not 32 bytes",
-    "the signature's v is not 0, 1, 27 or 28",
-    "the signature's r or s is zero or out of range",
-];
+const LENGTH: &str = "the signature is not 65 bytes (r, s, v)";
+const HASH: &str = "the message hash is not 32 bytes";
+const V: &str = "the signature's v is not 0, 1, 27 or 28";
+const RANGE: &str = "the signature's r or s is zero or out of range";
+const NO_KEY: &str = "no public key recovers from the signature";
+
+/// 5 is below the group order but is not the x of a curve point (5³ + 7 is not a square
+/// mod p), so no `R`, and no key, recovers from an `r` of 5.
+fn r_off_the_curve() -> [u8; 32] {
+    let mut r = [0u8; 32];
+    r[31] = 5;
+    r
+}
 
 #[test]
 fn malformed_input_is_refused_without_echoing_bytes() {
@@ -124,26 +131,30 @@ fn malformed_input_is_refused_without_echoing_bytes() {
         out
     };
     let cases = [
-        (signature[..64].to_vec(), digest.clone()),
-        ([signature.as_slice(), &[0]].concat(), digest.clone()),
-        (Vec::new(), digest.clone()),
-        (signature.clone(), digest[..31].to_vec()),
-        (signature.clone(), [digest.as_slice(), &[0]].concat()),
-        (with(64, &[2]), digest.clone()),
-        (with(64, &[29]), digest.clone()),
-        (with(64, &[37]), digest.clone()),
-        (with(0, &[0; 32]), digest.clone()),
-        (with(32, &[0; 32]), digest.clone()),
-        (with(0, &N), digest.clone()),
-        (with(32, &N), digest.clone()),
-        (with(0, &[0xff; 32]), digest.clone()),
+        (signature[..64].to_vec(), digest.clone(), LENGTH),
+        (
+            [signature.as_slice(), &[0]].concat(),
+            digest.clone(),
+            LENGTH,
+        ),
+        (Vec::new(), digest.clone(), LENGTH),
+        (signature.clone(), digest[..31].to_vec(), HASH),
+        (signature.clone(), [digest.as_slice(), &[0]].concat(), HASH),
+        (with(64, &[2]), digest.clone(), V),
+        (with(64, &[29]), digest.clone(), V),
+        (with(64, &[37]), digest.clone(), V),
+        (with(0, &[0; 32]), digest.clone(), RANGE),
+        (with(32, &[0; 32]), digest.clone(), RANGE),
+        (with(0, &N), digest.clone(), RANGE),
+        (with(32, &N), digest.clone(), RANGE),
+        (with(0, &[0xff; 32]), digest.clone(), RANGE),
+        (with(0, &r_off_the_curve()), digest.clone(), NO_KEY),
     ];
-    for (signature, digest) in cases {
-        let reason = refused(recover_public_key(signature.clone(), digest.clone()));
+    for (signature, digest, expected) in cases {
         // Fixed text only: nothing from the input is echoed.
-        assert!(
-            REASONS.contains(&reason.as_str()),
-            "unexpected reason: {reason}"
+        assert_eq!(
+            refused(recover_public_key(signature.clone(), digest.clone())),
+            expected
         );
         assert!(
             matches!(

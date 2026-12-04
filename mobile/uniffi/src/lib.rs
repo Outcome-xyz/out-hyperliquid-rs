@@ -568,8 +568,10 @@ fn recover_key(
         1 | 28 => true,
         _ => return Err(reason("the signature's v is not 0, 1, 27 or 28")),
     };
-    let r: [u8; 32] = signature[..32].try_into().map_err(|_| reason("bad r"))?;
-    let s: [u8; 32] = signature[32..64].try_into().map_err(|_| reason("bad s"))?;
+    let mut r = [0u8; 32];
+    let mut s = [0u8; 32];
+    r.copy_from_slice(&signature[..32]);
+    s.copy_from_slice(&signature[32..64]);
     // Refuses r or s that is zero or not below the group order.
     let parsed = k256::ecdsa::Signature::from_scalars(r, s)
         .map_err(|_| reason("the signature's r or s is zero or out of range"))?;
