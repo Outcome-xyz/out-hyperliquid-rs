@@ -12,7 +12,7 @@
 //! `both_references_emit_the_same_action_json` checks that the two references built the
 //! same action.
 //!
-//! Regenerate with `just vectors-hip4-update`; `just vectors-hip4` fails on drift.
+//! Regenerate with `just parity::hip4-update`; `just parity::hip4-check` fails on drift.
 
 mod common;
 

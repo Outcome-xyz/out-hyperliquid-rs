@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/hip", "crates/hip3", "crates/hip4", "mobile/uniffi", "mobile/uniffi-bindgen"]
 # Every member except the binding generator, so a bare `cargo build --target ...` at the
 # root never unifies the generator's tooling features into the phone library.
-# `just phone-tree-check` fails if this list ever picks `mobile/uniffi-bindgen` up again.
+# `just mobile::tree-check` fails if this list ever picks `mobile/uniffi-bindgen` up again.
 default-members = ["crates/hip", "crates/hip3", "crates/hip4", "mobile/uniffi"]
 
 [workspace.package]

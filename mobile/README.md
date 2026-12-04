@@ -4,13 +4,13 @@ Build trading actions and sign them offline from Swift or Kotlin. Your app store
 
 ## Swift package
 
-Use Swift 6 with iOS 17 or macOS 14 and later. From a checkout on a Mac, run `just ios`, add [mobile/swift](swift) as a local Swift package, depend on the `OutcomeHip4` product and `import OutcomeHip4`. The local package expects `OutcomeHip4FFI.xcframework` beside `Package.swift`.
+Use Swift 6 with iOS 17 or macOS 14 and later. From a checkout on a Mac, run `just mobile::ios`, add [mobile/swift](swift) as a local Swift package, depend on the `OutcomeHip4` product and `import OutcomeHip4`. The local package expects `OutcomeHip4FFI.xcframework` beside `Package.swift`.
 
 For a release integration, use the XCFramework URL and SwiftPM checksum from the same GitHub Release in your binary target alongside the matching generated Swift source. Handle `CoreError` for SDK errors and other thrown errors for UniFFI internal failures.
 
 ## Android library
 
-Use the release AAR, or build `dist/outcome-hip4.aar` with `just android --release-zip`. Place it in the app’s `libs` directory and configure Gradle:
+Use the release AAR, or build `dist/outcome-hip4.aar` with `just mobile::android --release-zip`. Place it in the app’s `libs` directory and configure Gradle:
 
 ```kotlin
 dependencies {
@@ -43,12 +43,12 @@ The bindings borrow the key for the call. Wiping the app buffer does not erase o
 
 ### Bindings and builds
 
-Build the phone crate with `-p outcome-hip4-uniffi`. A workspace-wide build also selects the [binding generator](uniffi-bindgen) and unifies its tooling dependencies. `just phone-tree-check` checks the phone targets for network and generator dependencies. After changing exported APIs or their doc comments, run `just bindings`. `just bindings-check` compares generated files with the checked-in Swift and Kotlin sources.
+Build the phone crate with `-p outcome-hip4-uniffi`. A workspace-wide build also selects the [binding generator](uniffi-bindgen) and unifies its tooling dependencies. `just mobile::tree-check` checks the phone targets for network and generator dependencies. After changing exported APIs or their doc comments, run `just mobile::bindings`. `just mobile::bindings-check` compares generated files with the checked-in Swift and Kotlin sources.
 
 | Platform | Prerequisites | Build and test from the repository root |
 | --- | --- | --- |
-| Apple | macOS, Xcode, Rust targets `aarch64-apple-ios`, `aarch64-apple-ios-sim`, `aarch64-apple-darwin` | `just ios-test` builds the XCFramework and runs Swift tests on the Mac and an iPhone simulator. `just ios --release-zip` packages the XCFramework and prints its checksum. |
-| Android | JDK 17, Android SDK 35, `cargo-ndk` 4.1.2, NDK `29.0.14206865`, Rust targets `aarch64-linux-android` and `x86_64-linux-android`. Set `JAVA_HOME`, `ANDROID_HOME` and `ANDROID_NDK_HOME`. | Start a device or emulator and run `just android-test` for JVM tests, APK alignment checks and device tests. `just android --release-zip` packages the AAR and native libraries. |
+| Apple | macOS, Xcode, Rust targets `aarch64-apple-ios`, `aarch64-apple-ios-sim`, `aarch64-apple-darwin` | `just mobile::ios-test` builds the XCFramework and runs Swift tests on the Mac and an iPhone simulator. `just mobile::ios --release-zip` packages the XCFramework and prints its checksum. |
+| Android | JDK 17, Android SDK 35, `cargo-ndk` 4.1.2, NDK `29.0.14206865`, Rust targets `aarch64-linux-android` and `x86_64-linux-android`. Set `JAVA_HOME`, `ANDROID_HOME` and `ANDROID_NDK_HOME`. | Start a device or emulator and run `just mobile::android-test` for JVM tests, APK alignment checks and device tests. `just mobile::android --release-zip` packages the AAR and native libraries. |
 
 Both builds remap source paths, reject binaries containing build-machine paths and compare generated bindings. Android packaging checks 16 KiB alignment. The [Gradle wrapper](android/gradle/wrapper/gradle-wrapper.properties) and [dependency verification metadata](android/gradle/verification-metadata.xml) pin checksums. After a dependency update, run `./gradlew --write-verification-metadata sha256 testDebugUnitTest assembleRelease assembleDebugAndroidTest` from `mobile/android` and review the diff. Gradle records the `aapt2` JAR for the host OS. Verify the SHA-256 hashes of the other OS variants against fresh Google Maven downloads before adding them to the metadata.
 

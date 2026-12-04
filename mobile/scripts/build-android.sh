@@ -11,7 +11,7 @@
 # also needs JAVA_HOME (JDK 17) and ANDROID_HOME.
 #
 # Phone builds are always `-p outcome-hip4-uniffi`: a `--workspace` build would unify the
-# binding generator's features into the library (see `just phone-tree-check`).
+# binding generator's features into the library (see `just mobile::tree-check`).
 set -euo pipefail
 
 release_zip=0

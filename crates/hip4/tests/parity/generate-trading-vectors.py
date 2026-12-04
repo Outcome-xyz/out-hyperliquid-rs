@@ -327,7 +327,7 @@ def main():
 
     out = {
         "generatedBy": "trading/tests/parity/generate-trading-vectors.py (hyperliquid-python-sdk)",
-        "regenerateWith": "just vectors-update",
+        "regenerateWith": "just parity::python-update",
         "keys": {
             "userPrivateKey": USER_KEY,
             "userAddress": USER.address,

@@ -121,7 +121,7 @@ Enable `deployer` to build an action with `outcome_hip4::deployer`. With HTTP en
 
 ## Mobile bindings
 
-Swift apps import `OutcomeHip4`. Kotlin apps use `xyz.outcome.hip4`. Both build and sign actions offline. The app manages key storage and submits the signed action. Use `just ios` to build the Swift package’s XCFramework or `just android --release-zip` to build the Android AAR. The [mobile guide](mobile/README.md) covers prerequisites, key handling, Android packaging, device tests and release checksums.
+Swift apps import `OutcomeHip4`. Kotlin apps use `xyz.outcome.hip4`. Both build and sign actions offline. The app manages key storage and submits the signed action. Use `just mobile::ios` to build the Swift package’s XCFramework or `just mobile::android --release-zip` to build the Android AAR. The [mobile guide](mobile/README.md) covers prerequisites, key handling, Android packaging, device tests and release checksums.
 
 ## What the SDK guarantees
 
@@ -131,16 +131,16 @@ Swift apps import `OutcomeHip4`. Kotlin apps use `xyz.outcome.hip4`. Both build 
 
 ## Live HIP-4 testnet checks
 
-Run `just testnet-read` to verify public HTTP and WebSocket market data. `just testnet-trade` checks a signed place, modify and cancel lifecycle using a funded testnet account. See the [runbook](TESTNET.md) for sizing, credentials and recovery by client order ID.
+Run `just testnet::read` to verify public HTTP and WebSocket market data. `just testnet::trade` checks a signed place, modify and cancel lifecycle using a funded testnet account. See the [runbook](TESTNET.md) for sizing, credentials and recovery by client order ID.
 
 ## Development
 
 ```sh
-just test      # workspace tests, parity fixtures and doctests
-just ci        # fmt, clippy, docs, feature combinations, MSRV, tests
-just vectors   # regenerate the Python SDK vectors and check for drift
-just vectors-hip4 # check the mobile trading vectors against the TypeScript SDK
-just parity-ts # regenerate the TypeScript fixtures and check for drift (TS_SDK=path)
+just test                  # workspace tests, parity fixtures and doctests
+just ci                    # fmt, clippy, docs, feature combinations, MSRV, tests
+just parity::python-check  # regenerate the Python SDK vectors and check for drift
+just parity::hip4-check    # check the mobile trading vectors against the TypeScript SDK
+just parity::ts-check      # regenerate the TypeScript fixtures and check for drift (TS_SDK=path)
 ```
 
 ## Licence

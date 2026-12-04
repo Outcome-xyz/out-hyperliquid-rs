@@ -11,7 +11,7 @@ ignore = [
     # chrono is unmaintained; outcome-hip4's date stamps use it.
     { id = "RUSTSEC-2026-0543", reason = "unmaintained, no known vulnerability; replacing it is separate work" },
     # basic-toml is unmaintained; askama's template derive reads its config with it, inside
-    # UniFFI 0.33.0's binding generator. Not linked into the phone library (`just phone-tree-check`).
+    # UniFFI 0.33.0's binding generator. Not linked into the phone library (`just mobile::tree-check`).
     { id = "RUSTSEC-2026-0374", reason = "unmaintained, no known vulnerability; build-time only, inside the UniFFI 0.33.0 binding generator" },
 ]
 

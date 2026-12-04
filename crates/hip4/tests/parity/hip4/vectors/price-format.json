@@ -1,6 +1,6 @@
 {
   "generatedBy": "trading/tests/parity/hip4/generate.mjs",
-  "regenerateWith": "just vectors-hip4-update",
+  "regenerateWith": "just parity::hip4-update",
   "sdk": "1.4.0",
   "viem": "2.48.1",
   "note": "Generated offline: no request leaves the machine. Keys are throwaway test keys; never fund them. Do not edit by hand.",

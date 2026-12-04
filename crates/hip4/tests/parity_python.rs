@@ -8,7 +8,7 @@
 //! be the reference's. The signatures over those digests are checked in
 //! `tests/signer_parity_python.rs`, so this crate needs no signer.
 //!
-//! Regenerate with `just vectors-update`; `just vectors` fails when the reference drifts.
+//! Regenerate with `just parity::python-update`; `just parity::python-check` fails when the reference drifts.
 
 mod common;
 

@@ -1,5 +1,14 @@
 set shell := ["zsh", "-cu"]
 
+# Swift and Kotlin bindings, builds and tests.
+mod mobile
+
+# Check and regenerate SDK parity fixtures.
+mod parity
+
+# Live HIP-4 testnet checks.
+mod testnet
+
 # List the top-level recipes when no recipe is provided.
 default:
     @just --list
@@ -57,7 +66,7 @@ deny:
     cargo deny --locked check
 
 # All quality gates and tests, as CI runs them.
-ci: check test features msrv deny pins phone-tree-check bindings-check
+ci: check test features msrv deny pins mobile::tree-check mobile::bindings-check
 
 # Check the pinned dependencies resolve to exactly the reviewed versions.
 pins:
@@ -88,192 +97,11 @@ pins:
       print -u2 "drifted  uniffi resolves to: ${uniffi_versions//$'\n'/, } (want exactly 0.33.0)"
       exit 1
     fi
-    # That the phone library links none of the generator's tooling is `just phone-tree-check`.
-
-# Check no phone target links the binding generator's tooling or an HTTP stack: the
-# `-p outcome-hip4-uniffi` view on every phone target, and a bare root build (the default
-# members, which leave `mobile/uniffi-bindgen` out). A `--workspace` phone build is not covered:
-# phone builds use `-p`.
-phone-tree-check:
-    #!/usr/bin/env zsh
-    set -euo pipefail
-    tooling_re='^(cargo_metadata|clap|uniffi_bindgen|uniffi_build|uniffi_udl|askama|basic-toml|target-lexicon) '
-    # The phone library works offline: the HTTP client crate and everything under it (the
-    # runtime, the HTTP stack, TLS) stay out of it. The bare root build is not searched for
-    # these, since the SDK crates enable HTTP by default.
-    network_re='^(reqwest|tokio|tokio-rustls|tokio-tungstenite|hyper|hyper-util|hyper-rustls|h2|rustls|rustls-webpki|webpki-roots|ring|mio|socket2) '
-    # Each tree is captured before it is searched, so a failing `cargo tree` stops the
-    # recipe (set -e) instead of reading as an empty, clean tree.
-    leaks() {
-      local re=$1 tree
-      shift
-      tree=$(cargo tree --locked "$@" -e normal,build --prefix none)
-      print -r -- "$tree" | grep -E "$re" | sed 's/ (\*)$//' | sort -u || true
-    }
-    targets=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin aarch64-linux-android x86_64-linux-android)
-    failed=0
-    for target in $targets; do
-      tooling=$(leaks "$tooling_re" -p outcome-hip4-uniffi --target "$target")
-      if [[ -n "$tooling" ]]; then
-        print -u2 "leaked   outcome-hip4-uniffi links on ${target}: ${tooling//$'\n'/, }"
-        failed=1
-      else
-        print "ok       outcome-hip4-uniffi on ${target} links no bindgen tooling"
-      fi
-      network=$(leaks "$network_re" -p outcome-hip4-uniffi --target "$target")
-      if [[ -n "$network" ]]; then
-        print -u2 "leaked   outcome-hip4-uniffi links on ${target}: ${network//$'\n'/, }"
-        failed=1
-      else
-        print "ok       outcome-hip4-uniffi on ${target} links no HTTP client, runtime or TLS"
-      fi
-    done
-    # A bare `cargo build --target ...` at the root builds the default members together;
-    # if `uniffi-bindgen` were one of them, its features would unify into the library.
-    tooling=$(leaks "$tooling_re" --target aarch64-apple-ios)
-    if [[ -n "$tooling" ]]; then
-      print -u2 "leaked   a bare root build (default members) links: ${tooling//$'\n'/, }"
-      failed=1
-    else
-      print "ok       a bare root build (default members) links no bindgen tooling"
-    fi
-    exit "$failed"
-
-# Regenerate the checked-in Swift and Kotlin bindings from the library.
-bindings:
-    mobile/scripts/check-bindings.sh --write
-
-# Fail if the checked-in Swift and Kotlin bindings differ from what the library generates.
-bindings-check:
-    mobile/scripts/check-bindings.sh
-
-# Build mobile/swift/OutcomeHip4FFI.xcframework (iOS device, iOS simulator, macOS). macOS only.
-ios *args:
-    mobile/scripts/build-ios.sh {{args}}
-
-# Build the XCFramework, then run the Swift package's tests on the Mac and on an iOS simulator.
-ios-test: ios
-    cd mobile/swift && swift test
-    mobile/scripts/test-ios-sim.sh
-
-# Build the Android libraries (arm64-v8a, x86_64) and the host library. Needs cargo-ndk 4.1.2, ANDROID_NDK_HOME.
-android *args:
-    mobile/scripts/build-android.sh {{args}}
-
-# Kotlin tests on the JVM, 16 KB page check of the test APK, then tests on a running device or emulator.
-android-test: android
-    cd mobile/android && ./gradlew testDebugUnitTest assembleDebugAndroidTest
-    mobile/scripts/check-16kb.sh mobile/android/build/outputs/apk/androidTest/debug/outcome-hip4-debug-androidTest.apk
-    cd mobile/android && ./gradlew connectedDebugAndroidTest
+    # That the phone library links none of the generator's tooling is `just mobile::tree-check`.
 
 # Format the workspace in place.
 fmt:
     cargo fmt --all
-
-# Check the parity vectors still match the Hyperliquid Python SDK.
-vectors:
-    #!/usr/bin/env zsh
-    # The vectors are the only thing tying this SDK to the protocol rather than to
-    # its own opinion of the protocol, so a silent drift from the reference is the
-    # one failure worth catching automatically. Nothing else needs Python: the
-    # vectors are committed, and `just test` reads them from the repository.
-    set -euo pipefail
-    # Generator and committed file, in pairs. A generator writes the JSON to stdout
-    # and anything else to stderr.
-    pairs=(
-      crates/hip/tests/parity/generate-deployer-vectors.py  crates/hip/tests/parity/deployer-vectors.json
-      crates/hip4/tests/parity/generate-deployer-vectors.py crates/hip4/tests/parity/deployer-vectors.json
-      crates/hip4/tests/parity/generate-trading-vectors.py   crates/hip4/tests/parity/trading-vectors.json
-    )
-    venv=$(mktemp -d)/venv
-    trap 'rm -rf "$(dirname "$venv")"' EXIT
-    print "installing the reference SDK"
-    python3 -m venv "$venv"
-    # Pinned, and bumped on purpose: the committed vectors were generated with exactly
-    # these, so a red run means the code moved, not the reference.
-    "$venv/bin/pip" install --quiet hyperliquid-python-sdk==0.24.1 eth-account==0.13.7
-    drifted=0
-    for generator file in "${pairs[@]}"; do
-      out=$(mktemp)
-      "$venv/bin/python" "$generator" > "$out"
-      if diff -q "$file" "$out" >/dev/null; then
-        print "ok       $file matches the reference"
-      else
-        print -u2 "drifted  $file differs from the reference:"
-        diff "$file" "$out" >&2 || true
-        drifted=1
-      fi
-      rm -f "$out"
-    done
-    exit "$drifted"
-
-# Rewrite the parity vectors from the reference.
-vectors-update:
-    #!/usr/bin/env zsh
-    # Review the diff before committing: a change here changes what every
-    # signature in the suite is checked against.
-    set -euo pipefail
-    pairs=(
-      crates/hip/tests/parity/generate-deployer-vectors.py  crates/hip/tests/parity/deployer-vectors.json
-      crates/hip4/tests/parity/generate-deployer-vectors.py crates/hip4/tests/parity/deployer-vectors.json
-      crates/hip4/tests/parity/generate-trading-vectors.py   crates/hip4/tests/parity/trading-vectors.json
-    )
-    venv=$(mktemp -d)/venv
-    trap 'rm -rf "$(dirname "$venv")"' EXIT
-    python3 -m venv "$venv"
-    "$venv/bin/pip" install --quiet hyperliquid-python-sdk==0.24.1 eth-account==0.13.7
-    for generator file in "${pairs[@]}"; do
-      "$venv/bin/python" "$generator" > "$file"
-      print "updated  $file"
-    done
-    print "review with: git diff"
-
-# Check the hip4 parity vectors still match @outcome.xyz/hip4 1.4.0.
-vectors-hip4:
-    #!/usr/bin/env zsh
-    # Offline: the generator replaces fetch, records what hip4 would post and throws on
-    # any other request. The package and viem are pinned by the lockfile; `npm ci` installs
-    # exactly that, with no install scripts. Nothing else needs Node.
-    set -euo pipefail
-    cd crates/hip4/tests/parity/hip4
-    npm ci --ignore-scripts --no-audit --no-fund --silent
-    node generate.mjs --check
-
-# Rewrite the hip4 parity vectors from @outcome.xyz/hip4 1.4.0.
-vectors-hip4-update:
-    #!/usr/bin/env zsh
-    # Review the diff before committing: a change here changes what every
-    # signature in the suite is checked against.
-    set -euo pipefail
-    cd crates/hip4/tests/parity/hip4
-    npm ci --ignore-scripts --no-audit --no-fund --silent
-    node generate.mjs
-    print "review with: git diff"
-
-# Check the TypeScript fixtures still match the SDK checkout at TS_SDK (see PARITY.md).
-parity-ts:
-    #!/usr/bin/env zsh
-    set -euo pipefail
-    : ${TS_SDK:?set TS_SDK to a checkout of @outcome.xyz/hip4 with dependencies installed}
-    print "comparing against @outcome.xyz/hip4 at $(git -C "$TS_SDK" rev-parse --short HEAD)"
-    out=$(mktemp -d)
-    trap 'rm -rf "$out"' EXIT
-    "$TS_SDK/node_modules/.bin/tsc" "$TS_SDK/src/index.ts" --target ES2022 --module commonjs \
-      --moduleResolution node --outDir "$out" --skipLibCheck --esModuleInterop --strict
-    drifted=0
-    for fixture in crates/hip4/tests/parity/events crates/hip4/tests/parity/market-data \
-                   crates/hip4/tests/parity/orders crates/hip4/tests/parity/portfolio; do
-      name=${fixture:t}
-      node "${fixture:h}/generate-$name.cjs" "$out/index.js" > "$out/$name.json"
-      if diff -q "$fixture.json" "$out/$name.json" >/dev/null; then
-        print "ok       $name"
-      else
-        print -u2 "drifted  $name:"
-        diff "$fixture.json" "$out/$name.json" >&2 || true
-        drifted=1
-      fi
-    done
-    exit "$drifted"
 
 # Dry-run publishing the crates that can be checked. Uploads nothing.
 publish-check:
@@ -319,31 +147,23 @@ doctor:
       print "missing  cargo-deny (cargo install --locked cargo-deny --version 0.21.0)"
       failed=1
     fi
-    # Only `just vectors` needs this, and it builds its own throwaway venv.
-    print "note     the reference SDK is installed on demand by: just vectors"
-    # Only `just vectors-hip4` needs Node; it installs the pinned packages itself.
-    print "note     Node 22 or later and npm are needed only by: just vectors-hip4"
-    # Only `just android` and `just android-test` need these; they are notes, not failures.
+    # Only `just parity::python-check` needs this, and it builds its own throwaway venv.
+    print "note     the reference SDK is installed on demand by: just parity::python-check"
+    # Only `just parity::hip4-check` needs Node; it installs the pinned packages itself.
+    print "note     Node 22 or later and npm are needed only by: just parity::hip4-check"
+    # Only `just mobile::android` and `just mobile::android-test` need these; they are notes, not failures.
     # mobile/scripts/build-android.sh requires exactly this version: it shapes the libraries' bytes.
     ndk_version=$(cargo ndk --version 2>/dev/null || true)
     if [[ "$ndk_version" == "cargo-ndk 4.1.2" ]]; then
-      print "note     ${ndk_version} (just android)"
+      print "note     ${ndk_version} (just mobile::android)"
     else
-      print "note     cargo-ndk 4.1.2 is needed by just android, found: ${ndk_version:-none} (cargo install --locked cargo-ndk --version 4.1.2)"
+      print "note     cargo-ndk 4.1.2 is needed by just mobile::android, found: ${ndk_version:-none} (cargo install --locked cargo-ndk --version 4.1.2)"
     fi
     for var in JAVA_HOME ANDROID_HOME ANDROID_NDK_HOME; do
       if [[ -n "${(P)var:-}" && -d "${(P)var}" ]]; then
         print "note     ${var}=${(P)var}"
       else
-        print "note     ${var} is unset or not a folder; just android / android-test need it"
+        print "note     ${var} is unset or not a folder; just mobile::android / mobile::android-test need it"
       fi
     done
     exit "$failed"
-
-# Live HIP-4 testnet checks. Neither recipe runs in CI.
-testnet-read:
-    cargo run --locked -p outcome-hip4 --features ws --example testnet_read
-
-# Signed retail lifecycle; requires the explicit limits and agent in TESTNET.md.
-testnet-trade:
-    cargo run --locked -p outcome-hip4 --features local-signer --example testnet_trade

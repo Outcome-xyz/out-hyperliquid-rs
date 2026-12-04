@@ -10,7 +10,7 @@ Work from the directory containing `justfile` and `Cargo.toml`. Use Rust and Car
 cargo --version
 zsh --version
 just --version
-just --show testnet-read
+just --show testnet::read
 ```
 
 If you use Cargo directly, the equivalents are `cargo run --locked -p outcome-hip4 --features ws --example testnet_read` and `cargo run --locked -p outcome-hip4 --features local-signer --example testnet_trade`.
@@ -18,7 +18,7 @@ If you use Cargo directly, the equivalents are `cargo run --locked -p outcome-hi
 ## Public market data
 
 ```sh
-just testnet-read
+just testnet::read
 ```
 
 The runner discovers a live outcome with a quoted side, prints both side mids (an unquoted side is allowed), fetches the selected coin’s HTTP book and waits up to 25 seconds for a WebSocket book for that same coin. A connection acknowledgment alone cannot pass. An unavailable market, request failure or timeout exits nonzero. No account, key file, or environment variables are needed. Success ends with `PASS: received testnet WebSocket book for …`.
@@ -52,7 +52,7 @@ export HL_TESTNET_MAX_NOTIONAL='2.90'
 Once you have replaced the placeholders and reviewed the prices, size and budget, run:
 
 ```sh
-just testnet-trade
+just testnet::trade
 ```
 
 This command submits signed testnet orders immediately after preflight. It saves both fresh client order IDs and their terms in `.testnet-runs/` before signing. It verifies the original is open, modifies by its exchange order ID, verifies the replacement is open and the original canceled, then cancels the replacement and verifies its final status. Status reads use the funded account and check the client ID, coin, direction, limit price, original size and remaining size. Success ends with `PASS: placement, replacement and cancellation verified by account status`. A pass requires the entire unfilled lifecycle. The runner never creates another order to compensate for a fill.

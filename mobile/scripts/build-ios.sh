@@ -8,7 +8,7 @@
 #   mobile/scripts/build-ios.sh --release-zip    also write dist/OutcomeHip4FFI.xcframework.zip
 #
 # Phone builds are always `-p outcome-hip4-uniffi`: a `--workspace` build would unify the
-# binding generator's features into the library (see `just phone-tree-check`).
+# binding generator's features into the library (see `just mobile::tree-check`).
 set -euo pipefail
 
 release_zip=0

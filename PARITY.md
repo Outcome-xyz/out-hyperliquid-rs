@@ -47,9 +47,9 @@ A typed equivalent alone proves nothing about wire format or signatures. Only le
 ## Checking parity
 
 ```sh
-just vectors                        # signing vectors vs the Python SDK
-TS_SDK=../hip4 just parity-ts       # TS fixtures vs a hip4 checkout with dependencies installed
-just test                           # Rust against all committed fixtures
+just parity::python-check             # signing vectors vs the Python SDK
+TS_SDK=../hip4 just parity::ts-check  # TS fixtures vs a hip4 checkout with dependencies installed
+just test                             # Rust against all committed fixtures
 ```
 
 [Shared signing fixtures](crates/hip/tests/parity) and [HIP-4 fixtures](crates/hip4/tests/parity) sit beside their generators.
@@ -59,7 +59,7 @@ To replay a live snapshot, pass captured `outcomeMeta` and `outcomeTemplates` re
 When bumping the baseline:
 
 1. Update the commit above.
-2. Run `just parity-ts`.
+2. Run `just parity::ts-check`.
 3. List the exports of both TS entry points (`src/index.ts`, `src/types/index.ts`) and the public class methods.
 4. Update the inventory below.
 
