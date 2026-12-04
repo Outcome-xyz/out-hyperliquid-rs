@@ -482,12 +482,14 @@ impl ExchangeClient {
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<OrderReceipt, ExchangeError> {
-        let reply = self.send(action, context, signer, sign)?;
-        entry_receipt(
-            shares,
-            status(&reply, "order", context.nonce)?,
-            context.nonce,
-        )
+        self.send_then("order", action, context, signer, sign, |reply| {
+            let reply = crate::exchange::typed_reply(reply, context.nonce)?;
+            entry_receipt(
+                shares,
+                status(&reply, "order", context.nonce)?,
+                context.nonce,
+            )
+        })
     }
 
     /// Place multiple limit orders with one signature. Empty input performs no write.
@@ -538,18 +540,21 @@ impl ExchangeClient {
             .iter_mut()
             .map(|o| std::mem::take(&mut o.wire))
             .collect();
-        let reply = self.send_envelope(
+        self.send_then(
+            "order",
             &builder::placement(wires, builder.as_ref()),
             context,
             signer,
             sign,
-        )?;
-        let entries = batch_entries(reply, "order", orders.len(), context.nonce)?;
-        Ok(orders
-            .iter()
-            .zip(entries)
-            .map(|(order, entry)| entry_receipt(&order.shares, entry, context.nonce))
-            .collect())
+            |reply| {
+                let entries = batch_entries(reply, "order", orders.len(), context.nonce)?;
+                Ok(orders
+                    .iter()
+                    .zip(entries)
+                    .map(|(order, entry)| entry_receipt(&order.shares, entry, context.nonce))
+                    .collect())
+            },
+        )
     }
 
     /// Submit the valid entries from a batch of locally prepared limit orders.
@@ -616,26 +621,29 @@ impl ExchangeClient {
         if targets.is_empty() {
             return Err(ExchangeError::InvalidOrder("empty cancel batch"));
         }
-        let reply = self.send_envelope(
+        self.send_then(
+            "cancel",
             &json!({"type":"cancel","cancels":targets}),
             context,
             signer,
             sign,
-        )?;
-        let entries = batch_entries(reply, "cancel", targets.len(), context.nonce)?;
-        Ok(entries
-            .into_iter()
-            .map(|entry| {
-                if check_entry(entry)? == "success" {
-                    Ok(())
-                } else {
-                    Err(ExchangeError::Unconfirmed {
-                        nonce: context.nonce,
-                        reason: "unexpected cancel status".into(),
+            |reply| {
+                let entries = batch_entries(reply, "cancel", targets.len(), context.nonce)?;
+                Ok(entries
+                    .into_iter()
+                    .map(|entry| {
+                        if check_entry(entry)? == "success" {
+                            Ok(())
+                        } else {
+                            Err(ExchangeError::Unconfirmed {
+                                nonce: context.nonce,
+                                reason: "unexpected cancel status".into(),
+                            })
+                        }
                     })
-                }
-            })
-            .collect())
+                    .collect())
+            },
+        )
     }
 
     /// Schedule cancellation of all open orders at a Unix timestamp in milliseconds.
@@ -655,13 +663,15 @@ impl ExchangeClient {
         if let Some(time) = deadline_ms {
             action["time"] = json!(time);
         }
-        let reply = self.send(&action, context, signer, sign)?;
-        if reply["type"] == "default" && reply.get("data").is_none() {
-            return Ok(());
-        }
-        Err(ExchangeError::Unconfirmed {
-            nonce: context.nonce,
-            reason: "unexpected scheduleCancel acknowledgement".into(),
+        self.send_then("scheduleCancel", &action, context, signer, sign, |reply| {
+            let reply = crate::exchange::typed_reply(reply, context.nonce)?;
+            if reply["type"] == "default" && reply.get("data").is_none() {
+                return Ok(());
+            }
+            Err(ExchangeError::Unconfirmed {
+                nonce: context.nonce,
+                reason: "unexpected scheduleCancel acknowledgement".into(),
+            })
         })
     }
 
@@ -686,19 +696,21 @@ impl ExchangeClient {
             ));
         }
         let action = json!({"type":"modify","oid":oid,"order":replacement.wire()});
-        let Some(reply) = self.send_reply(&action, context, signer, sign)? else {
-            return Ok(None);
-        };
-        match reply["type"].as_str() {
-            Some("default") if reply.get("data").is_none() => Ok(None),
-            Some(kind @ ("order" | "modify")) => {
-                replacement.receipt(&reply, kind, context.nonce).map(Some)
+        self.send_then("modify", &action, context, signer, sign, |reply| {
+            let Some(reply) = crate::exchange::checked_reply(reply)? else {
+                return Ok(None);
+            };
+            match reply["type"].as_str() {
+                Some("default") if reply.get("data").is_none() => Ok(None),
+                Some(kind @ ("order" | "modify")) => {
+                    replacement.receipt(&reply, kind, context.nonce).map(Some)
+                }
+                _ => Err(ExchangeError::Unconfirmed {
+                    nonce: context.nonce,
+                    reason: "unexpected modify acknowledgement".into(),
+                }),
             }
-            _ => Err(ExchangeError::Unconfirmed {
-                nonce: context.nonce,
-                reason: "unexpected modify acknowledgement".into(),
-            }),
-        }
+        })
     }
 
     /// Amend multiple resting orders in one signed request. Each pair contains the
@@ -741,28 +753,30 @@ impl ExchangeClient {
             modifies.push(json!({"oid":oid,"order":order.wire()}));
         }
         let action = json!({"type":"batchModify","modifies":modifies});
-        let Some(reply) = self.send_envelope(&action, context, signer, sign)? else {
-            return Ok(None);
-        };
-        let kind = match reply["type"].as_str() {
-            Some("default") if reply.get("data").is_none() => return Ok(None),
-            Some("order") => "order",
-            Some("batchModify") => "batchModify",
-            _ => {
-                return Err(ExchangeError::Unconfirmed {
-                    nonce: context.nonce,
-                    reason: "unexpected batchModify acknowledgement".into(),
-                });
-            }
-        };
-        let entries = batch_entries(Some(reply), kind, amendments.len(), context.nonce)?;
-        Ok(Some(
-            amendments
-                .iter()
-                .zip(entries)
-                .map(|((_, order), entry)| entry_receipt(&order.shares, entry, context.nonce))
-                .collect(),
-        ))
+        self.send_then("batchModify", &action, context, signer, sign, |reply| {
+            let Some(reply) = reply else {
+                return Ok(None);
+            };
+            let kind = match reply["type"].as_str() {
+                Some("default") if reply.get("data").is_none() => return Ok(None),
+                Some("order") => "order",
+                Some("batchModify") => "batchModify",
+                _ => {
+                    return Err(ExchangeError::Unconfirmed {
+                        nonce: context.nonce,
+                        reason: "unexpected batchModify acknowledgement".into(),
+                    });
+                }
+            };
+            let entries = batch_entries(Some(reply), kind, amendments.len(), context.nonce)?;
+            Ok(Some(
+                amendments
+                    .iter()
+                    .zip(entries)
+                    .map(|((_, order), entry)| entry_receipt(&order.shares, entry, context.nonce))
+                    .collect(),
+            ))
+        })
     }
 
     /// Cancel one outcome order by its original client ID.
@@ -776,13 +790,15 @@ impl ExchangeClient {
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<(), ExchangeError> {
         let action = json!({"type":"cancelByCloid","cancels":[{"asset":id.asset,"cloid":format!("{:#x}",id.cloid)}]});
-        let reply = self.send(&action, context, signer, sign)?;
-        if status(&reply, "cancel", context.nonce)? == "success" {
-            return Ok(());
-        }
-        Err(ExchangeError::Unconfirmed {
-            nonce: context.nonce,
-            reason: "unexpected cancel status".into(),
+        self.send_then("cancelByCloid", &action, context, signer, sign, |reply| {
+            let reply = crate::exchange::typed_reply(reply, context.nonce)?;
+            if status(&reply, "cancel", context.nonce)? == "success" {
+                return Ok(());
+            }
+            Err(ExchangeError::Unconfirmed {
+                nonce: context.nonce,
+                reason: "unexpected cancel status".into(),
+            })
         })
     }
 }
