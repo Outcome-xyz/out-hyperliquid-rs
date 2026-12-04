@@ -27,8 +27,15 @@ pub struct Outcome {
     pub outcome: u64,
     /// `template:<id>` for a template deployment.
     pub name: String,
-    /// Pipe-joined `keyword:value` pairs. Decode with
-    /// [`read_deployed_outcome`](crate::read_deployed_outcome).
+    /// Pipe-joined `keyword:value` pairs.
+    #[cfg_attr(
+        feature = "templates",
+        doc = "Decode with [`read_deployed_outcome`](crate::read_deployed_outcome)."
+    )]
+    #[cfg_attr(
+        not(feature = "templates"),
+        doc = "Decode with `read_deployed_outcome` (the `templates` feature)."
+    )]
     #[serde(default)]
     pub description: String,
     /// The outcome's sides. Settlement requires exactly two, but the wire is not checked

@@ -1,6 +1,6 @@
 # Offline HIP-4 templates
 
-Types and logic for understanding HIP-4 markets: the template registry, keyword validation and rendering, the `outcomeMeta` snapshot, decoding a deployed market back into what it is about, and event discovery. Set `default-features = false` to use these functions offline.
+Types and logic for understanding HIP-4 markets: the template registry, keyword validation and rendering, the `outcomeMeta` snapshot, decoding a deployed market back into what it is about, and event discovery. They read dates through chrono and sit behind the `templates` feature, which is on by default. To use them offline, set `default-features = false, features = ["templates"]`.
 
 ```rust
 use outcome_hip4::{instance_description, parse_instance_description, render};

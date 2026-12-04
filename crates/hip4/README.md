@@ -1,6 +1,6 @@
 # outcome-hip4
 
-Discover HIP-4 markets, read account positions and trade outcome shares. Public reads use blocking HTTP by default. Offline trading action builders and template parsing are available with `default-features = false`.
+Discover HIP-4 markets, read account positions and trade outcome shares. Public reads use blocking HTTP by default. Offline trading action builders are available with `default-features = false`; add `features = ["templates"]` for template parsing and event discovery offline.
 
 ## Reading
 
@@ -105,7 +105,7 @@ With both `http` and `ws`, `chart::PriceFeed` loads candle history and then upda
 
 ## Offline templates and deployment
 
-Use the [template guide](TEMPLATES.md) to render descriptions and decode deployed outcomes. Enable `deployer` to build registration and settlement actions offline. Keep the default HTTP feature to submit them. See the [workspace feature table](../../README.md#crates-and-features) for other combinations.
+Use the [template guide](TEMPLATES.md) to render descriptions and decode deployed outcomes. Offline, that needs `default-features = false, features = ["templates"]`. Enable `deployer` to build registration and settlement actions offline. Keep the default HTTP feature to submit them. See the [workspace feature table](../../README.md#crates-and-features) for other combinations.
 
 ## Examples and tests
 

@@ -39,6 +39,11 @@ features:
     cargo check --all-targets --locked -p outcome-hip4 --no-default-features --features deployer
     cargo check --all-targets --locked -p outcome-hip4 --no-default-features --features rewards
     cargo check --all-targets --locked -p outcome-hip4 --no-default-features --features templates
+    # Intra-doc links must resolve without the default features too, which gate `templates`.
+    RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps -p outcome-hip4 --no-default-features
+    for feature in local-signer deployer templates; do
+      RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps -p outcome-hip4 --no-default-features --features "$feature"
+    done
     hip3_tree=$(cargo tree --locked -p outcome-hip3 -e normal,build --prefix none)
     if print -r -- "$hip3_tree" | grep -E '^(outcome-hip4|k256) '; then
       print -u2 "read-only HIP-3 depends on HIP-4 or signing keys"
