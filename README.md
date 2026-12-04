@@ -47,6 +47,7 @@ cargo run -p outcome-hip3 --example builder_market -- xyz
 | `just testnet::read` | Validates live HTTP and WebSocket order books. No wallet needed. |
 | `just testnet::account "$HL_TESTNET_ACCOUNT"` | Prints the owner's balances, positions, open orders, activity and ledger updates as JSON. Requires only the public address. |
 | `just testnet::trade` | Selects a market, places a post-only buy, updates its price and cancels it. Submits signed testnet orders. |
+| `just testnet::trade fill` | Also attempts one immediate-or-cancel buy at the current ask and checks the fill for SDK sub-builder attribution. Executed shares remain in the account. |
 
 For the account report, export the owner's public address as `HL_TESTNET_ACCOUNT`. For the signed test, fund the owner, approve an agent and export its key file path as `HL_TESTNET_AGENT_KEY_FILE`. See [account setup](TESTNET_ACCOUNT.md) and the [trade runbook](TESTNET.md#place-modify-and-cancel) for order limits and recovery.
 
@@ -125,7 +126,7 @@ When submitting orders:
 - **Save the client order ID before signing.** It is how you find an order after a timeout.
 - **One nonce sequence per signer.** Share one `NonceCounter` per signer, and give each process its own agent.
 
-New HIP-4 orders placed through `ExchangeClient` include Outcome’s builder code with a **0% builder fee**. Optional [sub-builders](crates/hip4/README.md#builder-code) require distinct addresses. Set a custom builder with `with_builder_fee(Some(builder))` or omit the code with `with_builder_fee(None)`. Standard exchange fees still apply.
+New HIP-4 orders placed through `ExchangeClient` include Outcome’s builder code with a **0% builder fee**. The default also includes the [SDK sub-builder](crates/hip4/README.md#builder-code) for attribution. Set a custom builder with `with_builder_fee(Some(builder))` or omit the code with `with_builder_fee(None)`. Standard exchange fees still apply.
 
 The client also covers IOC, post-only, price-protected and native market orders, decimal sizing with a minimum-notional check, mixed batches, amendments, cancellations, scheduled cancel-all, builder fees and share conversions. See the [HIP-4 trading guide](crates/hip4).
 

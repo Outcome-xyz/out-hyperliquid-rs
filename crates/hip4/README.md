@@ -76,7 +76,7 @@ Batch calls sign one request and return a result per input, in input order. Some
 
 `ExchangeClient` includes the network’s Outcome builder on new limit, market and batch orders with a **0% builder fee** (`f = 0`). Standard exchange fees still apply. The addresses are available as `trading::MAINNET_OUTCOME_BUILDER` and `trading::TESTNET_OUTCOME_BUILDER`, and the rate as `trading::DEFAULT_BUILDER_FEE`.
 
-The default omits `builder.s` on both networks. For SDK-specific attribution, configure a distinct sub-builder address with `BuilderFee::with_splits`. Both this method and `actions::Builder::new` reject repeated sub-builder addresses and any sub-builder that matches the primary builder, even at zero fee.
+On both networks, `builder.s` includes the SDK attribution address `0x51FeeBC79641338Fd7250Eb1C7deC610c99A46Df` (`trading::OUTCOME_SUB_BUILDER`). Its share is one unit, or 0.001% of the builder fee, so the default pays zero. Use `BuilderFee::with_splits` to replace or clear the split. Both this method and `actions::Builder::new` reject repeated sub-builder addresses and any sub-builder that matches the primary builder, even at zero fee.
 
 Use `client.with_builder_fee(Some(BuilderFee::new(address, rate)))` to set a custom builder, or `client.with_builder_fee(None)` to omit the builder field. A per-order builder overrides the client setting. All orders in a batch must resolve to the same builder configuration. Offline action builders use the builder argument you supply explicitly.
 

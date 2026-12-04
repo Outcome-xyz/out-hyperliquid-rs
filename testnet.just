@@ -33,5 +33,5 @@ account address:
     cargo run --locked -p outcome-hip4 --example account -- testnet {{quote(address)}}
 
 # Signed retail lifecycle; discover a market and place, modify and cancel using the configured agent.
-trade:
-    cargo run --locked -p outcome-hip4 --features local-signer --example testnet_trade
+trade mode='':
+    cargo run --locked -p outcome-hip4 --features local-signer --example testnet_trade -- {{quote(mode)}}

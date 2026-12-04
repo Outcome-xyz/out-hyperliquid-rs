@@ -171,7 +171,7 @@ fn reconcile_uncertain_placement_then_cancel_by_original_id() {
     assert_eq!(
         requests[0]["action"].to_string(),
         format!(
-            r#"{{"type":"order","orders":[{{"a":100000421,"b":true,"p":"0.41","s":"7","r":false,"t":{{"limit":{{"tif":"Gtc"}}}},"c":"{cloid:#x}"}}],"grouping":"na","builder":{{"b":"0x6967d7acd1ec5f210e9590666498e0cc5d13a843","f":0}}}}"#
+            r#"{{"type":"order","orders":[{{"a":100000421,"b":true,"p":"0.41","s":"7","r":false,"t":{{"limit":{{"tif":"Gtc"}}}},"c":"{cloid:#x}"}}],"grouping":"na","builder":{{"b":"0x6967d7acd1ec5f210e9590666498e0cc5d13a843","f":0,"s":[{{"b":"0x51feebc79641338fd7250eb1c7dec610c99a46df","s":1}}]}}}}"#
         )
     );
     assert_eq!(
@@ -554,7 +554,7 @@ fn batches_preserve_mixed_results_in_input_order() {
     assert_eq!(requests.len(), 4);
     assert_eq!(
         requests[0]["action"]["builder"],
-        json!({"b":"0x6967d7acd1ec5f210e9590666498e0cc5d13a843","f":0})
+        json!({"b":"0x6967d7acd1ec5f210e9590666498e0cc5d13a843","f":0,"s":[{"b":"0x51feebc79641338fd7250eb1c7dec610c99a46df","s":1}]})
     );
     assert_eq!(
         requests[0]["action"]["orders"][1]["c"],
@@ -664,7 +664,7 @@ fn protected_orders_send_one_ioc_at_the_callers_bound() {
     ]) {
         assert_eq!(
             req["action"],
-            json!({"type":"order","orders":[{"a":100_275_900,"b":buy,"p":price,"s":"20","r":false,"t":{"limit":{"tif":"Ioc"}},"c":format!("{:#x}",alloy_primitives::B128::repeat_byte(n))}],"grouping":"na","builder":{"b":"0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704","f":0}})
+            json!({"type":"order","orders":[{"a":100_275_900,"b":buy,"p":price,"s":"20","r":false,"t":{"limit":{"tif":"Ioc"}},"c":format!("{:#x}",alloy_primitives::B128::repeat_byte(n))}],"grouping":"na","builder":{"b":"0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704","f":0,"s":[{"b":"0x51feebc79641338fd7250eb1c7dec610c99a46df","s":1}]}})
         );
     }
 }
@@ -969,7 +969,7 @@ fn market_decimal_preserves_fractional_sizes() {
     assert_eq!(requests[0]["action"]["orders"][0]["s"], "0.00000002");
     assert_eq!(
         requests[0]["action"]["builder"],
-        json!({"b":"0x6967d7acd1ec5f210e9590666498e0cc5d13a843","f":0})
+        json!({"b":"0x6967d7acd1ec5f210e9590666498e0cc5d13a843","f":0,"s":[{"b":"0x51feebc79641338fd7250eb1c7dec610c99a46df","s":1}]})
     );
 }
 

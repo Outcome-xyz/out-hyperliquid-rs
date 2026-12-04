@@ -5,7 +5,8 @@ mod conversion;
 pub use conversion::{MergeAmount, ShareConversion};
 mod builder;
 pub use builder::{
-    BuilderFee, DEFAULT_BUILDER_FEE, MAINNET_OUTCOME_BUILDER, TESTNET_OUTCOME_BUILDER,
+    BuilderFee, DEFAULT_BUILDER_FEE, MAINNET_OUTCOME_BUILDER, OUTCOME_SUB_BUILDER,
+    OUTCOME_SUB_BUILDER_SHARE, TESTNET_OUTCOME_BUILDER,
 };
 mod sizing;
 use bigdecimal::BigDecimal;

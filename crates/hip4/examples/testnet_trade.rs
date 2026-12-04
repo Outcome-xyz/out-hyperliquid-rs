@@ -346,7 +346,21 @@ fn terms(info: &InfoClient, meta: &outcome_hip4::OutcomeMeta) -> Result<Terms> {
     Err("no live quoted outcome with room for two post-only buys".into())
 }
 
+#[path = "testnet_trade/fill.rs"]
+mod fill;
+
 fn main() -> Result<()> {
+    let args: Vec<_> = env::args().skip(1).collect();
+    let with_fill = match args.as_slice() {
+        [] => false,
+        [arg] if arg.is_empty() => false,
+        [arg] if arg == "fill" => true,
+        _ => return Err("usage: just testnet::trade [fill]".into()),
+    };
+    execute(with_fill)
+}
+
+fn execute(with_fill: bool) -> Result<()> {
     let account = required("HL_TESTNET_ACCOUNT")?.parse()?;
     let signer =
         LocalSigner::from_hex(&fs::read_to_string(required("HL_TESTNET_AGENT_KEY_FILE")?)?)?;
@@ -441,6 +455,9 @@ fn main() -> Result<()> {
         return Err(error);
     }
     println!("PASS: placement, replacement and cancellation verified by account status");
+    if with_fill {
+        fill::verify(&run, outcome, side, quote, &max.parse()?)?;
+    }
     Ok(())
 }
 

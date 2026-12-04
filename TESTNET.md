@@ -49,6 +49,12 @@ Each run exercises one post-only buy through placement, a price update and cance
 
 Success ends with `PASS: placement, replacement and cancellation verified by account status`. A fill or partial fill triggers the recovery procedure below.
 
+### Verify sub-builder attribution on a fill
+
+Run `just testnet::trade fill` with the same account and agent settings. After the unfilled lifecycle passes, it buys the smallest whole-share size worth at least one quote unit at the refreshed best ask, using an immediate-or-cancel limit order. The existing notional cap applies. Partial or complete execution changes your testnet position and may incur fees.
+
+The runner submits once, records the client ID in a separate `.testnet-runs/*-ioc.json` file, and looks up the acknowledged exchange order ID in the owner's unaggregated `userFills`. It prints the matching fill. Success requires the SDK address in sub-builder data. When the fill omits the tag, the runner requests testnet explorer `txDetails` using the fill hash and verifies the owner, client order ID and SDK sub-builder on the accepted order action. This confirms a tagged execution. Volume credited to the sub-builder requires separate accounting evidence. If execution is uncertain, use the account and client ID from the IOC record with the status command below before considering another run.
+
 ## Recover after a failure or interruption
 
 A fill or partial fill stops the lifecycle. On an ordinary error the runner looks up each possibly submitted order and tries to cancel a matching open remainder. It reports unresolved IDs if it cannot establish the final state. A process kill can interrupt cleanup. Keep the printed JSON record until you have reconciled **both** IDs.
@@ -63,4 +69,4 @@ retail cancel "$HL_TESTNET_ACCOUNT" "$CLOID" "$SIGNER" "$HL_TESTNET_OUTCOME" "$H
 retail status "$HL_TESTNET_ACCOUNT" "$CLOID"
 ```
 
-An unknown ID immediately after an uncertain submission can appear later. Recheck it and the account’s open orders and fills before starting another run. A cancellation removes only the open remainder; any executed shares remain in the account. These two checks cover market data and single-order retail lifecycle. Batch, intentional fills, and deployer operations are outside their scope.
+An unknown ID immediately after an uncertain submission can appear later. Recheck it and the account’s open orders and fills before starting another run. A cancellation removes only the open remainder; any executed shares remain in the account. These two checks cover market data and single-order retail lifecycle. Batch and deployer operations are outside their scope.
