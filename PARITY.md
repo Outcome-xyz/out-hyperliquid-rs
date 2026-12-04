@@ -52,7 +52,7 @@ TS_SDK=../hip4 just parity-ts       # TS fixtures vs a hip4 checkout with depend
 just test                           # Rust against all committed fixtures
 ```
 
-The fixtures live with the tests that read them: [`signing/tests/parity`](signing/tests/parity), [`deployer/tests/parity`](deployer/tests/parity), [`core/tests/parity`](core/tests/parity) (events, market data) and [`client/tests/parity`](client/tests/parity) (orders, portfolio). Each fixture sits next to the script that generates it.
+[Shared signing fixtures](crates/hyperliquid/tests/parity) and [HIP-4 fixtures](crates/hip4/tests/parity) sit beside their generators.
 
 To replay a live snapshot, pass captured `outcomeMeta` and `outcomeTemplates` responses to `generate-events.cjs`, then point `HIP4_EVENT_FIXTURE` at the output. For accounts, pass a JSON snapshot with `meta`, `templates`, `mids`, `balances` and `fills` to `generate-portfolio.cjs`, then use `HIP4_PORTFOLIO_FIXTURE`.
 

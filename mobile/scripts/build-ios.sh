@@ -94,10 +94,10 @@ echo "built    mobile/swift/$name.xcframework"
 # The vector files the Swift tests read, from where the Rust tests read them.
 rm -rf "$vectors"
 mkdir -p "$vectors"
-cp trading/tests/parity/trading-vectors.json \
-  trading/tests/parity/hip4/vectors/l1-actions.json \
-  trading/tests/parity/hip4/vectors/user-signed.json \
-  trading/tests/parity/hip4/vectors/price-format.json \
+cp crates/hip4/tests/parity/trading-vectors.json \
+  crates/hip4/tests/parity/hip4/vectors/l1-actions.json \
+  crates/hip4/tests/parity/hip4/vectors/user-signed.json \
+  crates/hip4/tests/parity/hip4/vectors/price-format.json \
   "$vectors/"
 echo "copied   the vector files to mobile/swift/Tests/OutcomeHip4Tests/Vectors"
 

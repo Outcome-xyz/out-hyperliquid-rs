@@ -1234,17 +1234,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
-name = "outcome-hip4-client"
+name = "outcome-hip3"
+version = "0.1.0"
+dependencies = [
+ "outcome-hyperliquid",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "outcome-hip4"
 version = "0.1.0"
 dependencies = [
  "alloy-primitives",
  "bigdecimal",
+ "chrono",
  "futures-util",
  "k256",
- "outcome-hip4-core",
- "outcome-hip4-deployer",
- "outcome-hip4-signing",
+ "outcome-hyperliquid",
  "reqwest",
+ "rmp-serde",
  "serde",
  "serde_json",
  "thiserror",
@@ -1253,66 +1263,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "outcome-hip4-client"
+version = "0.1.0"
+dependencies = [
+ "outcome-hip4",
+]
+
+[[package]]
 name = "outcome-hip4-core"
 version = "0.1.0"
 dependencies = [
- "alloy-primitives",
- "bigdecimal",
- "chrono",
- "reqwest",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
-]
-
-[[package]]
-name = "outcome-hip4-deployer"
-version = "0.1.0"
-dependencies = [
- "alloy-primitives",
- "outcome-hip4-signing",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "outcome-hip4-signer"
-version = "0.1.0"
-dependencies = [
- "alloy-primitives",
- "k256",
- "outcome-hip4-signing",
- "outcome-hip4-trading",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "outcome-hip4-signing"
-version = "0.1.0"
-dependencies = [
- "alloy-primitives",
- "alloy-sol-types",
- "k256",
- "rmp-serde",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "outcome-hip4-trading"
-version = "0.1.0"
-dependencies = [
- "alloy-primitives",
- "outcome-hip4-signing",
- "rmp-serde",
- "serde",
- "serde_json",
- "thiserror",
+ "outcome-hip4",
 ]
 
 [[package]]
@@ -1320,14 +1281,29 @@ name = "outcome-hip4-uniffi"
 version = "0.1.0"
 dependencies = [
  "alloy-primitives",
- "outcome-hip4-signer",
- "outcome-hip4-signing",
- "outcome-hip4-trading",
+ "outcome-hip4",
  "serde",
  "serde_json",
  "thiserror",
  "toml",
  "uniffi",
+]
+
+[[package]]
+name = "outcome-hyperliquid"
+version = "0.1.0"
+dependencies = [
+ "alloy-primitives",
+ "alloy-sol-types",
+ "futures-util",
+ "k256",
+ "reqwest",
+ "rmp-serde",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]

@@ -20,9 +20,8 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
     paths: &paths
-      - "signing/**"
-      - "trading/**"
-      - "signer/**"
+      - "crates/hyperliquid/**"
+      - "crates/hip4/**"
       - "mobile/**"
       - "Cargo.toml"
       - "Cargo.lock"

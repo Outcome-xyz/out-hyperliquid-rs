@@ -1,7 +1,7 @@
 //! Swift and Kotlin bindings for the HIP-4 trading actions and the agent-key signer.
 //!
 //! This crate is glue: each exported function converts plain records into the types of
-//! `outcome-hip4-trading` and `outcome-hip4-signer`, calls them, and converts back. It adds
+//! `outcome_hip4::actions` and `outcome_hip4::signer`, calls them, and converts back. It adds
 //! three rules at the boundary and no other: a size cap on the text each call takes
 //! ([`MAX_INPUT_BYTES`]); errors that carry codes and public values only, with echoed
 //! input escaped and trimmed; and one way to sign, [`sign_agent_action`], which reads the action through
@@ -24,8 +24,8 @@
 use std::str::FromStr;
 
 use alloy_primitives::{Address, hex};
-use outcome_hip4_signing::Chain;
-use outcome_hip4_trading as trading;
+use outcome_hip4::actions as trading;
+use outcome_hip4::signing::Chain;
 use trading::{
     Abstraction, AgentAction, AgentSetAbstraction, ApproveAgent, ApproveBuilderFee, AssetId,
     Builder, Cancel, CancelAction, Cloid, ModifyAction, Order, OrderAction, SetReferrer,
@@ -272,10 +272,10 @@ impl From<trading::Error> for CoreError {
     }
 }
 
-impl From<outcome_hip4_signer::Error> for CoreError {
-    fn from(error: outcome_hip4_signer::Error) -> Self {
+impl From<outcome_hip4::signer::Error> for CoreError {
+    fn from(error: outcome_hip4::signer::Error) -> Self {
         match error {
-            outcome_hip4_signer::Error::InvalidKey => Self::InvalidKey,
+            outcome_hip4::signer::Error::InvalidKey => Self::InvalidKey,
             // The other variants hold no key bytes; their text names the failure only.
             other => Self::Internal {
                 reason: trim(&other.to_string()),
@@ -443,9 +443,9 @@ pub fn sign_agent_action(
     cap([action_json])?;
     // A bad key is reported as such, whatever the JSON holds. A range check only: the
     // public key is derived once, by the signature.
-    outcome_hip4_signer::check_key(key)?;
+    outcome_hip4::signer::check_key(key)?;
     let action = AgentAction::from_json(action_json)?;
-    let signed = outcome_hip4_signer::sign_l1_action(&action, nonce, network.into(), key)?;
+    let signed = outcome_hip4::signer::sign_l1_action(&action, nonce, network.into(), key)?;
     Ok(SignedAgentAction {
         action_hash: hex::encode_prefixed(signed.action_hash),
         signature: WireSignature {
@@ -534,7 +534,7 @@ pub fn format_outcome_price(price: &str) -> Result<String, CoreError> {
 /// [`CoreError::InvalidKey`] if `key` is not a 32-byte private key.
 #[uniffi::export]
 pub fn agent_address(key: &[u8]) -> Result<String, CoreError> {
-    Ok(hex::encode_prefixed(outcome_hip4_signer::address_of(key)?))
+    Ok(hex::encode_prefixed(outcome_hip4::signer::address_of(key)?))
 }
 
 /// This library's version, the same as its release tag without the `v`.

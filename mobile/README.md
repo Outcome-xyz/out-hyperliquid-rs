@@ -1,6 +1,6 @@
 # Mobile bindings
 
-Use `outcome-hip4-client` to read markets and send orders over HTTP from a server or CLI. Use `outcome-hip4-trading` and `outcome-hip4-signer` (through `outcome-hip4-uniffi` on phones) to build and sign actions offline, with no network code in the library; the app posts the signed action itself.
+Use `outcome-hip4` to read markets and send orders over HTTP from a server or CLI. Use `outcome-hip4` with default features disabled and `local-signer` enabled (through `outcome-hip4-uniffi` on phones) to build and sign actions offline, with no network code in the library; the app posts the signed action itself.
 
 `outcome-hip4-uniffi` exposes the trading builders, `format_outcome_price`, the two approvals and `sign_agent_action` to Swift (module `OutcomeHip4`) and Kotlin (package `xyz.outcome.hip4`). `sign_agent_action` signs only the five agent actions, read strictly from their wire JSON (at most 256 KiB), under a nonce with no vault or expiry. Nothing in the bindings signs an arbitrary digest.
 

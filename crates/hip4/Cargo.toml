@@ -1,0 +1,100 @@
+[package]
+name = "outcome-hip4"
+version = "0.1.0"
+description = "Hyperliquid outcome markets, retail trading and optional deployment"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["http"]
+http = ["outcome-hyperliquid/http", "verification", "dep:reqwest", "dep:bigdecimal", "serde_json/preserve_order"]
+async = ["http", "outcome-hyperliquid/async"]
+ws = ["outcome-hyperliquid/ws", "dep:tokio"]
+verification = ["outcome-hyperliquid/verification"]
+local-signer = ["verification", "outcome-hyperliquid/local-signer"]
+deployer = []
+rewards = ["http"]
+
+[dependencies]
+outcome-hyperliquid = { path = "../hyperliquid", version = "0.1.0", default-features = false }
+reqwest = { version = "0.12.28", default-features = false, features = ["blocking", "json", "rustls-tls"], optional = true }
+tokio = { version = "1", features = ["rt"], optional = true }
+bigdecimal = { version = "0.4.11", optional = true }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+serde.workspace = true
+serde_json = "1"
+alloy-primitives.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+k256.workspace = true
+rmp-serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+futures-util = "0.3"
+tokio-tungstenite = "0.28"
+
+[[test]]
+name = "exchange"
+required-features = ["http", "deployer"]
+
+[[test]]
+name = "streams"
+required-features = ["http", "ws"]
+
+[[test]]
+name = "roundtrip"
+required-features = ["deployer"]
+
+[[test]]
+name = "deployer_parity"
+required-features = ["deployer"]
+
+[[test]]
+name = "signer_sign"
+required-features = ["local-signer"]
+
+[[test]]
+name = "signer_parity_python"
+required-features = ["local-signer"]
+
+[[test]]
+name = "signer_parity_hip4"
+required-features = ["local-signer"]
+
+[[example]]
+name = "account"
+required-features = ["http"]
+
+[[example]]
+name = "browse"
+required-features = ["http"]
+
+[[example]]
+name = "chart"
+required-features = ["http"]
+
+[[example]]
+name = "deployer"
+required-features = ["http", "deployer"]
+
+[[example]]
+name = "events"
+required-features = ["http"]
+
+[[example]]
+name = "live_chart"
+required-features = ["http", "ws"]
+
+[[example]]
+name = "retail"
+required-features = ["http", "local-signer"]
+
+[[example]]
+name = "stream"
+required-features = ["ws"]

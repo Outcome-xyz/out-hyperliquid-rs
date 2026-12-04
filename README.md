@@ -1,58 +1,90 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Outcome-xyz/hip4/2b08a86c1c84cedb609056e0a38925f46b2be0f5/assets/outcome-icon-light.svg">
+  <img src="https://raw.githubusercontent.com/Outcome-xyz/hip4/2b08a86c1c84cedb609056e0a38925f46b2be0f5/assets/outcome-icon-dark.svg" alt="Outcome" width="32" height="32">
+</picture>
+
 # out-hyperliquid-rs
 
-A Rust SDK for [Hyperliquid HIP-4 outcome markets](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-4-outcome-markets), the on-chain prediction markets: read markets and accounts, trade outcome shares, deploy and settle markets, and compute the exact digests your wallet signs.
+[![CI status on main](https://github.com/Outcome-xyz/out-hyperliquid-rs/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Outcome-xyz/out-hyperliquid-rs/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+[![Mobile workflow status on main](https://github.com/Outcome-xyz/out-hyperliquid-rs/actions/workflows/mobile.yml/badge.svg?branch=main&event=push)](https://github.com/Outcome-xyz/out-hyperliquid-rs/actions/workflows/mobile.yml?query=branch%3Amain+event%3Apush)
+[![Minimum Rust version 1.94.1](https://img.shields.io/badge/MSRV-1.94.1-blue)](Cargo.toml)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-It is the Rust counterpart of the TypeScript SDK [`@outcome.xyz/hip4`](https://github.com/Outcome-xyz/hip4). [PARITY.md](PARITY.md) tracks what is covered and how it is verified. Support for HIP-3 builder-deployed perpetuals is planned.
+Rust SDK for [Hyperliquid HIP-4 prediction markets](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-4-outcome-markets). Read market prices, trade outcome shares, deploy and settle markets, and read HIP-3 builder-deployed perpetuals.
 
-## Crates
+## Quick start
 
-| Crate | Use it to | Network |
-| --- | --- | --- |
-| [`outcome-hip4-client`](client) | Read markets and accounts, trade, submit deployer actions, stream market data | HTTP (blocking or opt-in async for typed reads and deployer submissions), WebSocket (Tokio, `ws` feature) |
-| [`outcome-hip4-core`](core) | Decode outcomes and questions, validate and render market templates, browse events | None by default; `http` adds read clients |
-| [`outcome-hip4-deployer`](deployer) | Build venue activation, registration, settlement and sub-deployer actions | None |
-| [`outcome-hip4-signing`](signing) | Compute L1 and multisig signing digests, sign with a local key, issue nonces, recover and verify signers | None |
-| [`outcome-hip4-trading`](trading) | Build mobile trading actions, format prices and prepare wallet approval data | None |
-| [`outcome-hip4-signer`](signer) | Sign a digest or L1 action with a key supplied for one call | None |
-| [`outcome-hip4-uniffi`](mobile/uniffi) | Call the trading builders and agent signer from Swift or Kotlin | None |
-
-`client` depends on `core`, `deployer` and `signing`, and re-exports the read API. Most Rust applications only need `client`.
-
-## Install
-
-The crates are not on crates.io yet. Add the client from Git:
+With Rust 1.94.1 or later, create a binary project and add the client from Git. The crates are not yet on crates.io.
 
 ```sh
-cargo add outcome-hip4-client --git https://github.com/Outcome-xyz/out-hyperliquid-rs --features ws
+cargo new hip4-quickstart
+cd hip4-quickstart
+cargo add outcome-hip4 --git https://github.com/Outcome-xyz/out-hyperliquid-rs
 ```
 
-Rust 1.94.1 or later.
-
-## Read a market
-
-Public reads need no wallet or API key.
+Save this as `src/main.rs` and run `cargo run`. It reads the first live outcome on mainnet and prints the midpoint for each side. Public reads need no wallet or API key.
 
 ```rust
-use outcome_hip4_client::read::{InfoClient, Side, side_coin};
+use outcome_hip4::read::InfoClient;
 
-let info = InfoClient::new("https://api.hyperliquid.xyz/info")?;
-let meta = info.outcome_meta()?;
-let outcome = &meta.outcomes[0];
-let book = info.book(&side_coin(outcome.outcome, Side::First))?;
-let price = info.market_price(outcome.outcome)?; // both sides, from one snapshot
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let info = InfoClient::new("https://api.hyperliquid.xyz/info")?;
+    let meta = info.outcome_meta()?;
+    let Some(outcome) = meta.outcomes.first() else {
+        println!("No live outcome markets.");
+        return Ok(());
+    };
+
+    let [first, second] = info.market_price(outcome.outcome)?.midpoints;
+    println!("Outcome {} — {}", outcome.outcome, outcome.name);
+    println!("First side:  {}", first.as_deref().unwrap_or("unquoted"));
+    println!("Second side: {}", second.as_deref().unwrap_or("unquoted"));
+    Ok(())
+}
 ```
 
-For discovery, `info.event_catalog()` returns a snapshot you can filter with `list(EventQuery)` and look up with `get(id)`. Prices, sizes and balances stay decimal strings, so you choose the arithmetic.
+Prices, sizes and balances use decimal strings. For async reads or deployer submissions, use `async` for `read::AsyncInfoClient` and `async,deployer` for `AsyncExchangeClient`.
+
+## Examples
+
+Run these commands from a checkout of this repository. Enable `ws` for WebSocket streams. Public reads default to mainnet unless noted; writes use testnet.
+
+| Example source | Command |
+| --- | --- |
+| [List ten live markets, or show both sides of one](crates/hip4/examples/browse.rs) | `cargo run -p outcome-hip4 --example browse -- [--testnet] [OUTCOME_ID]` |
+| [Browse and search events](crates/hip4/examples/events.rs) | `cargo run -p outcome-hip4 --example events -- [--testnet] categories \| list [all\|custom\|recurring] [QUERY] \| get EVENT_ID` |
+| [Midpoints and two weeks of hourly candles](crates/hip4/examples/chart.rs) | `cargo run -p outcome-hip4 --example chart -- mainnet\|testnet QUERY first\|second` |
+| [Stream a side coin's book and trades](crates/hip4/examples/stream.rs) (`market OUTCOME_ID` and `candle COIN INTERVAL` also work) | `cargo run -p outcome-hip4 --features ws --example stream -- [--testnet] COIN` |
+| [Live testnet chart](crates/hip4/examples/live_chart.rs) (`perp COIN` for a perpetual) | `cargo run -p outcome-hip4 --features ws --example live_chart -- OUTCOME_ID first\|second` |
+| [Balances, open orders, positions, activity and ledger](crates/hip4/examples/account.rs) | `cargo run -p outcome-hip4 --example account -- mainnet\|testnet ACCOUNT` |
+| [Trade on testnet; run without arguments for usage](crates/hip4/examples/retail.rs) | `cargo run -p outcome-hip4 --features local-signer --example retail -- place\|status\|cancel\|modify …` |
+| [Register or settle a testnet market](crates/hip4/examples/deployer.rs) | `cargo run -p outcome-hip4 --features deployer --example deployer -- register\|settle …` |
+
+`retail` and `deployer` print the request and ask for an external signature as JSON (`r`, `s`, `v`). To sign `retail` orders automatically with an approved testnet agent, set `HL_TESTNET_AGENT_KEY_FILE` to a file holding its hex private key. Keep that file outside the checkout and readable only by you. `retail` writes each attempt to a file in the current directory before signing, so a timed-out order can still be found.
+
+## Crates and features
+
+| Crate | Default build | Optional features |
+| --- | --- | --- |
+| [`outcome-hip4`](crates/hip4) | Blocking HTTP for events, books, settlements, accounts, retail orders and share conversions | `ws` for streams, `async` for async reads, `local-signer` for local keys, `deployer` for venue administration, `rewards` for the payout service |
+| [`outcome-hip3`](crates/hip3) | Blocking HTTP for builder DEX discovery, named instruments, books, trades and midpoints | `async` for async reads, `ws` for streams |
+| [`outcome-hyperliquid`](crates/hyperliquid) | Offline signing digests, nonces, network identifiers and market data types | `http` for info and `http,verification` for signed exchange transport, `async` for async HTTP, `ws` for reconnecting streams, `verification` for recovery, `local-signer` for key signing |
+
+A HIP-4 app needs one dependency. Set `default-features = false` to decode markets and build trading actions offline. Add `deployer` alone to build registration and settlement actions offline, or keep the default HTTP feature to submit them. Reading a settled outcome works with the defaults. HIP-4 HTTP enables signature verification. HIP-3 public reads work without it. The [mobile bindings](mobile) use the offline build with `local-signer`.
+
+For HIP-3 market data, run `cargo run -p outcome-hip3 --example builder_market -- xyz`. HIP-3 trading and deployment are outside this release.
+
+The old `outcome-hip4-core` and `outcome-hip4-client` packages remain Git compatibility re-exports. Direct signing, signer, trading and deployer imports move to `outcome_hip4::{signing, signer, actions, deployer}` with the corresponding features. The [parity matrix](PARITY.md) tracks coverage against the [TypeScript SDK](https://github.com/Outcome-xyz/hip4).
 
 ## Place an order
 
-You need a funded account and a key that signs for it: the account's own key, or an API wallet the account approved in the Hyperliquid app. [Before you trade](client/README.md#before-you-trade) covers the setup, which address goes where, and the nonce rules.
+You need a funded account and a key that signs for it: the account's own key, or an API wallet the account approved in the Hyperliquid app. [Before you trade](crates/hip4/README.md#before-you-trade) covers the setup, which address goes where, and the nonce rules.
 
-Every write takes a nonce, the expected signer address and a signing callback. `LocalSigner` covers a key held in the process. A closure can call a remote signer or hardware wallet instead. Either way, the client recovers the address from the signature and refuses to submit if it isn't the expected signer.
+Every write takes a nonce, the expected signer address and a signing callback. With `local-signer` enabled, `LocalSigner` covers a key held in the process. A closure can call a remote signer or hardware wallet instead. Either way, the client recovers the address from the signature and refuses to submit if it isn't the expected signer.
 
 ```rust
-use outcome_hip4_client::{ExchangeClient, read::Side, trading::{Direction, LimitOrder, OrderId}};
-use outcome_hip4_signing::{Chain, Context, LocalSigner, NonceCounter};
+use outcome_hip4::{ExchangeClient, read::Side, trading::{Direction, LimitOrder, OrderId}};
+use outcome_hip4::signing::{Chain, Context, LocalSigner, NonceCounter};
 
 let signer = LocalSigner::from_hex(&std::fs::read_to_string(&key_file)?)?;
 let nonces = NonceCounter::new();
@@ -68,32 +100,15 @@ Three rules keep writes safe:
 - **Save the client order ID before signing.** It is how you find an order after a timeout.
 - **One nonce sequence per signer.** Share one `NonceCounter` per signer, and give each process its own agent.
 
-The client also covers IOC, post-only, price-protected and native market orders, decimal sizing with a minimum-notional check, mixed batches, amendments, cancellations, scheduled cancel-all, builder fees and share conversions. See the [client README](client).
+The client also covers IOC, post-only, price-protected and native market orders, decimal sizing with a minimum-notional check, mixed batches, amendments, cancellations, scheduled cancel-all, builder fees and share conversions. See the [client README](crates/hip4).
 
 ## Deploy and settle a market
 
-Build the action with `outcome-hip4-deployer`, then submit it with `ExchangeClient::submit`, or pass it to `outcome_hip4_signing::l1_action_digest` to sign elsewhere. Multisig is supported at the digest level. See the [deployer README](deployer).
+Enable `deployer` and build the action with `outcome_hip4::deployer`, then submit it with `ExchangeClient::submit`, or pass it to `outcome_hip4::signing::l1_action_digest` to sign elsewhere. Multisig is supported at the digest level. See the [deployer guide](crates/hip4/DEPLOYER.md).
 
 ## Mobile bindings
 
 Swift apps import `OutcomeHip4`. Kotlin apps use `xyz.outcome.hip4`. Both build and sign actions offline. The app manages key storage and submits the signed action. Use `just ios` to build the Swift package’s XCFramework or `just android --release-zip` to build the Android AAR. The [mobile guide](mobile/README.md) covers prerequisites, key handling, Android packaging, device tests and release checksums.
-
-## Examples
-
-All examples are in [`client/examples`](client/examples). Public reads default to mainnet unless noted; writes use testnet.
-
-| Command | Does |
-| --- | --- |
-| `cargo run --example browse -- [--testnet] [OUTCOME_ID]` | List ten live markets, or show both sides of one |
-| `cargo run --example events -- [--testnet] categories \| list [all\|custom\|recurring] [QUERY] \| get EVENT_ID` | Browse and search events |
-| `cargo run --example chart -- mainnet\|testnet QUERY first\|second` | Midpoints and two weeks of hourly candles |
-| `cargo run --features ws --example stream -- [--testnet] COIN` | Stream a side coin's book and trades (`market OUTCOME_ID` and `candle COIN INTERVAL` also work) |
-| `cargo run --features ws --example live_chart -- OUTCOME_ID first\|second` | Live testnet chart (`perp COIN` for a perpetual) |
-| `cargo run --example account -- mainnet\|testnet ACCOUNT` | Balances, open orders, positions, activity and ledger |
-| `cargo run --example retail -- place\|status\|cancel\|modify …` | Trade on testnet; run without arguments for usage |
-| `cargo run --example deployer -- register\|settle …` | Register or settle a testnet market |
-
-`retail` and `deployer` print the request and ask for an external signature as JSON (`r`, `s`, `v`). To sign `retail` orders automatically with an approved testnet agent, set `HL_TESTNET_AGENT_KEY_FILE` to a file holding its hex private key. Keep that file outside the checkout and readable only by you. `retail` writes each attempt to a file in the current directory before signing, so a timed-out order can still be found.
 
 ## What the SDK guarantees
 

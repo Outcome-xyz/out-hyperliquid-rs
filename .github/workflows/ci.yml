@@ -37,7 +37,7 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-targets --all-features
       - run: cargo test --locked --workspace --doc --all-features
-      - run: cargo test --locked -p outcome-hip4-signing -p outcome-hip4-core --no-default-features
+      - run: cargo test --locked -p outcome-hyperliquid -p outcome-hip4 --no-default-features
       - run: cargo doc --locked --workspace --no-deps --all-features
       - name: Check minimum supported Rust version
         run: |
@@ -72,7 +72,7 @@ jobs:
       # The default cache key already hashes Cargo.lock and rust-toolchain.toml.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      - run: just deny pins phone-tree-check bindings-check
+      - run: just features deny pins phone-tree-check bindings-check
 
       # Each package on its own: a workspace test run unifies the dependencies' features
       # (serde_json's `preserve_order` among them), which can hide a test that passes only
@@ -80,7 +80,7 @@ jobs:
       - name: Tests of the phone library and the signer, each on its own
         run: |
           cargo test --locked -p outcome-hip4-uniffi
-          cargo test --locked -p outcome-hip4-signer
+          cargo test --locked -p outcome-hip4 --no-default-features --features local-signer
 
   advisories:
     runs-on: ubuntu-24.04

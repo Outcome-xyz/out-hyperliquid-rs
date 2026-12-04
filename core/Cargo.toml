@@ -1,35 +1,20 @@
 [package]
 name = "outcome-hip4-core"
 version = "0.1.0"
-description = "Hyperliquid HIP-4 core types: the outcomeTemplates registry, keyword validation and rendering, and decoding deployed outcomes back into what they are about"
+publish = false
+description = "Compatibility re-exports for outcome-hip4"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
-authors.workspace = true
-keywords.workspace = true
-categories.workspace = true
-readme = "README.md"
 
 [lints]
 workspace = true
 
 [features]
 default = []
-http = ["dep:bigdecimal", "dep:reqwest", "dep:serde_json", "dep:alloy-primitives"]
-
-async = ["http"]
+http = ["outcome-hip4/http", "outcome-hip4/rewards"]
+async = ["http", "outcome-hip4/async"]
 
 [dependencies]
-bigdecimal = { version = "0.4.11", optional = true }
-alloy-primitives = { workspace = true, optional = true }
-chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"], optional = true }
-serde.workspace = true
-serde_json = { workspace = true, optional = true }
-thiserror.workspace = true
-
-[dev-dependencies]
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-serde_json.workspace = true
+outcome-hip4 = { version = "0.1.0", path = "../crates/hip4", default-features = false }

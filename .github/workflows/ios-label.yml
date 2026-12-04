@@ -11,9 +11,8 @@ on:
     # The same paths as mobile.yml: on a pull request that touches none of them, the label
     # has nothing to test.
     paths:
-      - "signing/**"
-      - "trading/**"
-      - "signer/**"
+      - "crates/hyperliquid/**"
+      - "crates/hip4/**"
       - "mobile/**"
       - "Cargo.toml"
       - "Cargo.lock"

@@ -8,6 +8,6 @@ mobile/android/src/main/jniLibs/
 mobile/android/build/
 mobile/android/.gradle/
 mobile/android/local.properties
-trading/tests/parity/hip4/node_modules/
+crates/hip4/tests/parity/hip4/node_modules/
 mobile/android/.kotlin/
 .dist-android.*/

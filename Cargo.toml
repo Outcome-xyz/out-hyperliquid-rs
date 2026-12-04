@@ -1,10 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["core", "deployer", "signing", "client", "trading", "signer", "mobile/uniffi", "mobile/uniffi-bindgen"]
+members = ["core", "client", "crates/hyperliquid", "crates/hip3", "crates/hip4", "mobile/uniffi", "mobile/uniffi-bindgen"]
 # Every member except the binding generator, so a bare `cargo build --target ...` at the
 # root never unifies the generator's tooling features into the phone library.
 # `just phone-tree-check` fails if this list ever picks `mobile/uniffi-bindgen` up again.
-default-members = ["core", "deployer", "signing", "client", "trading", "signer", "mobile/uniffi"]
+default-members = ["core", "client", "crates/hyperliquid", "crates/hip3", "crates/hip4", "mobile/uniffi"]
 
 [workspace.package]
 edition = "2024"

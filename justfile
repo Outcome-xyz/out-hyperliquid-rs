@@ -16,13 +16,29 @@ test:
     cargo test --locked --workspace --all-targets --all-features
     cargo test --locked --workspace --doc --all-features
 
-# Build with every feature combination that is published.
+# Check product features independently so workspace feature unification cannot hide leaks.
 features:
-    cargo check --locked -p outcome-hip4-core --no-default-features
-    # Digest-only users can disable signer recovery.
-    cargo check --locked -p outcome-hip4-signing --no-default-features
-    cargo check --locked -p outcome-hip4-signing --all-features
-    cargo test --locked -p outcome-hip4-signing --no-default-features
+    #!/usr/bin/env zsh
+    set -euo pipefail
+    for package in outcome-hyperliquid outcome-hip4 outcome-hip3; do
+      cargo check --all-targets --locked -p "$package"
+      cargo check --all-targets --locked -p "$package" --no-default-features
+      for feature in http async ws verification local-signer; do
+        cargo check --all-targets --locked -p "$package" --no-default-features --features "$feature"
+      done
+    done
+    cargo check --all-targets --locked -p outcome-hip4 --no-default-features --features deployer
+    cargo check --all-targets --locked -p outcome-hip4 --no-default-features --features rewards
+    hip3_tree=$(cargo tree --locked -p outcome-hip3 -e normal,build --prefix none)
+    if print -r -- "$hip3_tree" | grep -E '^(outcome-hip4|k256) '; then
+      print -u2 "read-only HIP-3 depends on HIP-4 or signing keys"
+      exit 1
+    fi
+    offline_tree=$(cargo tree --locked -p outcome-hip4 --no-default-features --features deployer -e normal,build --prefix none)
+    if print -r -- "$offline_tree" | grep -E '^(reqwest|tokio|rustls|k256) '; then
+      print -u2 "offline deployer pulled in networking or key handling"
+      exit 1
+    fi
 
 # Check the crates still build on the declared MSRV.
 msrv:
@@ -165,9 +181,9 @@ vectors:
     # Generator and committed file, in pairs. A generator writes the JSON to stdout
     # and anything else to stderr.
     pairs=(
-      signing/tests/parity/generate-deployer-vectors.py  signing/tests/parity/deployer-vectors.json
-      deployer/tests/parity/generate-deployer-vectors.py deployer/tests/parity/deployer-vectors.json
-      trading/tests/parity/generate-trading-vectors.py   trading/tests/parity/trading-vectors.json
+      crates/hyperliquid/tests/parity/generate-deployer-vectors.py  crates/hyperliquid/tests/parity/deployer-vectors.json
+      crates/hip4/tests/parity/generate-deployer-vectors.py crates/hip4/tests/parity/deployer-vectors.json
+      crates/hip4/tests/parity/generate-trading-vectors.py   crates/hip4/tests/parity/trading-vectors.json
     )
     venv=$(mktemp -d)/venv
     trap 'rm -rf "$(dirname "$venv")"' EXIT
@@ -198,9 +214,9 @@ vectors-update:
     # signature in the suite is checked against.
     set -euo pipefail
     pairs=(
-      signing/tests/parity/generate-deployer-vectors.py  signing/tests/parity/deployer-vectors.json
-      deployer/tests/parity/generate-deployer-vectors.py deployer/tests/parity/deployer-vectors.json
-      trading/tests/parity/generate-trading-vectors.py   trading/tests/parity/trading-vectors.json
+      crates/hyperliquid/tests/parity/generate-deployer-vectors.py  crates/hyperliquid/tests/parity/deployer-vectors.json
+      crates/hip4/tests/parity/generate-deployer-vectors.py crates/hip4/tests/parity/deployer-vectors.json
+      crates/hip4/tests/parity/generate-trading-vectors.py   crates/hip4/tests/parity/trading-vectors.json
     )
     venv=$(mktemp -d)/venv
     trap 'rm -rf "$(dirname "$venv")"' EXIT
@@ -219,7 +235,7 @@ vectors-hip4:
     # any other request. The package and viem are pinned by the lockfile; `npm ci` installs
     # exactly that, with no install scripts. Nothing else needs Node.
     set -euo pipefail
-    cd trading/tests/parity/hip4
+    cd crates/hip4/tests/parity/hip4
     npm ci --ignore-scripts --no-audit --no-fund --silent
     node generate.mjs --check
 
@@ -229,7 +245,7 @@ vectors-hip4-update:
     # Review the diff before committing: a change here changes what every
     # signature in the suite is checked against.
     set -euo pipefail
-    cd trading/tests/parity/hip4
+    cd crates/hip4/tests/parity/hip4
     npm ci --ignore-scripts --no-audit --no-fund --silent
     node generate.mjs
     print "review with: git diff"
@@ -245,8 +261,8 @@ parity-ts:
     "$TS_SDK/node_modules/.bin/tsc" "$TS_SDK/src/index.ts" --target ES2022 --module commonjs \
       --moduleResolution node --outDir "$out" --skipLibCheck --esModuleInterop --strict
     drifted=0
-    for fixture in core/tests/parity/events core/tests/parity/market-data \
-                   client/tests/parity/orders client/tests/parity/portfolio; do
+    for fixture in crates/hip4/tests/parity/events crates/hip4/tests/parity/market-data \
+                   crates/hip4/tests/parity/orders crates/hip4/tests/parity/portfolio; do
       name=${fixture:t}
       node "${fixture:h}/generate-$name.cjs" "$out/index.js" > "$out/$name.json"
       if diff -q "$fixture.json" "$out/$name.json" >/dev/null; then
@@ -262,14 +278,9 @@ parity-ts:
 # Dry-run publishing the crates that can be checked. Uploads nothing.
 publish-check:
     #!/usr/bin/env zsh
-    # Only crates whose dependencies are already on crates.io can be dry-run:
-    # cargo resolves path dependencies against the registry when packaging, so
-    # outcome-hip4-deployer cannot be verified until outcome-hip4-signing is
-    # actually published. Publish in this order for the same reason.
     set -euo pipefail
-    cargo publish --locked --dry-run -p outcome-hip4-core
-    cargo publish --locked --dry-run -p outcome-hip4-signing
-    print "skipped  outcome-hip4-deployer: depends on outcome-hip4-signing, not yet on crates.io"
+    cargo publish --locked --dry-run -p outcome-hyperliquid
+    print "Publish outcome-hyperliquid before packaging outcome-hip3 and outcome-hip4 against the registry."
 
 # Verify the local toolchain has what the recipes above need.
 doctor:
