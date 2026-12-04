@@ -17,9 +17,9 @@ fn print_event(e: &Event) {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1).peekable();
     let endpoint = if args.next_if(|a| a == "--testnet").is_some() {
-        "https://api.hyperliquid-testnet.xyz/info"
+        outcome_hip4::network::TESTNET_INFO_URL
     } else {
-        "https://api.hyperliquid.xyz/info"
+        outcome_hip4::network::MAINNET_INFO_URL
     };
     let args: Vec<_> = args.collect();
     let args: Vec<_> = args.iter().map(String::as_str).collect();

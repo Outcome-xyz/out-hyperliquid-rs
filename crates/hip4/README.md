@@ -8,7 +8,7 @@ Discover HIP-4 markets, read account positions and trade outcome shares. Public 
 use outcome_hip4::read::InfoClient;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let info = InfoClient::new("https://api.hyperliquid.xyz/info")?;
+    let info = InfoClient::new(outcome_hip4::network::MAINNET_INFO_URL)?;
     for market in info.outcome_meta()?.outcomes {
         println!("{} {}", market.outcome, market.name);
     }
@@ -69,6 +69,12 @@ The network is part of the signature. If `Chain` doesn't match the endpoint, the
 | Check an order | `InfoClient::order_status(account, cloid)` |
 
 Batch calls sign one request and return a result per input, in input order. Some entries can succeed while others fail.
+
+### Builder code
+
+`ExchangeClient` includes the network’s Outcome builder on new limit, market and batch orders with a **0% builder fee** (`f = 0`). Standard exchange fees still apply. The addresses are available as `trading::MAINNET_OUTCOME_BUILDER` and `trading::TESTNET_OUTCOME_BUILDER`, and the rate as `trading::DEFAULT_BUILDER_FEE`.
+
+Use `client.with_builder_fee(Some(BuilderFee::new(address, rate)))` to set a custom builder, or `client.with_builder_fee(None)` to omit the builder field. A per-order builder overrides the client setting. All orders in a batch must resolve to the same builder configuration. Offline action builders use the builder argument you supply explicitly.
 
 ### When a write is uncertain
 

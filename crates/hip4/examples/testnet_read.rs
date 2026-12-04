@@ -36,7 +36,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .build()?;
     runtime.block_on(async {
         tokio::time::timeout(Duration::from_secs(25), async {
-            let mut stream = MarketStream::new("wss://api.hyperliquid-testnet.xyz/ws");
+            let mut stream = MarketStream::new(outcome_hip4::network::TESTNET_WS_URL);
             stream
                 .subscribe(Subscription::Book { coin: coin.clone() })
                 .await?;

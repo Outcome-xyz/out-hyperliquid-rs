@@ -4,7 +4,9 @@ use std::num::NonZeroU64;
 mod conversion;
 pub use conversion::{MergeAmount, ShareConversion};
 mod builder;
-pub use builder::BuilderFee;
+pub use builder::{
+    BuilderFee, DEFAULT_BUILDER_FEE, MAINNET_OUTCOME_BUILDER, TESTNET_OUTCOME_BUILDER,
+};
 mod sizing;
 use bigdecimal::BigDecimal;
 pub use sizing::{NotionalCheck, OrderSizing};

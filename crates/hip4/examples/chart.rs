@@ -11,8 +11,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("usage: chart mainnet|testnet QUERY first|second".into());
     };
     let endpoint = match network.as_str() {
-        "mainnet" => "https://api.hyperliquid.xyz/info",
-        "testnet" => "https://api.hyperliquid-testnet.xyz/info",
+        "mainnet" => outcome_hip4::network::MAINNET_INFO_URL,
+        "testnet" => outcome_hip4::network::TESTNET_INFO_URL,
         _ => return Err("choose mainnet or testnet".into()),
     };
     let side = match side.as_str() {

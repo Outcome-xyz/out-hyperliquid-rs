@@ -81,7 +81,7 @@ fn main() -> Result<(), Error> {
     };
     let account: Address = account.parse()?;
     let cloid: B128 = cloid.parse()?;
-    let info = InfoClient::new("https://api.hyperliquid-testnet.xyz/info")?;
+    let info = InfoClient::new(outcome_hip4::network::TESTNET_INFO_URL)?;
     let existing = info.order_status(account, cloid)?;
     if cmd == "status" && rest.is_empty() {
         match existing {

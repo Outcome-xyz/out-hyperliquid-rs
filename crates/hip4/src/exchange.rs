@@ -219,7 +219,7 @@ impl ExchangeClient {
     /// Returns an error if the HTTP transport cannot be initialized.
     pub fn with_endpoint(chain: Chain, endpoint: impl Into<String>) -> Result<Self, ExchangeError> {
         Ok(Self {
-            builder: None,
+            builder: Some(crate::trading::BuilderFee::outcome(chain)),
             http: Transport::new(endpoint, TIMEOUT).map_err(ExchangeError::Setup)?,
             chain,
             hook: Hook::default(),

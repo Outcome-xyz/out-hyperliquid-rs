@@ -21,8 +21,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => return Err("usage: live_chart OUTCOME_ID first|second | perp COIN".into()),
     };
     let mut feed = PriceFeed::new(
-        "https://api.hyperliquid-testnet.xyz/info",
-        "wss://api.hyperliquid-testnet.xyz/ws",
+        outcome_hip4::network::TESTNET_INFO_URL,
+        outcome_hip4::network::TESTNET_WS_URL,
         instrument,
         "1h",
         14 * 86_400_000,

@@ -171,7 +171,7 @@ fn reconcile_uncertain_placement_then_cancel_by_original_id() {
     assert_eq!(
         requests[0]["action"].to_string(),
         format!(
-            r#"{{"type":"order","orders":[{{"a":100000421,"b":true,"p":"0.41","s":"7","r":false,"t":{{"limit":{{"tif":"Gtc"}}}},"c":"{cloid:#x}"}}],"grouping":"na"}}"#
+            r#"{{"type":"order","orders":[{{"a":100000421,"b":true,"p":"0.41","s":"7","r":false,"t":{{"limit":{{"tif":"Gtc"}}}},"c":"{cloid:#x}"}}],"grouping":"na","builder":{{"b":"0x6967d7acd1ec5f210e9590666498e0cc5d13a843","f":0}}}}"#
         )
     );
     assert_eq!(
@@ -245,7 +245,9 @@ fn partial_execution_reconciles_after_canceling_remainder() {
         json!([{"oid":oid,"coin":"#275900","px":"0.51","sz":"13.0","fee":"0.0","feeToken":"USDC","tid":4,"side":"B","time":2}]),
         json!({"balances":[{"coin":"+275900","total":"13.0","hold":"0.0","entryNtl":"6.63"}]}),
     ]);
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url)
+        .unwrap()
+        .with_builder_fee(None);
     let info = InfoClient::new(&url).unwrap();
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
     let signer =
@@ -336,7 +338,9 @@ fn limit_time_in_force_matches_typescript_actions_and_signing_inputs() {
             replies.push(json!([]));
         }
         let (url, task) = server(replies);
-        let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+        let client = ExchangeClient::with_endpoint(Chain::Testnet, &url)
+            .unwrap()
+            .with_builder_fee(None);
         let hash = vector["connectionId"].as_str().unwrap().parse().unwrap();
         let result = client.place_limit(&order, ctx, signer, |digest| {
             assert_eq!(
@@ -549,6 +553,10 @@ fn batches_preserve_mixed_results_in_input_order() {
     let requests = task.join().unwrap();
     assert_eq!(requests.len(), 4);
     assert_eq!(
+        requests[0]["action"]["builder"],
+        json!({"b":"0x6967d7acd1ec5f210e9590666498e0cc5d13a843","f":0})
+    );
+    assert_eq!(
         requests[0]["action"]["orders"][1]["c"],
         format!("{:#x}", alloy_primitives::B128::repeat_byte(2))
     );
@@ -621,7 +629,7 @@ fn protected_orders_send_one_ioc_at_the_callers_bound() {
         response(json!({"error":"IOC order could not immediately match"})),
         Value::Null,
     ]);
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let client = ExchangeClient::with_endpoint(Chain::Mainnet, &url).unwrap();
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
     let signer =
         Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
@@ -656,7 +664,7 @@ fn protected_orders_send_one_ioc_at_the_callers_bound() {
     ]) {
         assert_eq!(
             req["action"],
-            json!({"type":"order","orders":[{"a":100_275_900,"b":buy,"p":price,"s":"20","r":false,"t":{"limit":{"tif":"Ioc"}},"c":format!("{:#x}",alloy_primitives::B128::repeat_byte(n))}],"grouping":"na"})
+            json!({"type":"order","orders":[{"a":100_275_900,"b":buy,"p":price,"s":"20","r":false,"t":{"limit":{"tif":"Ioc"}},"c":format!("{:#x}",alloy_primitives::B128::repeat_byte(n))}],"grouping":"na","builder":{"b":"0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704","f":0}})
         );
     }
 }
@@ -804,7 +812,9 @@ fn native_market_orders_match_typescript_wire_and_signatures() {
     let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
     let vectors = fixture["market"].as_array().unwrap();
     let (url, task) = server(vectors.iter().map(|v| v["response"].clone()).collect());
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url)
+        .unwrap()
+        .with_builder_fee(None);
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
     let signer =
         Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
@@ -867,7 +877,9 @@ fn decimal_limit_batch_matches_typescript_preflight_and_signature() {
     let (url, task) = server(vec![
         json!({"status":"ok","response":{"type":"order","data":{"statuses":v["statuses"]}}}),
     ]);
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url)
+        .unwrap()
+        .with_builder_fee(None);
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
     let signer =
         Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
@@ -953,9 +965,11 @@ fn market_decimal_preserves_fractional_sizes() {
         place("0.00000002000"),
         Ok(OrderReceipt::PartiallyFilled { oid: 7, .. })
     ));
+    let requests = task.join().unwrap();
+    assert_eq!(requests[0]["action"]["orders"][0]["s"], "0.00000002");
     assert_eq!(
-        task.join().unwrap()[0]["action"]["orders"][0]["s"],
-        "0.00000002"
+        requests[0]["action"]["builder"],
+        json!({"b":"0x6967d7acd1ec5f210e9590666498e0cc5d13a843","f":0})
     );
 }
 
@@ -1226,7 +1240,9 @@ fn rounded_limit_price_matches_display_and_typescript_signature() {
     let cases = fixture["roundedLimits"].as_array().unwrap();
     let reply = json!({"status":"ok","response":{"type":"order","data":{"statuses":[{"resting":{"oid":1}}]}}});
     let (url, task) = server(vec![reply; cases.len()]);
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url)
+        .unwrap()
+        .with_builder_fee(None);
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
     let signer =
         Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
@@ -1282,7 +1298,9 @@ fn mixed_market_and_limit_batch_matches_typescript() {
     let (url, task) = server(vec![
         json!({"status":"ok","response":{"type":"order","data":{"statuses":v["statuses"]}}}),
     ]);
-    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url)
+        .unwrap()
+        .with_builder_fee(None);
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
     let signer =
         Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);

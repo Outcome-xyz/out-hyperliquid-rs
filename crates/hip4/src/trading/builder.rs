@@ -1,6 +1,14 @@
 //! Builder fee routing for order placement.
 use super::{Address, ExchangeClient, ExchangeError, Serialize, Value, json};
-use outcome_hip::signing::LowerAddress;
+use alloy_primitives::address;
+use outcome_hip::signing::{Chain, LowerAddress};
+
+/// Outcome's mainnet builder address for HIP-4 orders.
+pub const MAINNET_OUTCOME_BUILDER: Address = address!("ab5dbc057628bc18523c4cdfc0e1e2ebdbecb704");
+/// Outcome's testnet builder address for HIP-4 orders.
+pub const TESTNET_OUTCOME_BUILDER: Address = address!("6967d7acd1ec5f210e9590666498e0cc5d13a843");
+/// Default builder fee in tenths of a basis point.
+pub const DEFAULT_BUILDER_FEE: u32 = 0;
 
 /// One order-level builder and its optional split of collected fees.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -18,6 +26,16 @@ struct Split {
 }
 
 impl BuilderFee {
+    /// The client default for new orders on this network: Outcome with zero builder fee.
+    #[must_use]
+    pub fn outcome(chain: Chain) -> Self {
+        let address = match chain {
+            Chain::Mainnet => MAINNET_OUTCOME_BUILDER,
+            Chain::Testnet => TESTNET_OUTCOME_BUILDER,
+        };
+        Self::new(address, DEFAULT_BUILDER_FEE)
+    }
+
     /// Set the builder and fee in tenths of a basis point (10 means one basis point).
     #[must_use]
     pub fn new(builder: Address, fee: u32) -> Self {
@@ -62,7 +80,7 @@ impl BuilderFee {
 }
 
 impl ExchangeClient {
-    /// Configure the builder for subsequent placements. A cloned client shares its HTTP pool.
+    /// Override the default Outcome builder for subsequent placements. Pass `None` to omit the builder.
     #[must_use]
     pub fn with_builder_fee(mut self, builder: Option<BuilderFee>) -> Self {
         self.builder = builder;

@@ -5,9 +5,9 @@ use outcome_hip4::ws::{Error, MarketStream, Subscription};
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1).peekable();
     let url = if args.next_if(|a| a == "--testnet").is_some() {
-        "wss://api.hyperliquid-testnet.xyz/ws"
+        outcome_hip4::network::TESTNET_WS_URL
     } else {
-        "wss://api.hyperliquid.xyz/ws"
+        outcome_hip4::network::MAINNET_WS_URL
     };
     let args: Vec<_> = args.collect();
     let mut stream = MarketStream::new(url);

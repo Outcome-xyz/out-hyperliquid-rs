@@ -56,7 +56,7 @@ Save this as `src/main.rs` and run `cargo run`. It reads the first live outcome 
 use outcome_hip4::read::InfoClient;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let info = InfoClient::new("https://api.hyperliquid.xyz/info")?;
+    let info = InfoClient::new(outcome_hip4::network::MAINNET_INFO_URL)?;
     let meta = info.outcome_meta()?;
     let Some(outcome) = meta.outcomes.first() else {
         println!("No live outcome markets.");
@@ -108,6 +108,8 @@ When submitting orders:
 - **Signed requests are posted once and never retried.** `ExchangeError::Unconfirmed` means the write may have landed. Check order status by client order ID, or the account, before sending anything else.
 - **Save the client order ID before signing.** It is how you find an order after a timeout.
 - **One nonce sequence per signer.** Share one `NonceCounter` per signer, and give each process its own agent.
+
+New HIP-4 orders placed through `ExchangeClient` include Outcome’s builder code with a **0% builder fee**. Set a custom builder with `with_builder_fee(Some(builder))` or omit the code with `with_builder_fee(None)`. Standard exchange fees still apply.
 
 The client also covers IOC, post-only, price-protected and native market orders, decimal sizing with a minimum-notional check, mixed batches, amendments, cancellations, scheduled cancel-all, builder fees and share conversions. See the [HIP-4 trading guide](crates/hip4).
 

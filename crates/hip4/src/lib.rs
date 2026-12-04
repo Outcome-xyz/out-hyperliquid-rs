@@ -6,7 +6,7 @@
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! use outcome_hip4::read::InfoClient;
 //!
-//! let info = InfoClient::new("https://api.hyperliquid.xyz/info")?;
+//! let info = InfoClient::new(outcome_hip4::network::MAINNET_INFO_URL)?;
 //! for market in info.outcome_meta()?.outcomes {
 //!     println!("{} {}", market.outcome, market.name);
 //! }

@@ -37,7 +37,7 @@ fn submit(action: &OutcomeDeploy, signer: Address) -> Result<(), Error> {
 
 fn main() -> Result<(), Error> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let info = InfoClient::new("https://api.hyperliquid-testnet.xyz/info")?;
+    let info = InfoClient::new(outcome_hip4::network::TESTNET_INFO_URL)?;
     match args.as_slice() {
         [cmd, signer, venue, id, keywords] if cmd == "register" => {
             let venue = Venue::new(venue)?;

@@ -5,9 +5,9 @@ use outcome_hip4::{find, read_deployed_outcomes, render};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1).peekable();
     let endpoint = if args.next_if(|arg| arg == "--testnet").is_some() {
-        "https://api.hyperliquid-testnet.xyz/info"
+        outcome_hip4::network::TESTNET_INFO_URL
     } else {
-        "https://api.hyperliquid.xyz/info"
+        outcome_hip4::network::MAINNET_INFO_URL
     };
     let selected = args.next().map(|id| id.parse::<u64>()).transpose()?;
     if args.next().is_some() {
