@@ -20,7 +20,7 @@ Most apps depend directly on `outcome-hip4` or `outcome-hip3`. Both use `outcome
 
 | Crate | Default build | Optional features |
 | --- | --- | --- |
-| [`outcome-hip`](crates/hip) | Offline signing digests, nonces, network identifiers and market data types | `http` for public reads<br>`verification` for signature recovery (combine with `http` for signed submissions)<br>`async` for async HTTP<br>`ws` for streams<br>`local-signer` for local keys |
+| [`outcome-hip`](crates/hip) | Offline signing digests, nonces, network identifiers and market data types | `http` for public reads<br>`verification` for signature recovery<br>`async` for async HTTP<br>`ws` for streams<br>`local-signer` for local keys |
 | [`outcome-hip4`](crates/hip4) | Blocking HTTP for events, prices, settlements, accounts, orders and share conversions | `ws` for streams<br>`async` for async reads<br>`deployer` for venue administration<br>`rewards` for payouts<br>`local-signer` for local keys<br>`verification` for offline signature recovery |
 | [`outcome-hip3`](crates/hip3) | Blocking HTTP for instrument discovery, books, trades and midpoints on a builder DEX | `async` for async reads<br>`ws` for streams<br>`verification` for signature recovery<br>`local-signer` for local keys |
 
