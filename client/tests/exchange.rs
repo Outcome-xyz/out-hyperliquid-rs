@@ -13,6 +13,28 @@ use outcome_hip4_deployer::{OutcomeDeploy, SettleableOutcome, Venue, fee_scale, 
 use outcome_hip4_signing::{Chain, Context, Signature};
 use serde_json::{Value, json};
 
+fn read_request(socket: &std::net::TcpStream) -> Vec<u8> {
+    socket
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let mut reader = BufReader::new(socket);
+    let mut line = String::new();
+    let mut len = 0;
+    loop {
+        line.clear();
+        assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+        if line == "\r\n" {
+            break;
+        }
+        if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+            len = value.trim().parse().unwrap();
+        }
+    }
+    let mut body = vec![0; len];
+    reader.read_exact(&mut body).unwrap();
+    body
+}
+
 fn server(replies: Vec<Value>) -> (String, thread::JoinHandle<Vec<Value>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let endpoint = format!("http://{}", listener.local_addr().unwrap());
@@ -20,24 +42,7 @@ fn server(replies: Vec<Value>) -> (String, thread::JoinHandle<Vec<Value>>) {
         let mut requests = Vec::new();
         for reply in replies {
             let (mut socket, _) = listener.accept().unwrap();
-            socket
-                .set_read_timeout(Some(Duration::from_secs(3)))
-                .unwrap();
-            let mut reader = BufReader::new(&socket);
-            let mut line = String::new();
-            let mut len = 0;
-            loop {
-                line.clear();
-                assert_ne!(reader.read_line(&mut line).unwrap(), 0);
-                if line == "\r\n" {
-                    break;
-                }
-                if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
-                    len = value.trim().parse().unwrap();
-                }
-            }
-            let mut body = vec![0; len];
-            reader.read_exact(&mut body).unwrap();
+            let body = read_request(&socket);
             requests.push(serde_json::from_slice(&body).unwrap());
             let body = reply.to_string();
             write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
@@ -1533,6 +1538,7 @@ fn stalling(head: &'static str) -> (String, thread::JoinHandle<()>) {
     let url = format!("http://{}", listener.local_addr().unwrap());
     let task = thread::spawn(move || {
         let (mut socket, _) = listener.accept().unwrap();
+        read_request(&socket);
         socket.write_all(head.as_bytes()).unwrap();
         socket.flush().unwrap();
         thread::sleep(Duration::from_secs(2));
@@ -1664,6 +1670,7 @@ fn trickling(head: &'static str) -> (String, thread::JoinHandle<()>) {
     let url = format!("http://{}", listener.local_addr().unwrap());
     let task = thread::spawn(move || {
         let (mut socket, _) = listener.accept().unwrap();
+        read_request(&socket);
         let _ = socket.write_all(head.as_bytes());
         for _ in 0..30 {
             thread::sleep(Duration::from_millis(100));
@@ -1878,20 +1885,7 @@ fn a_reply_cut_off_mid_body_is_unconfirmed_and_failed() {
     let url = format!("http://{}", listener.local_addr().unwrap());
     let task = thread::spawn(move || {
         let (mut socket, _) = listener.accept().unwrap();
-        let mut reader = BufReader::new(&socket);
-        let mut line = String::new();
-        let mut len = 0;
-        loop {
-            line.clear();
-            reader.read_line(&mut line).unwrap();
-            if line == "\r\n" {
-                break;
-            }
-            if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
-                len = value.trim().parse().unwrap();
-            }
-        }
-        reader.read_exact(&mut vec![0; len]).unwrap();
+        read_request(&socket);
         socket
             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"status\":")
             .unwrap();
@@ -1966,20 +1960,7 @@ fn answering(status_line: &'static str, body: Value) -> (String, thread::JoinHan
     let url = format!("http://{}", listener.local_addr().unwrap());
     let task = thread::spawn(move || {
         let (mut socket, _) = listener.accept().unwrap();
-        let mut reader = BufReader::new(&socket);
-        let mut line = String::new();
-        let mut len = 0;
-        loop {
-            line.clear();
-            reader.read_line(&mut line).unwrap();
-            if line == "\r\n" {
-                break;
-            }
-            if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
-                len = value.trim().parse().unwrap();
-            }
-        }
-        reader.read_exact(&mut vec![0; len]).unwrap();
+        read_request(&socket);
         let body = body.to_string();
         write!(
             socket,
@@ -2248,20 +2229,7 @@ async fn an_async_reply_cut_off_mid_body_is_failed_and_panics_are_contained() {
     let url = format!("http://{}", listener.local_addr().unwrap());
     let task = thread::spawn(move || {
         let (mut socket, _) = listener.accept().unwrap();
-        let mut reader = BufReader::new(&socket);
-        let mut line = String::new();
-        let mut len = 0;
-        loop {
-            line.clear();
-            reader.read_line(&mut line).unwrap();
-            if line == "\r\n" {
-                break;
-            }
-            if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
-                len = value.trim().parse().unwrap();
-            }
-        }
-        reader.read_exact(&mut vec![0; len]).unwrap();
+        read_request(&socket);
         socket
             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"status\":")
             .unwrap();

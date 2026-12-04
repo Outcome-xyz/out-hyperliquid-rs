@@ -11,38 +11,43 @@ use std::{
 use outcome_hip4_core::read::{InfoClient, RewardsClient};
 use serde_json::{Value, json};
 
+fn read_request(stream: &mut std::net::TcpStream) -> String {
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let mut raw = Vec::new();
+    let mut byte = [0];
+    while !raw.ends_with(b"\r\n\r\n") {
+        stream.read_exact(&mut byte).unwrap();
+        raw.push(byte[0]);
+    }
+    let headers = String::from_utf8(raw).unwrap();
+    let length = headers
+        .lines()
+        .find_map(|line| {
+            line.to_ascii_lowercase()
+                .strip_prefix("content-length: ")
+                .map(|value| value.parse::<usize>().unwrap())
+        })
+        .unwrap_or(0);
+    let mut data = vec![0; length];
+    stream.read_exact(&mut data).unwrap();
+    format!("{headers}{}", String::from_utf8(data).unwrap())
+}
+
 fn response(body: &'static str, status: u16) -> (String, thread::JoinHandle<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let task = thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(3)))
-            .unwrap();
-        let mut raw = Vec::new();
-        let mut byte = [0];
-        while !raw.ends_with(b"\r\n\r\n") {
-            stream.read_exact(&mut byte).unwrap();
-            raw.push(byte[0]);
-        }
-        let headers = String::from_utf8(raw).unwrap();
-        let length = headers
-            .lines()
-            .find_map(|line| {
-                line.to_ascii_lowercase()
-                    .strip_prefix("content-length: ")
-                    .map(|value| value.parse::<usize>().unwrap())
-            })
-            .unwrap_or(0);
-        let mut data = vec![0; length];
-        stream.read_exact(&mut data).unwrap();
+        let request = read_request(&mut stream);
         write!(
             stream,
             "HTTP/1.1 {status} Response\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         )
         .unwrap();
-        format!("{headers}{}", String::from_utf8(data).unwrap())
+        request
     });
     (url, task)
 }
@@ -452,6 +457,7 @@ fn stalling(head: &'static str) -> (String, thread::JoinHandle<()>) {
     let url = format!("http://{}", listener.local_addr().unwrap());
     let task = thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
+        read_request(&mut stream);
         stream.write_all(head.as_bytes()).unwrap();
         stream.flush().unwrap();
         thread::sleep(Duration::from_secs(2));
@@ -553,6 +559,7 @@ fn a_trickling_blocking_read_stops_near_the_timeout() {
     let url = format!("http://{}", listener.local_addr().unwrap());
     thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
+        read_request(&mut stream);
         let _ = stream.write_all(
             b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100000\r\n\r\n",
         );
@@ -597,22 +604,7 @@ async fn an_async_body_without_length_still_respects_the_limit() {
     let task = thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
         // Read the whole request first; closing with unread input resets the connection.
-        let mut raw = Vec::new();
-        let mut byte = [0];
-        while !raw.ends_with(b"\r\n\r\n") {
-            stream.read_exact(&mut byte).unwrap();
-            raw.push(byte[0]);
-        }
-        let length = String::from_utf8(raw)
-            .unwrap()
-            .lines()
-            .find_map(|line| {
-                line.to_ascii_lowercase()
-                    .strip_prefix("content-length: ")
-                    .map(|value| value.parse::<usize>().unwrap())
-            })
-            .unwrap_or(0);
-        stream.read_exact(&mut vec![0; length]).unwrap();
+        read_request(&mut stream);
         let _ = stream.write_all(
             b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n",
         );
@@ -654,22 +646,7 @@ fn a_blocking_reply_cut_off_mid_body_keeps_its_transport_error() {
     let url = format!("http://{}", listener.local_addr().unwrap());
     let task = thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
-        let mut raw = Vec::new();
-        let mut byte = [0];
-        while !raw.ends_with(b"\r\n\r\n") {
-            stream.read_exact(&mut byte).unwrap();
-            raw.push(byte[0]);
-        }
-        let length = String::from_utf8(raw)
-            .unwrap()
-            .lines()
-            .find_map(|line| {
-                line.to_ascii_lowercase()
-                    .strip_prefix("content-length: ")
-                    .map(|value| value.parse::<usize>().unwrap())
-            })
-            .unwrap_or(0);
-        stream.read_exact(&mut vec![0; length]).unwrap();
+        read_request(&mut stream);
         stream
             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n{\"BTC\":")
             .unwrap();
