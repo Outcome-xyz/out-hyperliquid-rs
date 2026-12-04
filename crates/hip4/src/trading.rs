@@ -106,6 +106,23 @@ impl LimitOrder {
     /// Build a limit order from an exact decimal probability strictly between 0 and 1.
     /// # Errors
     /// Rejects prices that require rounding to fit five fractional places.
+    ///
+    /// # Examples
+    ///
+    /// Build a buy order for ten shares of the first outcome side at 0.51 per share.
+    /// For live orders, generate and persist a fresh client order ID before signing.
+    ///
+    /// ```
+    /// use outcome_hip4::{read::Side, trading::{Direction, LimitOrder, OrderId}};
+    ///
+    /// let cloid = "0x00000000000000000000000000000001".parse()?;
+    /// let id = OrderId::new(42, Side::First, cloid)?;
+    /// let shares = 10_u64.try_into()?;
+    /// let order = LimitOrder::new(id, Direction::Buy, "0.51000", shares)?;
+    /// assert_eq!(order.price(), "0.51");
+    /// assert!(LimitOrder::new(id, Direction::Buy, "0.510001", shares).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn new(
         id: OrderId,
         direction: Direction,
@@ -397,6 +414,26 @@ impl ExchangeClient {
     /// Sign and place one limit order. Reconcile unconfirmed writes using the original ID.
     /// # Errors
     /// Returns signature, rejection and unconfirmed submission errors.
+    ///
+    /// # Examples
+    ///
+    /// With the `local-signer` feature, submit a prepared order using an approved testnet
+    /// agent. Share one nonce counter across submissions made by the same signer.
+    ///
+    /// ```no_run
+    /// # #[cfg(feature = "local-signer")]
+    /// fn submit_testnet_order(
+    ///     order: &outcome_hip4::trading::LimitOrder,
+    ///     signer: &outcome_hip4::signing::LocalSigner,
+    ///     nonces: &outcome_hip4::signing::NonceCounter,
+    /// ) -> Result<outcome_hip4::trading::OrderReceipt, outcome_hip4::ExchangeError> {
+    ///     use outcome_hip4::{ExchangeClient, signing::{Chain, Context}};
+    ///
+    ///     let client = ExchangeClient::new(Chain::Testnet)?;
+    ///     client.place_limit(order, Context::new(nonces.next()), signer.address(), signer.callback())
+    /// }
+    /// # fn main() {}
+    /// ```
     pub fn place_limit(
         &self,
         order: &LimitOrder,

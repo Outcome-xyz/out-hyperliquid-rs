@@ -81,10 +81,8 @@ impl LocalSigner {
     }
 
     /// The signing callback the client's write methods take.
-    ///
-    /// ```ignore
-    /// client.place_limit(&order, Context::new(nonces.next()), signer.address(), signer.callback())?;
-    /// ```
+    /// Pass this callback together with [`Self::address`] as the expected signer.
+    /// See `outcome_hip4::ExchangeClient::place_limit` for a testnet submission example.
     pub fn callback(
         &self,
     ) -> impl Fn(B256) -> core::result::Result<Signature, Box<dyn std::error::Error + Send + Sync>> + '_

@@ -46,6 +46,27 @@ pub struct Instrument {
 }
 
 /// Resolve a DEX without losing registry positions when filtering delisted assets.
+///
+/// # Examples
+///
+/// Resolve a saved `perpDexs` response and the corresponding DEX metadata.
+/// A delisted market still occupies its original asset index.
+///
+/// ```
+/// use outcome_hip3::{registry::{Dex, Metadata, instruments}, signing::Chain};
+///
+/// let dexs: Vec<Option<Dex>> = serde_json::from_str(r#"[null, {"name":"xyz"}]"#)?;
+/// let meta: Metadata = serde_json::from_str(r#"{"universe":[
+///     {"name":"xyz:OLD","szDecimals":2,"isDelisted":true},
+///     {"name":"xyz:ABC","szDecimals":3}
+/// ]}"#)?;
+/// let markets = instruments(Chain::Testnet, "xyz", &dexs, &meta)?;
+/// assert_eq!(markets.len(), 1);
+/// assert_eq!(markets[0].coin, "xyz:ABC");
+/// assert_eq!(markets[0].asset_id, 110_001);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+///
 /// # Errors
 /// Returns an error for an unknown DEX, inconsistent registry, or unrepresentable asset ID.
 pub fn instruments(
