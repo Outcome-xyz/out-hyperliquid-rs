@@ -126,11 +126,21 @@ When submitting orders:
 - **Save the client order ID before signing.** It is how you find an order after a timeout.
 - **One nonce sequence per signer.** Share one `NonceCounter` per signer, and give each process its own agent.
 
-New HIP-4 orders placed through `ExchangeClient` include Outcome’s builder code with a **0% builder fee**. The default also includes the [SDK sub-builder](crates/hip4/README.md#builder-code) for attribution. Set a custom builder with `with_builder_fee(Some(builder))` or omit the code with `with_builder_fee(None)`. Standard exchange fees still apply.
-
 The client also covers IOC, post-only, price-protected and native market orders, decimal sizing with a minimum-notional check, mixed batches, amendments, cancellations, scheduled cancel-all, builder fees and share conversions. See the [HIP-4 trading guide](crates/hip4).
 
 For a runnable place–modify–cancel example, use [`just testnet::trade`](TESTNET.md#place-modify-and-cancel). The separate [retail example](crates/hip4/examples/retail.rs) also supports external signatures.
+
+### Builder and sub-builder codes
+
+By default, `ExchangeClient` tags new HIP-4 orders with Outcome’s builder code and a sub-builder code that identifies orders from this Rust SDK. The **default builder fee is 0%** on both networks. Standard Hyperliquid trading fees still apply.
+
+| Code | Network | Address |
+| --- | --- | --- |
+| Outcome builder | Mainnet | `0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704` |
+| Outcome builder | Testnet | `0x6967d7acd1ec5f210e9590666498e0cc5d13a843` |
+| Rust SDK sub-builder | Both | `0x51FeeBC79641338Fd7250Eb1C7deC610c99A46Df` |
+
+The sub-builder receives 0.001% of the builder fee, which amounts to zero at the default rate. To use your own builder configuration, call `with_builder_fee(Some(builder))`. To omit both codes, call `with_builder_fee(None)`. See the [HIP-4 builder configuration guide](crates/hip4/README.md#builder-code).
 
 ## Deploy and settle a market
 
