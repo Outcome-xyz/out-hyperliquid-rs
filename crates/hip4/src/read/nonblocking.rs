@@ -5,10 +5,10 @@ use super::{
 };
 /// HIP-4 market and account info client.
 #[derive(Debug, Clone)]
-pub struct AsyncInfoClient(outcome_hyperliquid::info::AsyncInfoClient);
+pub struct AsyncInfoClient(outcome_hip::info::AsyncInfoClient);
 
 impl std::ops::Deref for AsyncInfoClient {
-    type Target = outcome_hyperliquid::info::AsyncInfoClient;
+    type Target = outcome_hip::info::AsyncInfoClient;
     fn deref(&self) -> &Self::Target {
         &self.0
     }
@@ -19,9 +19,7 @@ impl AsyncInfoClient {
     /// # Errors
     /// Returns a transport error if TLS/client setup fails.
     pub fn new(endpoint: impl Into<String>) -> Result<Self, Error> {
-        Ok(Self(outcome_hyperliquid::info::AsyncInfoClient::new(
-            endpoint,
-        )?))
+        Ok(Self(outcome_hip::info::AsyncInfoClient::new(endpoint)?))
     }
 
     /// Set a hard response-body limit. Defaults to 8 MiB; oversized reads fail.

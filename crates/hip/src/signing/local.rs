@@ -17,7 +17,7 @@ use crate::signing::{Error, Result, Signature};
 /// memory on drop and never appears in `Debug` output or errors.
 ///
 /// ```
-/// use outcome_hyperliquid::signing::{Chain, Context, LocalSigner, l1_action_digest};
+/// use outcome_hip::signing::{Chain, Context, LocalSigner, l1_action_digest};
 ///
 /// let signer = LocalSigner::from_hex(
 ///     "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
@@ -26,7 +26,7 @@ use crate::signing::{Error, Result, Signature};
 /// let digest = l1_action_digest(&action, Context::new(1), Chain::Testnet)?;
 /// let signature = signer.sign(digest);
 /// signature.verify(digest, signer.address())?;
-/// # Ok::<(), outcome_hyperliquid::signing::Error>(())
+/// # Ok::<(), outcome_hip::signing::Error>(())
 /// ```
 pub struct LocalSigner {
     key: SigningKey,

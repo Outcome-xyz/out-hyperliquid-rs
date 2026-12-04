@@ -3,12 +3,12 @@
 //! hip4's) use the same `coreInput` shape.
 
 use alloy_primitives::{Address, B256};
+use outcome_hip::signing::Chain;
 use outcome_hip4::actions::{
     Abstraction, AgentAction, AgentSetAbstraction, ApproveAgent, ApproveBuilderFee, AssetId,
     Builder, Cancel, CancelAction, Cloid, ModifyAction, Order, OrderAction, SetReferrer,
     SubBuilder, Tif, WirePrice, WireSize, format_outcome_price,
 };
-use outcome_hyperliquid::signing::Chain;
 use serde_json::Value;
 
 pub fn chain(vector: &Value) -> Chain {

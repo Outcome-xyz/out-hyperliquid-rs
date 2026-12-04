@@ -23,7 +23,7 @@
 //!
 //! ```
 //! use alloy_primitives::keccak256;
-//! use outcome_hyperliquid::signer::{address_of, sign_digest};
+//! use outcome_hip::signer::{address_of, sign_digest};
 //!
 //! let key = [0x22; 32]; // a throwaway key; never fund it
 //! let digest = keccak256(b"example");
@@ -61,7 +61,7 @@ pub enum Error {
 /// Only this crate builds one, so a field can be added without a breaking release:
 ///
 /// ```compile_fail
-/// use outcome_hyperliquid::signer::L1Signature;
+/// use outcome_hip::signer::L1Signature;
 /// fn rebuild(s: L1Signature) -> L1Signature {
 ///     L1Signature { action_hash: s.action_hash, signature: s.signature }
 /// }

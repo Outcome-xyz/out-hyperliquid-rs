@@ -3,7 +3,7 @@
 //! Pure wire types and builders: every constructor returns the exact value that gets
 //! `MessagePack`-encoded and hashed, with its fields already in the order the exchange
 //! expects. Nothing here touches the network, and nothing here holds a key — pass the
-//! result to [`outcome_hyperliquid::signing`] to get a digest.
+//! result to [`outcome_hip::signing`] to get a digest.
 //!
 //! # The envelope
 //!
@@ -21,7 +21,7 @@
 //! 1. **Addresses reach the wire lowercase.** An address field parsed as bytes is lowercased
 //!    across the network, so a checksummed one recovers a different signer — and the error
 //!    names the outer signer, which is not what is wrong. Every address here is a
-//!    [`LowerAddress`](outcome_hyperliquid::signing::LowerAddress), which has no other rendering.
+//!    [`LowerAddress`](outcome_hip::signing::LowerAddress), which has no other rendering.
 //! 2. **Decimals carry no sign, no exponent and no trailing zeros.** [`Decimal`] has a
 //!    validating constructor and no other way in.
 //!
@@ -36,7 +36,7 @@
 //!
 //! ```
 //! use outcome_hip4::deployer::{Decimal, OutcomeDeploy, Venue, fee_scale};
-//! use outcome_hyperliquid::signing::{Chain, Context, l1_action_digest};
+//! use outcome_hip::signing::{Chain, Context, l1_action_digest};
 //!
 //! let action = OutcomeDeploy::register_standalone_outcome(
 //!     Venue::new("zzz")?,

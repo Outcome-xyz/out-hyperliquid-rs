@@ -1,7 +1,7 @@
 //! What the signer's parity tests share: reading the fields of a vector.
 
 use alloy_primitives::{Address, B256};
-use outcome_hyperliquid::signing::{Chain, Signature};
+use outcome_hip::signing::{Chain, Signature};
 use serde_json::Value;
 
 /// Throwaway keys: `0x11…11` signs the approvals, `0x22…22` is the agent. Never fund these.

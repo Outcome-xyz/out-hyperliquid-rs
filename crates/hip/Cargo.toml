@@ -1,5 +1,5 @@
 [package]
-name = "outcome-hyperliquid"
+name = "outcome-hip"
 version = "0.1.0"
 description = "Shared Hyperliquid signing, market data and transport"
 edition.workspace = true

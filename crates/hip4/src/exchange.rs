@@ -9,8 +9,8 @@ use crate::DeployerEntry;
 use crate::deployer::{DeployerActivation, Operation, OutcomeDeploy};
 use crate::read::{CallResult, Endpoint, Observer, internal::Hook};
 use alloy_primitives::{Address, B256};
-use outcome_hyperliquid::exchange::{BuilderApproval, Envelope, Failure, SignedRequest, Transport};
-use outcome_hyperliquid::signing::{Chain, Context, Signature, l1_action_digest};
+use outcome_hip::exchange::{BuilderApproval, Envelope, Failure, SignedRequest, Transport};
+use outcome_hip::signing::{Chain, Context, Signature, l1_action_digest};
 #[cfg(test)]
 use reqwest::StatusCode;
 use serde::Serialize;
@@ -51,7 +51,7 @@ pub enum ExchangeError {
     InvalidAction(#[from] crate::deployer::Error),
     /// Encoding or checking the signature failed before submission.
     #[error(transparent)]
-    Signing(#[from] outcome_hyperliquid::signing::Error),
+    Signing(#[from] outcome_hip::signing::Error),
     /// The caller's signer declined or failed.
     #[error("signer: {0}")]
     Signer(#[source] SignerError),
@@ -167,8 +167,7 @@ pub(crate) fn classify(
     nonce: u64,
 ) -> Result<Value, ExchangeError> {
     typed_reply(
-        outcome_hyperliquid::exchange::envelope(status, bytes)
-            .map_err(|e| transport_error(nonce, e))?,
+        outcome_hip::exchange::envelope(status, bytes).map_err(|e| transport_error(nonce, e))?,
         nonce,
     )
 }
@@ -344,8 +343,7 @@ impl ExchangeClient {
             let percent = format!("{}.{:03}", max_fee / 1000, max_fee % 1000);
             format!("{}%", percent.trim_end_matches('0'))
         };
-        let digest =
-            outcome_hyperliquid::signing::builder_fee_digest(self.chain, builder, &rate, nonce);
+        let digest = outcome_hip::signing::builder_fee_digest(self.chain, builder, &rate, nonce);
         let signature = sign(digest).map_err(ExchangeError::Signer)?;
         let request = BuilderApproval::new(self.chain, builder, &rate, nonce, owner, &signature)?;
         self.post_then("approveBuilderFee", &request, nonce, |reply| {

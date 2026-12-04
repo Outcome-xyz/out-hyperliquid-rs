@@ -10,7 +10,7 @@ use bigdecimal::BigDecimal;
 pub use sizing::{NotionalCheck, OrderSizing};
 
 use alloy_primitives::{Address, B128, B256};
-use outcome_hyperliquid::signing::{Context, Signature};
+use outcome_hip::signing::{Context, Signature};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 

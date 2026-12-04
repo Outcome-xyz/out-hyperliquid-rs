@@ -20,7 +20,7 @@ test:
 features:
     #!/usr/bin/env zsh
     set -euo pipefail
-    for package in outcome-hyperliquid outcome-hip4 outcome-hip3; do
+    for package in outcome-hip outcome-hip4 outcome-hip3; do
       cargo check --all-targets --locked -p "$package"
       cargo check --all-targets --locked -p "$package" --no-default-features
       for feature in http async ws verification local-signer; do
@@ -181,7 +181,7 @@ vectors:
     # Generator and committed file, in pairs. A generator writes the JSON to stdout
     # and anything else to stderr.
     pairs=(
-      crates/hyperliquid/tests/parity/generate-deployer-vectors.py  crates/hyperliquid/tests/parity/deployer-vectors.json
+      crates/hip/tests/parity/generate-deployer-vectors.py  crates/hip/tests/parity/deployer-vectors.json
       crates/hip4/tests/parity/generate-deployer-vectors.py crates/hip4/tests/parity/deployer-vectors.json
       crates/hip4/tests/parity/generate-trading-vectors.py   crates/hip4/tests/parity/trading-vectors.json
     )
@@ -214,7 +214,7 @@ vectors-update:
     # signature in the suite is checked against.
     set -euo pipefail
     pairs=(
-      crates/hyperliquid/tests/parity/generate-deployer-vectors.py  crates/hyperliquid/tests/parity/deployer-vectors.json
+      crates/hip/tests/parity/generate-deployer-vectors.py  crates/hip/tests/parity/deployer-vectors.json
       crates/hip4/tests/parity/generate-deployer-vectors.py crates/hip4/tests/parity/deployer-vectors.json
       crates/hip4/tests/parity/generate-trading-vectors.py   crates/hip4/tests/parity/trading-vectors.json
     )
@@ -279,8 +279,8 @@ parity-ts:
 publish-check:
     #!/usr/bin/env zsh
     set -euo pipefail
-    cargo publish --locked --dry-run -p outcome-hyperliquid
-    print "Publish outcome-hyperliquid before packaging outcome-hip3 and outcome-hip4 against the registry."
+    cargo publish --locked --dry-run -p outcome-hip
+    print "Publish outcome-hip before packaging outcome-hip3 and outcome-hip4 against the registry."
 
 # Verify the local toolchain has what the recipes above need.
 doctor:

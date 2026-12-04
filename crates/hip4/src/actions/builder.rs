@@ -5,7 +5,7 @@
 //! top builder keeps the remainder. An empty list means no `s` key at all.
 
 use alloy_primitives::Address;
-use outcome_hyperliquid::signing::LowerAddress;
+use outcome_hip::signing::LowerAddress;
 use serde::Serialize;
 
 use crate::actions::Error;

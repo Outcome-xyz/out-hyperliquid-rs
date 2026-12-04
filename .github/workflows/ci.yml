@@ -37,7 +37,7 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-targets --all-features
       - run: cargo test --locked --workspace --doc --all-features
-      - run: cargo test --locked -p outcome-hyperliquid -p outcome-hip4 --no-default-features
+      - run: cargo test --locked -p outcome-hip -p outcome-hip4 --no-default-features
       - run: cargo doc --locked --workspace --no-deps --all-features
       - name: Check minimum supported Rust version
         run: |

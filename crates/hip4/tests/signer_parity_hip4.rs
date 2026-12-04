@@ -6,9 +6,9 @@
 //! through the strict reader and signed by this crate, gives hip4's hash and `r`, `s`, `v`;
 //! each approval digest, signed with the user key, gives the signature hip4 posted.
 
+use outcome_hip::signer::{address_of, sign_digest, sign_l1_action};
+use outcome_hip::signing::agent_digest;
 use outcome_hip4::actions::AgentAction;
-use outcome_hyperliquid::signer::{address_of, sign_digest, sign_l1_action};
-use outcome_hyperliquid::signing::agent_digest;
 use serde_json::Value;
 
 #[path = "signer_common/mod.rs"]

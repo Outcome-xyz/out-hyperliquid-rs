@@ -1,7 +1,7 @@
 //! HIP-4 market data subscriptions.
 use crate::market_data::{Book, Candle, MarketPrice, Trade};
-pub use outcome_hyperliquid::ws::Error;
-use outcome_hyperliquid::ws::{Frame, Session};
+pub use outcome_hip::ws::Error;
+use outcome_hip::ws::{Frame, Session};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};

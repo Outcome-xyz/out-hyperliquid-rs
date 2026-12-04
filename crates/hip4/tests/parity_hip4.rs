@@ -17,8 +17,8 @@
 mod common;
 
 use common::{any_order, b256, build_l1, build_user_signed, chain, label, str_of, u64_of};
+use outcome_hip::signing::{Context, agent_digest, connection_id};
 use outcome_hip4::actions::{AgentAction, format_outcome_price, strip_zeros};
-use outcome_hyperliquid::signing::{Context, agent_digest, connection_id};
 use serde_json::Value;
 
 /// What the generator printed. A file that silently lost vectors fails here.

@@ -3,7 +3,7 @@
 //! This crate builds and checks the actions an agent key signs for a trader, the wire
 //! decimals they carry and the price text that goes into them, and the two approvals the
 //! trader's wallet signs first. It holds no key, opens no socket and makes no nonce; the
-//! hashes it hands on are computed by `outcome_hyperliquid::signing`.
+//! hashes it hands on are computed by `outcome_hip::signing`.
 //!
 //! # Wire form
 //!
@@ -26,7 +26,7 @@
 //! [`CancelAction`], [`ModifyAction`], [`SetReferrer`] and [`AgentSetAbstraction`]: the
 //! actions an agent key signs. Each has a checked constructor, and serializes to the exact
 //! JSON the exchange is posted and the exact `MessagePack` it hashes (through
-//! `outcome_hyperliquid::signing::encode`). An absent optional field is left out of both, never
+//! `outcome_hip::signing::encode`). An absent optional field is left out of both, never
 //! written as `null` or `nil`.
 //!
 //! # Reading app JSON
@@ -44,7 +44,7 @@
 //! [`ApproveAgent`] and [`ApproveBuilderFee`] are the two actions the account's own wallet
 //! signs, once, before an agent key can trade with a builder: each writes the JSON the
 //! exchange is posted and gives the EIP-712 digest the wallet signs (through
-//! `outcome_hyperliquid::signing::user_signed_digest`, with `signatureChainId` `0xa4b1` on mainnet
+//! `outcome_hip::signing::user_signed_digest`, with `signatureChainId` `0xa4b1` on mainnet
 //! and `0x66eee` on testnet). They are not agent actions, so `from_json` does not read them.
 
 /// A literal string on the wire, such as an action's `type`: serializes as the literal

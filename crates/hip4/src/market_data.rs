@@ -1,5 +1,5 @@
 //! Outcome coins and two-sided prices.
-pub use outcome_hyperliquid::market_data::*;
+pub use outcome_hip::market_data::*;
 use std::{collections::HashMap, time::SystemTime};
 /// Side of a binary outcome. The index is part of its coin name.
 #[derive(Debug, Clone, Copy)]

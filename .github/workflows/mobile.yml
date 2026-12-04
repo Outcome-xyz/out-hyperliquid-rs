@@ -20,7 +20,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
     paths: &paths
-      - "crates/hyperliquid/**"
+      - "crates/hip/**"
       - "crates/hip4/**"
       - "mobile/**"
       - "Cargo.toml"

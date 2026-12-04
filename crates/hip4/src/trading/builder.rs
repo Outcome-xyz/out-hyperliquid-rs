@@ -1,6 +1,6 @@
 //! Builder fee routing for order placement.
 use super::{Address, ExchangeClient, ExchangeError, Serialize, Value, json};
-use outcome_hyperliquid::signing::LowerAddress;
+use outcome_hip::signing::LowerAddress;
 
 /// One order-level builder and its optional split of collected fees.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]

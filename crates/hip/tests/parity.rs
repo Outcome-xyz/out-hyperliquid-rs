@@ -16,7 +16,7 @@
 //! python3 tests/parity/generate-deployer-vectors.py > tests/parity/deployer-vectors.json
 //! ```
 
-use outcome_hyperliquid::signing::{
+use outcome_hip::signing::{
     Chain, Context, LowerAddress, MultiSigAction, Signature, TypedField, TypedValue, agent_digest,
     connection_id, multisig_inner_connection_id, user_signed_digest,
 };

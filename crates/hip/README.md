@@ -1,9 +1,9 @@
-# outcome-hyperliquid
+# outcome-hip
 
 Computes the digests a wallet signs for Hyperliquid actions, and checks the signatures that come back. It makes no network calls, so it can be reviewed and fuzzed on its own. It holds a key only if you give it one.
 
 ```rust
-use outcome_hyperliquid::signing::{Chain, Context, NonceCounter, l1_action_digest};
+use outcome_hip::signing::{Chain, Context, NonceCounter, l1_action_digest};
 
 let nonces = NonceCounter::new();
 let digest = l1_action_digest(&action, Context::new(nonces.next()), Chain::Testnet)?;

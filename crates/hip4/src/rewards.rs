@@ -67,7 +67,7 @@ pub struct RewardPeriods {
 /// Separate public payout reader; no Monarch administrative access.
 #[derive(Debug, Clone)]
 pub struct RewardsClient {
-    client: outcome_hyperliquid::info::InfoClient,
+    client: outcome_hip::info::InfoClient,
     base: String,
 }
 
@@ -78,7 +78,7 @@ impl RewardsClient {
     pub fn new(base: impl Into<String>) -> Result<Self, Error> {
         let base = base.into();
         Ok(Self {
-            client: outcome_hyperliquid::info::InfoClient::new(&base)?,
+            client: outcome_hip::info::InfoClient::new(&base)?,
             base: base.trim_end_matches('/').into(),
         })
     }

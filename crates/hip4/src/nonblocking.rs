@@ -9,8 +9,8 @@ use std::{
 use crate::deployer::{DeployerActivation, OutcomeDeploy};
 use crate::read::{Endpoint, Observer, internal::Hook};
 use alloy_primitives::{Address, B256};
-use outcome_hyperliquid::exchange::{AsyncTransport, Failure, SignedRequest};
-use outcome_hyperliquid::signing::{Chain, Context, Signature, l1_action_digest};
+use outcome_hip::exchange::{AsyncTransport, Failure, SignedRequest};
+use outcome_hip::signing::{Chain, Context, Signature, l1_action_digest};
 use serde::Serialize;
 use serde_json::Value;
 

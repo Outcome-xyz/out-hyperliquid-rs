@@ -12,14 +12,14 @@ workspace = true
 
 [features]
 default = ["http"]
-http = ["outcome-hyperliquid/http"]
-async = ["http", "outcome-hyperliquid/async"]
-ws = ["outcome-hyperliquid/ws"]
-verification = ["outcome-hyperliquid/verification"]
-local-signer = ["verification", "outcome-hyperliquid/local-signer"]
+http = ["outcome-hip/http"]
+async = ["http", "outcome-hip/async"]
+ws = ["outcome-hip/ws"]
+verification = ["outcome-hip/verification"]
+local-signer = ["verification", "outcome-hip/local-signer"]
 
 [dependencies]
-outcome-hyperliquid = { path = "../hyperliquid", version = "0.1.0", default-features = false }
+outcome-hip = { path = "../hip", version = "0.1.0", default-features = false }
 serde.workspace = true
 serde_json = "1"
 thiserror.workspace = true

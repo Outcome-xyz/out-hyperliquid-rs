@@ -2,13 +2,13 @@
 //! bytes the exchange hashes.
 
 use alloy_primitives::{Address, B256, address, b256};
+use outcome_hip::signing::{Chain, encode};
 use outcome_hip4::actions::{
     Abstraction, AgentAction, AgentSetAbstraction, ApproveAgent, ApproveBuilderFee, AssetId,
     Builder, Cancel, CancelAction, Cloid, Error, MAX_SUB_BUILDERS, ModifyAction, Order,
     OrderAction, SUB_BUILDER_SHARE_TOTAL, SetReferrer, SubBuilder, Tif, WirePrice, WireSize,
     asset_id,
 };
-use outcome_hyperliquid::signing::{Chain, encode};
 use serde::Serialize;
 
 /// Checksummed on purpose: the wire must carry it lowercase.
@@ -1032,7 +1032,7 @@ fn approve_builder_fee_digest_matches_signing_builder_fee_digest() {
                 let fee = ApproveBuilderFee::new(chain, BUILDER, rate, nonce).unwrap();
                 assert_eq!(
                     fee.digest().unwrap(),
-                    outcome_hyperliquid::signing::builder_fee_digest(chain, BUILDER, rate, nonce),
+                    outcome_hip::signing::builder_fee_digest(chain, BUILDER, rate, nonce),
                     "{chain:?} {rate} {nonce}"
                 );
             }

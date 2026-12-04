@@ -174,7 +174,7 @@ impl Request for BookRequest {
         json!({"type": "l2Book", "coin": self.coin})
     }
     fn decode(&self, body: Value) -> Result<Option<Book>, Error> {
-        outcome_hyperliquid::info::decode_book(body, &self.coin)
+        outcome_hip::info::decode_book(body, &self.coin)
     }
 }
 
@@ -205,7 +205,7 @@ impl Request for TradesRequest {
         json!({"type": "recentTrades", "coin": self.coin})
     }
     fn decode(&self, body: Value) -> Result<Vec<Trade>, Error> {
-        outcome_hyperliquid::info::decode_trades(body, &self.coin)
+        outcome_hip::info::decode_trades(body, &self.coin)
     }
 }
 

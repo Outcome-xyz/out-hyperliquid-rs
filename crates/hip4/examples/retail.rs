@@ -1,11 +1,11 @@
 //! Testnet-only retail example. Use the same working directory across invocations.
 use alloy_primitives::{Address, B128, B256};
+use outcome_hip::signing::{Chain, Context, LocalSigner, NonceCounter, Signature};
 use outcome_hip4::{
     ExchangeClient,
     read::{InfoClient, Side},
     trading::{Direction, LimitOrder, OrderId, OrderReceipt, TimeInForce},
 };
-use outcome_hyperliquid::signing::{Chain, Context, LocalSigner, NonceCounter, Signature};
 use std::{
     fs::OpenOptions,
     io::{self, Write},

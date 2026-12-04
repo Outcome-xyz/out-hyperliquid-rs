@@ -9,11 +9,11 @@
 //! different. What it cannot judge in isolation — ranges, sortedness, counts —
 //! [`OutcomeDeploy::revalidate`] covers.
 
+use outcome_hip::signing::{Context, connection_id};
 use outcome_hip4::deployer::{
     Decimal, DeployerActivation, Error, OutcomeDeploy, SettleableOutcome, SubDeployerEntry,
     SubDeployerVariant, TemplateInstance, Venue, fee_scale, settle_fraction,
 };
-use outcome_hyperliquid::signing::{Context, connection_id};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
 

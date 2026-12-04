@@ -15,12 +15,12 @@
 //! python3 tests/parity/generate-deployer-vectors.py > tests/parity/deployer-vectors.json
 //! ```
 
+use outcome_hip::signing::{Context, connection_id};
 use outcome_hip4::deployer::{
     Decimal, DeployerActivation, OutcomeDeploy, QuestionToSettle, SettleableOutcome,
     SubDeployerEntry, SubDeployerVariant, TemplateInstance, Venue, fee_scale, settle_fraction,
     settle_question,
 };
-use outcome_hyperliquid::signing::{Context, connection_id};
 use serde::Serialize;
 use serde_json::{Value, json};
 

@@ -1,6 +1,6 @@
 //! The order action: asset ids, time in force, client order ids and the order wire.
 //!
-//! **Field declaration order is wire order.** `outcome_hyperliquid::signing::encode` writes struct
+//! **Field declaration order is wire order.** `outcome_hip::signing::encode` writes struct
 //! fields in declaration order and the signature covers those bytes.
 
 use std::fmt;

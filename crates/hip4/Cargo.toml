@@ -12,16 +12,16 @@ workspace = true
 
 [features]
 default = ["http"]
-http = ["outcome-hyperliquid/http", "verification", "dep:reqwest", "dep:bigdecimal", "serde_json/preserve_order"]
-async = ["http", "outcome-hyperliquid/async"]
-ws = ["outcome-hyperliquid/ws", "dep:tokio"]
-verification = ["outcome-hyperliquid/verification"]
-local-signer = ["verification", "outcome-hyperliquid/local-signer"]
+http = ["outcome-hip/http", "verification", "dep:reqwest", "dep:bigdecimal", "serde_json/preserve_order"]
+async = ["http", "outcome-hip/async"]
+ws = ["outcome-hip/ws", "dep:tokio"]
+verification = ["outcome-hip/verification"]
+local-signer = ["verification", "outcome-hip/local-signer"]
 deployer = []
 rewards = ["http"]
 
 [dependencies]
-outcome-hyperliquid = { path = "../hyperliquid", version = "0.1.0", default-features = false }
+outcome-hip = { path = "../hip", version = "0.1.0", default-features = false }
 reqwest = { version = "0.12.28", default-features = false, features = ["blocking", "json", "rustls-tls"], optional = true }
 tokio = { version = "1", features = ["rt"], optional = true }
 bigdecimal = { version = "0.4.11", optional = true }

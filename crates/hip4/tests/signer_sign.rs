@@ -1,9 +1,9 @@
 //! The signer against known keys, its own recovery, and hip4's agent signatures.
 
 use alloy_primitives::{Address, B256, address, b256, keccak256};
+use outcome_hip::signer::{Error, address_of, check_key, sign_digest, sign_l1_action};
+use outcome_hip::signing::{Chain, Context, Signature, agent_digest, connection_id};
 use outcome_hip4::actions::AgentAction;
-use outcome_hyperliquid::signer::{Error, address_of, check_key, sign_digest, sign_l1_action};
-use outcome_hyperliquid::signing::{Chain, Context, Signature, agent_digest, connection_id};
 
 /// Throwaway keys: `0x11…11` and `0x22…22`. Never fund these.
 const USER_KEY: [u8; 32] = [0x11; 32];

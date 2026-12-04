@@ -103,7 +103,7 @@ pub enum Error {
     UnsupportedAction(String),
     /// Encoding or hashing failed in the signing layer.
     #[error(transparent)]
-    Signing(#[from] outcome_hyperliquid::signing::Error),
+    Signing(#[from] outcome_hip::signing::Error),
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 //! Qualified perpetual subscriptions with reconnect and replay.
 use serde::Serialize;
 
-pub use outcome_hyperliquid::ws::{Error, Frame};
+pub use outcome_hip::ws::{Error, Frame};
 
 /// Exchange channels for public perpetual market data.
 #[derive(Clone, Debug, Serialize, Ord, PartialOrd, Eq, PartialEq)]
@@ -35,4 +35,4 @@ pub enum Subscription {
     },
 }
 /// A reconnecting session for HIP-3 feeds.
-pub type MarketStream = outcome_hyperliquid::ws::Session<Subscription>;
+pub type MarketStream = outcome_hip::ws::Session<Subscription>;

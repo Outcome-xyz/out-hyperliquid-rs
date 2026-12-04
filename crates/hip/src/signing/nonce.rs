@@ -16,7 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// with the same key can still collide.
 ///
 /// ```
-/// use outcome_hyperliquid::signing::{Context, NonceCounter};
+/// use outcome_hip::signing::{Context, NonceCounter};
 ///
 /// let nonces = NonceCounter::new();
 /// let first = nonces.next();

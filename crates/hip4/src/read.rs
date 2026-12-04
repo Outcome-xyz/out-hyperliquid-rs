@@ -12,10 +12,10 @@ mod request;
 pub use account::{Balance, Fill, OpenOrder, OrderStatus};
 #[cfg(feature = "async")]
 pub use nonblocking::AsyncInfoClient;
-pub use outcome_hyperliquid::info::{Call, CallResult, Endpoint, Error, Observer};
+pub use outcome_hip::info::{Call, CallResult, Endpoint, Error, Observer};
 #[doc(hidden)]
 pub mod internal {
-    pub use outcome_hyperliquid::info::{Hook, body::*};
+    pub use outcome_hip::info::{Hook, body::*};
 }
 #[cfg(feature = "rewards")]
 pub use crate::rewards::*;
@@ -74,10 +74,10 @@ pub struct SettlementQuestion {
 
 /// HIP-4 market and account info client.
 #[derive(Debug, Clone)]
-pub struct InfoClient(outcome_hyperliquid::info::InfoClient);
+pub struct InfoClient(outcome_hip::info::InfoClient);
 
 impl std::ops::Deref for InfoClient {
-    type Target = outcome_hyperliquid::info::InfoClient;
+    type Target = outcome_hip::info::InfoClient;
     fn deref(&self) -> &Self::Target {
         &self.0
     }
@@ -88,7 +88,7 @@ impl InfoClient {
     /// # Errors
     /// Returns a transport error if TLS/client setup fails.
     pub fn new(endpoint: impl Into<String>) -> Result<Self, Error> {
-        Ok(Self(outcome_hyperliquid::info::InfoClient::new(endpoint)?))
+        Ok(Self(outcome_hip::info::InfoClient::new(endpoint)?))
     }
 
     /// Set a hard response-body limit. Defaults to 8 MiB; oversized reads fail.

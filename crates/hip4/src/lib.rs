@@ -78,8 +78,8 @@ pub use template::{
 };
 
 #[cfg(feature = "local-signer")]
-pub use outcome_hyperliquid::signer;
-pub use outcome_hyperliquid::{network, signing};
+pub use outcome_hip::signer;
+pub use outcome_hip::{network, signing};
 pub mod actions;
 #[cfg(feature = "deployer")]
 pub mod deployer;

@@ -3,7 +3,7 @@ use crate::{
     registry::{self, Dex, Instrument, Metadata},
     signing::Chain,
 };
-use outcome_hyperliquid::info::{Error, InfoClient};
+use outcome_hip::info::{Error, InfoClient};
 use serde_json::json;
 
 fn dex_list(value: serde_json::Value) -> Result<Vec<Option<Dex>>, Error> {
@@ -37,7 +37,7 @@ pub fn instruments(chain: Chain, dex: &str) -> Result<Vec<Instrument>, Error> {
 /// Returns transport, decoding or registry errors.
 #[cfg(feature = "async")]
 pub async fn instruments_async(chain: Chain, dex: &str) -> Result<Vec<Instrument>, Error> {
-    let info = outcome_hyperliquid::info::AsyncInfoClient::new(crate::network::info_url(chain))?;
+    let info = outcome_hip::info::AsyncInfoClient::new(crate::network::info_url(chain))?;
     let dexs = info.read(&json!({"type":"perpDexs"}), dex_list).await?;
     info.read(&json!({"type":"meta","dex":dex}), |v| {
         resolve(chain, dex, &dexs, v)

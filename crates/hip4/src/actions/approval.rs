@@ -7,9 +7,7 @@
 //! `Deserialize`: the app builds them here and posts what this crate writes.
 
 use alloy_primitives::{Address, B256};
-use outcome_hyperliquid::signing::{
-    Chain, LowerAddress, TypedField, TypedValue, user_signed_digest,
-};
+use outcome_hip::signing::{Chain, LowerAddress, TypedField, TypedValue, user_signed_digest};
 use serde::Serialize;
 
 use crate::actions::Error;

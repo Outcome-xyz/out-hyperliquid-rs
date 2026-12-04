@@ -1234,10 +1234,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "outcome-hip"
+version = "0.1.0"
+dependencies = [
+ "alloy-primitives",
+ "alloy-sol-types",
+ "futures-util",
+ "k256",
+ "reqwest",
+ "rmp-serde",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-tungstenite",
+]
+
+[[package]]
 name = "outcome-hip3"
 version = "0.1.0"
 dependencies = [
- "outcome-hyperliquid",
+ "outcome-hip",
  "serde",
  "serde_json",
  "thiserror",
@@ -1252,7 +1269,7 @@ dependencies = [
  "chrono",
  "futures-util",
  "k256",
- "outcome-hyperliquid",
+ "outcome-hip",
  "reqwest",
  "rmp-serde",
  "serde",
@@ -1273,23 +1290,6 @@ dependencies = [
  "thiserror",
  "toml",
  "uniffi",
-]
-
-[[package]]
-name = "outcome-hyperliquid"
-version = "0.1.0"
-dependencies = [
- "alloy-primitives",
- "alloy-sol-types",
- "futures-util",
- "k256",
- "reqwest",
- "rmp-serde",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "tokio-tungstenite",
 ]
 
 [[package]]

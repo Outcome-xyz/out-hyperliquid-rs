@@ -16,11 +16,11 @@ Discover [HIP-3 builder-deployed perpetuals](https://hyperliquid.gitbook.io/hype
 
 ## Crates and features
 
-Most apps depend directly on `outcome-hip4` or `outcome-hip3`. Both use `outcome-hyperliquid` for shared protocol types and transports.
+Most apps depend directly on `outcome-hip4` or `outcome-hip3`. Both use `outcome-hip` for shared protocol types and transports.
 
 | Crate | Default build | Optional features |
 | --- | --- | --- |
-| [`outcome-hyperliquid`](crates/hyperliquid) | Offline signing digests, nonces, network identifiers and market data types | `http` for public reads<br>`verification` for signature recovery (combine with `http` for signed submissions)<br>`async` for async HTTP<br>`ws` for streams<br>`local-signer` for local keys |
+| [`outcome-hip`](crates/hip) | Offline signing digests, nonces, network identifiers and market data types | `http` for public reads<br>`verification` for signature recovery (combine with `http` for signed submissions)<br>`async` for async HTTP<br>`ws` for streams<br>`local-signer` for local keys |
 | [`outcome-hip4`](crates/hip4) | Blocking HTTP for events, prices, settlements, accounts, orders and share conversions | `ws` for streams<br>`async` for async reads<br>`deployer` for venue administration<br>`rewards` for payouts<br>`local-signer` for local keys<br>`verification` for offline signature recovery |
 | [`outcome-hip3`](crates/hip3) | Blocking HTTP for instrument discovery, books, trades and midpoints on a builder DEX | `async` for async reads<br>`ws` for streams<br>`verification` for signature recovery<br>`local-signer` for local keys |
 
@@ -38,7 +38,7 @@ cargo run -p outcome-hip4 --example browse
 cargo run -p outcome-hip3 --example builder_market -- xyz
 ```
 
-### Read outcome prices in Rust
+## Read outcome prices
 
 With Rust 1.94.1 or later, create a binary project and add the client from Git. The crates are not yet on crates.io.
 

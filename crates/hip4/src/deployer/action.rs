@@ -6,7 +6,7 @@
 //! `tests/parity.rs` pin all of it.
 
 use alloy_primitives::Address;
-use outcome_hyperliquid::signing::LowerAddress;
+use outcome_hip::signing::LowerAddress;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser::SerializeMap};
 
 use crate::deployer::{Decimal, Error, Venue};

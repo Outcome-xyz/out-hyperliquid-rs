@@ -6,7 +6,7 @@
 
 use alloy_primitives::{Address, B256};
 use k256::ecdsa::SigningKey;
-use outcome_hyperliquid::signing::{
+use outcome_hip::signing::{
     Chain, Context, MultiSigAction, Signature, agent_digest, connection_id, l1_action_digest,
 };
 use serde_json::json;
@@ -85,7 +85,7 @@ fn a_signature_from_the_wrong_key_is_caught() {
     let expected = address_of(&signing_key());
     assert_eq!(sig.recover(digest).unwrap(), address_of(&wrong));
     match sig.verify(digest, expected) {
-        Err(outcome_hyperliquid::signing::Error::UnexpectedSigner { recovered, .. }) => {
+        Err(outcome_hip::signing::Error::UnexpectedSigner { recovered, .. }) => {
             assert_eq!(recovered, address_of(&wrong));
         }
         other => panic!("expected UnexpectedSigner, got {other:?}"),
@@ -137,7 +137,7 @@ fn an_inner_multisig_signature_recovers() {
     let outer_signer = address_of(&key);
     let context = Context::new(1_755_530_000_000);
 
-    let inner = outcome_hyperliquid::signing::multisig_inner_connection_id(
+    let inner = outcome_hip::signing::multisig_inner_connection_id(
         multi_sig_user,
         outer_signer,
         &an_action(),
@@ -234,7 +234,7 @@ fn recovers_known_ethereum_address() {
 
 mod local_signer {
     use alloy_primitives::{Address, B256};
-    use outcome_hyperliquid::signing::{Error, LocalSigner, Signature};
+    use outcome_hip::signing::{Error, LocalSigner, Signature};
 
     const KEY: &str = "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 

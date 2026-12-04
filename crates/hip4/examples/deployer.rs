@@ -7,10 +7,10 @@ use std::{
 };
 
 use alloy_primitives::{Address, B256};
+use outcome_hip::signing::{Chain, Context, NonceCounter, Signature};
 use outcome_hip4::deployer::{OutcomeDeploy, SettleableOutcome, Venue, fee_scale, settle_fraction};
 use outcome_hip4::{ExchangeClient, read::InfoClient};
 use outcome_hip4::{RoleKind, assert_instance, instance_description, require};
-use outcome_hyperliquid::signing::{Chain, Context, NonceCounter, Signature};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 

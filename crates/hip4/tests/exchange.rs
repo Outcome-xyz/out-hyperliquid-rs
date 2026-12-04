@@ -8,9 +8,9 @@ use std::{
 
 use alloy_primitives::{Address, B256};
 use k256::ecdsa::SigningKey;
+use outcome_hip::signing::{Chain, Context, Signature};
 use outcome_hip4::deployer::{OutcomeDeploy, SettleableOutcome, Venue, fee_scale, settle_fraction};
 use outcome_hip4::{ExchangeClient, ExchangeError, read::InfoClient};
-use outcome_hyperliquid::signing::{Chain, Context, Signature};
 use serde_json::{Value, json};
 
 fn read_request(socket: &std::net::TcpStream) -> Vec<u8> {
@@ -118,8 +118,7 @@ fn register_read_back_and_settle() {
     let actual: Signature = serde_json::from_value(first["signature"].clone()).unwrap();
     actual
         .verify(
-            outcome_hyperliquid::signing::l1_action_digest(&first["action"], ctx, Chain::Testnet)
-                .unwrap(),
+            outcome_hip::signing::l1_action_digest(&first["action"], ctx, Chain::Testnet).unwrap(),
             signer,
         )
         .unwrap();
@@ -297,7 +296,7 @@ fn partial_execution_reconciles_after_canceling_remainder() {
             |d| {
                 assert_eq!(
                     d,
-                    outcome_hyperliquid::signing::agent_digest(
+                    outcome_hip::signing::agent_digest(
                         Chain::Testnet,
                         default["connectionId"].as_str().unwrap().parse().unwrap()
                     )
@@ -377,7 +376,7 @@ fn limit_time_in_force_matches_typescript_actions_and_signing_inputs() {
         let result = client.place_limit(&order, ctx, signer, |digest| {
             assert_eq!(
                 digest,
-                outcome_hyperliquid::signing::agent_digest(Chain::Testnet, hash),
+                outcome_hip::signing::agent_digest(Chain::Testnet, hash),
                 "{name}"
             );
             Ok(sign(&key, digest))
@@ -468,7 +467,7 @@ fn modify_order_matches_reference_and_reconciles_ambiguous_responses() {
             |digest| {
                 assert_eq!(
                     digest,
-                    outcome_hyperliquid::signing::agent_digest(
+                    outcome_hip::signing::agent_digest(
                         Chain::Testnet,
                         reference["connectionId"].as_str().unwrap().parse().unwrap()
                     )
@@ -617,7 +616,7 @@ fn schedule_refresh_clear_and_uncertain_refresh() {
             .schedule_cancel(vector["deadline"].as_u64(), ctx, signer, |digest| {
                 assert_eq!(
                     digest,
-                    outcome_hyperliquid::signing::agent_digest(
+                    outcome_hip::signing::agent_digest(
                         Chain::Testnet,
                         vector["connectionId"].as_str().unwrap().parse().unwrap()
                     )
@@ -747,7 +746,7 @@ fn batch_modify_matches_reference_and_reconciles_replacement_id() {
         .modify_orders(&amendments, Context::new(1), signer, |digest| {
             assert_eq!(
                 digest,
-                outcome_hyperliquid::signing::agent_digest(
+                outcome_hip::signing::agent_digest(
                     Chain::Testnet,
                     reference["connectionId"].as_str().unwrap().parse().unwrap()
                 )
@@ -865,7 +864,7 @@ fn native_market_orders_match_typescript_wire_and_signatures() {
             |digest| {
                 assert_eq!(
                     digest,
-                    outcome_hyperliquid::signing::agent_digest(
+                    outcome_hip::signing::agent_digest(
                         Chain::Testnet,
                         v["connectionId"].as_str().unwrap().parse().unwrap()
                     )
@@ -932,7 +931,7 @@ fn decimal_limit_batch_matches_typescript_preflight_and_signature() {
         .place_checked_limits(orders, Context::new(1), signer, |digest| {
             assert_eq!(
                 digest,
-                outcome_hyperliquid::signing::agent_digest(
+                outcome_hip::signing::agent_digest(
                     Chain::Testnet,
                     v["connectionId"].as_str().unwrap().parse().unwrap()
                 )
@@ -1069,7 +1068,7 @@ fn builder_batch_matches_typescript_and_rejects_mixed_fees_before_signing() {
         .place_limits(&orders, Context::new(1), signer, |digest| {
             assert_eq!(
                 digest,
-                outcome_hyperliquid::signing::agent_digest(
+                outcome_hip::signing::agent_digest(
                     Chain::Testnet,
                     v["connectionId"].as_str().unwrap().parse().unwrap()
                 )
@@ -1194,7 +1193,7 @@ fn share_conversions_match_typescript_wire_and_signatures() {
             .convert_shares(action, Context::new(1), signer, |digest| {
                 assert_eq!(
                     digest,
-                    outcome_hyperliquid::signing::agent_digest(
+                    outcome_hip::signing::agent_digest(
                         Chain::Testnet,
                         v["connectionId"].as_str().unwrap().parse().unwrap()
                     )
@@ -1280,7 +1279,7 @@ fn rounded_limit_price_matches_display_and_typescript_signature() {
             .place_limit(&order, Context::new(1), signer, |digest| {
                 assert_eq!(
                     digest,
-                    outcome_hyperliquid::signing::agent_digest(
+                    outcome_hip::signing::agent_digest(
                         Chain::Testnet,
                         case["connectionId"].as_str().unwrap().parse().unwrap()
                     )
@@ -1356,7 +1355,7 @@ fn mixed_market_and_limit_batch_matches_typescript() {
         .place_orders(orders, Context::new(1), signer, |d| {
             assert_eq!(
                 d,
-                outcome_hyperliquid::signing::agent_digest(
+                outcome_hip::signing::agent_digest(
                     Chain::Testnet,
                     v["connectionId"].as_str().unwrap().parse().unwrap()
                 )
@@ -1434,8 +1433,7 @@ fn presigned_submission_verifies_before_sending() {
     let signer =
         Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
     let ctx = Context::new(9);
-    let digest =
-        outcome_hyperliquid::signing::l1_action_digest(&register(), ctx, Chain::Testnet).unwrap();
+    let digest = outcome_hip::signing::l1_action_digest(&register(), ctx, Chain::Testnet).unwrap();
     let presigned = sign(&key, digest);
 
     assert!(matches!(
@@ -1492,7 +1490,7 @@ async fn async_submission_matches_blocking_classification_and_reports_calls() {
     let ctx = Context::new(3);
     let presigned = sign(
         &key,
-        outcome_hyperliquid::signing::l1_action_digest(&register(), ctx, Chain::Testnet).unwrap(),
+        outcome_hip::signing::l1_action_digest(&register(), ctx, Chain::Testnet).unwrap(),
     );
 
     let accepted = client
@@ -1763,12 +1761,8 @@ fn failures_before_sending_are_not_reported_as_calls() {
     ));
     let other_nonce = sign(
         &key,
-        outcome_hyperliquid::signing::l1_action_digest(
-            &register(),
-            Context::new(2),
-            Chain::Testnet,
-        )
-        .unwrap(),
+        outcome_hip::signing::l1_action_digest(&register(), Context::new(2), Chain::Testnet)
+            .unwrap(),
     );
     assert!(matches!(
         client.submit_signed(&register(), Context::new(1), signer, other_nonce),
@@ -2064,12 +2058,8 @@ async fn an_async_mismatched_presignature_sends_and_reports_nothing() {
     let signer = signer_of(&key);
     let other_nonce = sign(
         &key,
-        outcome_hyperliquid::signing::l1_action_digest(
-            &register(),
-            Context::new(2),
-            Chain::Testnet,
-        )
-        .unwrap(),
+        outcome_hip::signing::l1_action_digest(&register(), Context::new(2), Chain::Testnet)
+            .unwrap(),
     );
     assert!(matches!(
         client
