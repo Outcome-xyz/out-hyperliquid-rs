@@ -3,10 +3,10 @@
   <img src="https://raw.githubusercontent.com/Outcome-xyz/hip4/2b08a86c1c84cedb609056e0a38925f46b2be0f5/assets/outcome-icon-dark.svg" alt="Outcome" width="32" height="32">
 </picture>
 
-# out-hyperliquid-rs
+# outcome-hyperliquid-rs
 
-[![CI status on main](https://github.com/Outcome-xyz/out-hyperliquid-rs/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Outcome-xyz/out-hyperliquid-rs/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
-[![Mobile workflow status on main](https://github.com/Outcome-xyz/out-hyperliquid-rs/actions/workflows/mobile.yml/badge.svg?branch=main&event=push)](https://github.com/Outcome-xyz/out-hyperliquid-rs/actions/workflows/mobile.yml?query=branch%3Amain+event%3Apush)
+[![CI status on main](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+[![Mobile workflow status on main](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/mobile.yml/badge.svg?branch=main&event=push)](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/mobile.yml?query=branch%3Amain+event%3Apush)
 [![Minimum Rust version 1.94.1](https://img.shields.io/badge/MSRV-1.94.1-blue)](Cargo.toml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -19,7 +19,7 @@ With Rust 1.94.1 or later, create a binary project and add the client from Git. 
 ```sh
 cargo new hip4-quickstart
 cd hip4-quickstart
-cargo add outcome-hip4 --git https://github.com/Outcome-xyz/out-hyperliquid-rs
+cargo add outcome-hip4 --git https://github.com/Outcome-xyz/outcome-hyperliquid-rs
 ```
 
 Save this as `src/main.rs` and run `cargo run`. It reads the first live outcome on mainnet and prints the midpoint for each side. Public reads need no wallet or API key.

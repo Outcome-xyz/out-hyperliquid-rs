@@ -27,7 +27,7 @@ phone_rustflags() {
     "--remap-path-prefix=$rustup_home=/rustup"
     "--remap-path-prefix=$sysroot=/rustc-sysroot"
     "--remap-path-prefix=$cargo_home=/cargo"
-    "--remap-path-prefix=$root=/out-hyperliquid-rs"
+    "--remap-path-prefix=$root=/outcome-hyperliquid-rs"
   )
   local IFS=$'\x1f'
   printf '%s' "${flags[*]}"
