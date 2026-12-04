@@ -1,6 +1,10 @@
 //! Public market and account snapshots. Requests require no wallet signature.
 //! Amounts remain decimal strings; consumers choose their exact arithmetic policy.
 
+mod market;
+pub use market::{Candle, MarketPrice, SpotContext};
+mod portfolio;
+pub use portfolio::{Activity, LedgerUpdate, Position};
 mod account;
 pub use account::{Balance, Fill, OpenOrder, OrderStatus};
 
@@ -240,6 +244,17 @@ impl InfoClient {
             .send()?
             .error_for_status()?;
         decode(response, self.max_response_bytes)
+    }
+
+    /// Fetch event metadata and the template registry once for local discovery.
+    /// # Errors
+    /// Returns transport or decoding errors from either read.
+    pub fn event_catalog(&self) -> Result<crate::events::EventCatalog, Error> {
+        let meta = self.outcome_meta()?;
+        let templates = self.templates()?;
+        Ok(crate::events::EventCatalog::from_snapshot(
+            &meta, &templates,
+        ))
     }
 
     /// Retrieve all live protocol outcomes and questions, across venues.

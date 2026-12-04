@@ -257,8 +257,7 @@ fn partial_execution_reconciles_after_canceling_remainder() {
         read::Side,
         trading::{Direction, LimitOrder, OrderId, OrderReceipt},
     };
-    let fixture: Value =
-        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
     let default = &fixture["vectors"][0];
     assert_eq!(default["name"], "default");
     let cloid = fixture["clientId"].as_str().unwrap().parse().unwrap();
@@ -345,8 +344,7 @@ fn limit_time_in_force_matches_typescript_actions_and_signing_inputs() {
         read::Side,
         trading::{Direction, LimitOrder, OrderId, OrderReceipt, TimeInForce},
     };
-    let fixture: Value =
-        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
     let cloid = fixture["clientId"].as_str().unwrap().parse().unwrap();
     let ctx = Context::new(fixture["nonce"].as_u64().unwrap());
     let id = OrderId::new(27_590, Side::First, cloid).unwrap();
@@ -428,8 +426,7 @@ fn modify_order_matches_reference_and_reconciles_ambiguous_responses() {
         read::Side,
         trading::{Direction, LimitOrder, OrderId, OrderReceipt, TimeInForce},
     };
-    let fixture: Value =
-        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
     let reference = &fixture["modify"];
     let oid = reference["action"]["oid"].as_u64().unwrap();
     let replacement_id = fixture["clientId"].as_str().unwrap().parse().unwrap();
@@ -593,8 +590,7 @@ fn batches_preserve_mixed_results_in_input_order() {
 
 #[test]
 fn schedule_refresh_clear_and_uncertain_refresh() {
-    let fixture: Value =
-        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
     let schedules = fixture["schedules"].as_array().unwrap();
     let ack = json!({"status":"ok","response":{"type":"default"}});
     let (url, task) = server(vec![
@@ -722,8 +718,7 @@ fn replacement_order(
 #[test]
 fn batch_modify_matches_reference_and_reconciles_replacement_id() {
     use outcome_hip4_client::trading::OrderReceipt;
-    let fixture: Value =
-        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
     let reference = &fixture["batchModify"];
     let oid = 66_405_125_062;
     let cid = |byte| alloy_primitives::B128::repeat_byte(byte);
@@ -840,8 +835,7 @@ fn native_market_orders_match_typescript_wire_and_signatures() {
         read::Side,
         trading::{Direction, OrderId, OrderReceipt},
     };
-    let fixture: Value =
-        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
     let vectors = fixture["market"].as_array().unwrap();
     let (url, task) = server(vectors.iter().map(|v| v["response"].clone()).collect());
     let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
@@ -902,8 +896,7 @@ fn decimal_limit_batch_matches_typescript_preflight_and_signature() {
         read::Side,
         trading::{Direction, NotionalCheck, OrderId, OrderReceipt, OrderSizing},
     };
-    let fixture: Value =
-        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
     let v = &fixture["sizing"];
     let (url, task) = server(vec![
         json!({"status":"ok","response":{"type":"order","data":{"statuses":v["statuses"]}}}),
@@ -953,7 +946,7 @@ fn decimal_limit_batch_matches_typescript_preflight_and_signature() {
         matches!(&results[..], [Err(ExchangeError::InvalidOrder(_)),Ok(OrderReceipt::Filled { total_sz,.. }),Err(ExchangeError::InvalidOrder(_)),Ok(OrderReceipt::Resting { .. })] if total_sz=="2.5")
     );
     assert_eq!(task.join().unwrap()[0]["action"], v["action"]);
-    let invalid = order(1, "0.999999", "100", NotionalCheck::Skip);
+    let invalid = order(1, "1.000001", "100", NotionalCheck::Skip);
     assert!(matches!(
         &client
             .place_checked_limits([invalid], Context::new(2), signer, |_| panic!(
@@ -1006,8 +999,7 @@ fn builder_batch_matches_typescript_and_rejects_mixed_fees_before_signing() {
         read::Side,
         trading::{BuilderFee, Direction, LimitOrder, OrderId},
     };
-    let fixture: Value =
-        serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
     let v = &fixture["builder"];
     let builder = Address::repeat_byte(0xab);
     let sub = Address::repeat_byte(0xcd);
@@ -1103,7 +1095,7 @@ fn builder_batch_matches_typescript_and_rejects_mixed_fees_before_signing() {
 
 #[test]
 fn wallet_builder_approval_and_readback_match_reference() {
-    let v: Value = serde_json::from_str(include_str!("../../docs/parity/orders.json")).unwrap();
+    let v: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
     let builder = Address::repeat_byte(0xab);
     let key = SigningKey::from_slice(&[1; 32]).unwrap();
     let owner =
@@ -1152,4 +1144,280 @@ fn wallet_builder_approval_and_readback_match_reference() {
         );
         assert_eq!(requests[3]["action"]["maxFeeRate"], "0%");
     }
+}
+
+#[test]
+fn share_conversions_match_typescript_wire_and_signatures() {
+    use outcome_hip4_client::trading::{
+        MergeAmount::{All, Exact},
+        ShareConversion::*,
+    };
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
+    let vectors = fixture["conversions"].as_array().unwrap();
+    let conversions = [
+        SplitOutcome {
+            outcome: 5,
+            amount: "12.500",
+        },
+        MergeOutcome {
+            outcome: 5,
+            amount: Exact("10.000"),
+        },
+        MergeOutcome {
+            outcome: 5,
+            amount: All,
+        },
+        MergeQuestion {
+            question: 3,
+            amount: Exact("0.010"),
+        },
+        MergeQuestion {
+            question: 3,
+            amount: All,
+        },
+        NegateOutcome {
+            question: 3,
+            outcome: 5,
+            amount: "20",
+        },
+    ];
+    assert_eq!(vectors.len(), conversions.len());
+    let (url, task) = server(vec![json!({"status":"ok"}); vectors.len()]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    for (action, v) in conversions.into_iter().zip(vectors) {
+        client
+            .convert_shares(action, Context::new(1), signer, |digest| {
+                assert_eq!(
+                    digest,
+                    outcome_hip4_signing::agent_digest(
+                        Chain::Testnet,
+                        v["connectionId"].as_str().unwrap().parse().unwrap()
+                    )
+                );
+                Ok(sign(&key, digest))
+            })
+            .unwrap();
+    }
+    for (req, v) in task.join().unwrap().iter().zip(vectors) {
+        assert_eq!(req["action"], v["action"]);
+    }
+}
+
+#[test]
+fn share_conversions_validate_and_distinguish_rejection_from_uncertainty() {
+    use outcome_hip4_client::trading::{MergeAmount, ShareConversion};
+    let (url, task) = server(vec![
+        json!({"status":"err","response":{"error":"insufficient paired shares"}}),
+        Value::Null,
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    for amount in ["0.000", "-1", "", "1e2", "1.2.3"] {
+        let conversion = ShareConversion::MergeOutcome {
+            outcome: 5,
+            amount: MergeAmount::Exact(amount),
+        };
+        assert!(matches!(
+            client.convert_shares(conversion, Context::new(1), Address::ZERO, |_| panic!(
+                "unexpected signature"
+            )),
+            Err(ExchangeError::InvalidOrder(_))
+        ));
+    }
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let merge = |nonce| {
+        client.convert_shares(
+            ShareConversion::MergeOutcome {
+                outcome: 5,
+                amount: MergeAmount::All,
+            },
+            Context::new(nonce),
+            signer,
+            |d| Ok(sign(&key, d)),
+        )
+    };
+    assert!(
+        matches!(merge(2),Err(ExchangeError::Rejected(message)) if message=="insufficient paired shares")
+    );
+    assert!(matches!(
+        merge(3),
+        Err(ExchangeError::Unconfirmed { nonce: 3, .. })
+    ));
+    assert_eq!(task.join().unwrap().len(), 2);
+}
+
+#[test]
+fn rounded_limit_price_matches_display_and_typescript_signature() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{Direction, LimitOrder, NotionalCheck, OrderId, OrderSizing},
+    };
+    let fixture: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
+    let cases = fixture["roundedLimits"].as_array().unwrap();
+    let reply = json!({"status":"ok","response":{"type":"order","data":{"statuses":[{"resting":{"oid":1}}]}}});
+    let (url, task) = server(vec![reply; cases.len()]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let id = OrderId::new(27_590, Side::First, alloy_primitives::B128::repeat_byte(3)).unwrap();
+    let sizing = OrderSizing::default();
+    let prepare = |input| sizing.limit(id, Direction::Buy, input, "20", NotionalCheck::LimitPrice);
+    for case in cases {
+        let input = case["input"].as_str().unwrap();
+        let order = prepare(input).unwrap();
+        assert_eq!(
+            order.price(),
+            case["action"]["orders"][0]["p"].as_str().unwrap()
+        );
+        client
+            .place_limit(&order, Context::new(1), signer, |digest| {
+                assert_eq!(
+                    digest,
+                    outcome_hip4_signing::agent_digest(
+                        Chain::Testnet,
+                        case["connectionId"].as_str().unwrap().parse().unwrap()
+                    )
+                );
+                Ok(sign(&key, digest))
+            })
+            .unwrap();
+        let size = 20.try_into().unwrap();
+        assert!(LimitOrder::new(id, Direction::Buy, input, size).is_err());
+        assert!(LimitOrder::protected_buy(id, input, size).is_err());
+        assert!(LimitOrder::protected_sell(id, input, size).is_err());
+    }
+    for (request, case) in task.join().unwrap().iter().zip(cases) {
+        assert_eq!(request["action"], case["action"]);
+    }
+    for input in ["0", "0.000004", "1", "1.000001"] {
+        assert!(
+            sizing
+                .limit(id, Direction::Buy, input, "20", NotionalCheck::Skip)
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn mixed_market_and_limit_batch_matches_typescript() {
+    use outcome_hip4_client::{
+        read::Side,
+        trading::{
+            BatchOrder, Direction, NotionalCheck, OrderId, OrderReceipt, OrderSizing, TimeInForce,
+        },
+    };
+    let reference: Value = serde_json::from_str(include_str!("parity/orders.json")).unwrap();
+    let v = &reference["mixedBatch"];
+    let (url, task) = server(vec![
+        json!({"status":"ok","response":{"type":"order","data":{"statuses":v["statuses"]}}}),
+    ]);
+    let client = ExchangeClient::with_endpoint(Chain::Testnet, &url).unwrap();
+    let key = SigningKey::from_slice(&[1; 32]).unwrap();
+    let signer =
+        Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+    let id = |byte| {
+        OrderId::new(
+            27_590,
+            Side::First,
+            alloy_primitives::B128::repeat_byte(byte),
+        )
+        .unwrap()
+    };
+    let sizing = OrderSizing::default();
+    assert_eq!(sizing.min_order_notional(), "1");
+    assert_eq!(
+        OrderSizing::new("10.500").unwrap().min_order_notional(),
+        "10.5"
+    );
+    let limit = |byte, sz| {
+        sizing
+            .limit(
+                id(byte),
+                Direction::Buy,
+                "0.51",
+                sz,
+                NotionalCheck::LimitPrice,
+            )
+            .map(|o| BatchOrder::from(&o.with_time_in_force(TimeInForce::PostOnly)))
+    };
+    let orders = [
+        BatchOrder::market(id(1), Direction::Sell, "2.500"),
+        limit(2, "1"),
+        limit(3, "20"),
+    ];
+    let results = client
+        .place_orders(orders, Context::new(1), signer, |d| {
+            assert_eq!(
+                d,
+                outcome_hip4_signing::agent_digest(
+                    Chain::Testnet,
+                    v["connectionId"].as_str().unwrap().parse().unwrap()
+                )
+            );
+            Ok(sign(&key, d))
+        })
+        .unwrap();
+    assert_eq!(
+        json!(results.iter().map(Result::is_ok).collect::<Vec<_>>()),
+        v["accepted"]
+    );
+    assert!(matches!(
+        &results[..],
+        [
+            Ok(OrderReceipt::PartiallyFilled { .. }),
+            Err(ExchangeError::InvalidOrder(_)),
+            Ok(OrderReceipt::Resting { .. })
+        ]
+    ));
+    assert_eq!(task.join().unwrap()[0]["action"], v["action"]);
+}
+
+#[test]
+fn portfolio_snapshots_and_activity_match_typescript() {
+    let source = std::env::var_os("HIP4_PORTFOLIO_FIXTURE").map_or_else(
+        || include_str!("parity/portfolio.json").to_owned(),
+        |p| std::fs::read_to_string(p).unwrap(),
+    );
+    let f: Value = serde_json::from_str(&source).unwrap();
+    let s = &f["snapshot"];
+    let replies = vec![
+        json!({"balances":s["balances"]}),
+        s["mids"].clone(),
+        s["meta"].clone(),
+        s["templates"].clone(),
+        s["fills"].clone(),
+        json!([{"hash":"0xabc","time":99,"delta":{"type":"transfer","newField":7}}]),
+        json!({"balances":s["balances"]}),
+        json!([]),
+    ];
+    let (url, task) = server(replies);
+    let info = InfoClient::new(&url).unwrap();
+    let user = Address::repeat_byte(3);
+    let positions = info.position_updates(user).next().unwrap().unwrap();
+    assert_eq!(serde_json::to_value(positions).unwrap(), f["positions"]);
+    assert_eq!(
+        serde_json::to_value(info.activity_by_time(user, 10, 200).unwrap()).unwrap(),
+        f["activity"]
+    );
+    assert_eq!(info.ledger_updates(user).unwrap()[0].delta["newField"], 7);
+    assert_eq!(
+        info.spot_balances(user).unwrap().len(),
+        s["balances"].as_array().unwrap().len()
+    );
+    assert!(info.open_orders(user).unwrap().is_empty());
+    assert!(info.fills_by_time(user, 201, 200).is_err());
+    let reqs = task.join().unwrap();
+    assert_eq!(
+        reqs[4],
+        json!({"type":"userFillsByTime","user":format!("{user:#x}"),"startTime":10,"endTime":200,"aggregateByTime":true,"reversed":true,"dex":"ALL_DEXS"})
+    );
+    assert_eq!(
+        reqs[5],
+        json!({"type":"userNonFundingLedgerUpdates","user":format!("{user:#x}")})
+    );
 }

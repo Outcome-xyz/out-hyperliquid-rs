@@ -264,3 +264,77 @@ fn account_reads_keep_only_outcome_sides_and_exact_wire_values() {
         json!({"type":"userFills","user":account,"aggregateByTime":false})
     );
 }
+
+#[test]
+fn market_snapshots_match_pinned_sdk_and_preserve_unquoted_sides() {
+    use outcome_hip4_core::read::{MarketPrice, Side};
+    let f: Value = serde_json::from_str(include_str!("parity/market-data.json")).unwrap();
+    let mids = serde_json::from_value(f["mids"].clone()).unwrap();
+    for (i, id) in [7, 8, 9].into_iter().enumerate() {
+        let p = MarketPrice::from_mids(id, &mids);
+        assert_eq!(
+            json!([p.display_price(Side::First), p.display_price(Side::Second)]),
+            f["prices"][i]
+        );
+    }
+    let (url, peer) = response(r##"{"#80":"0"}"##, 200);
+    let p = InfoClient::new(url).unwrap().market_price(8).unwrap();
+    assert_eq!(p.midpoints, [Some("0".to_owned()), None]);
+    assert_eq!(body(&peer.join().unwrap()), json!({"type":"allMids"}));
+    let raw = r##"[{"t":3600000,"T":7199999,"s":"#70","i":"1h","o":"0.50","c":"0.51","h":"0.53","l":"0.48","v":"12.5","n":3}]"##;
+    let (url, peer) = response(raw, 200);
+    let candles = InfoClient::new(url)
+        .unwrap()
+        .candles(7, Side::First, "1h", 0, 7_200_000)
+        .unwrap();
+    assert_eq!(serde_json::to_value(&candles).unwrap(), f["candles"]);
+    let req = body(&peer.join().unwrap());
+    assert_eq!(req["type"], "candleSnapshot");
+    let r = &req["req"];
+    assert_eq!(
+        json!([r["coin"], r["interval"], r["startTime"], r["endTime"]]),
+        f["request"]
+    );
+    let (url, peer) = response(raw, 200);
+    assert!(
+        InfoClient::new(url)
+            .unwrap()
+            .candles(7, Side::Second, "1h", 0, 7_200_000)
+            .is_err()
+    );
+    peer.join().unwrap();
+    let (url, peer) = response("[]", 200);
+    assert!(
+        InfoClient::new(url)
+            .unwrap()
+            .candles(7, Side::Second, "1h", 0, 7_200_000)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(body(&peer.join().unwrap())["req"]["coin"], "#71");
+}
+
+#[test]
+fn spot_contexts_use_exchange_index_and_preserve_missing_midpoint() {
+    let spot = r##"[{},[{"coin":"#70","markPx":"0.5","midPx":null,"prevDayPx":"0.5","dayNtlVlm":"1","dayBaseVlm":"2","circulatingSupply":"3","totalSupply":"4"}]]"##;
+    let (url, peer) = response(spot, 200);
+    let ctx = InfoClient::new(url)
+        .unwrap()
+        .spot_asset_context(0)
+        .unwrap()
+        .unwrap();
+    assert_eq!((ctx.coin.as_str(), ctx.mid_px), ("#70", None));
+    assert_eq!(
+        body(&peer.join().unwrap()),
+        json!({"type":"spotMetaAndAssetCtxs"})
+    );
+    let (url, peer) = response(spot, 200);
+    assert!(
+        InfoClient::new(url)
+            .unwrap()
+            .spot_asset_context(1)
+            .unwrap()
+            .is_none()
+    );
+    peer.join().unwrap();
+}

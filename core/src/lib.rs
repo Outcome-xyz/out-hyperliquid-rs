@@ -47,6 +47,7 @@
 //! ```
 
 mod error;
+pub mod events;
 mod keyword;
 mod meta;
 mod stamp;

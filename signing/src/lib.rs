@@ -1,7 +1,8 @@
 //! Action encoding and signing digests for Hyperliquid HIP-4.
 //!
-//! This crate computes the hashes a signer signs. It holds no keys, opens no sockets, and
-//! has no network dependencies, so it can be reviewed and fuzzed in isolation.
+//! This crate computes the hashes a signer signs. It opens no sockets and has no network
+//! dependencies, so it can be reviewed and fuzzed in isolation. It holds a key only if you
+//! give it one through [`LocalSigner`].
 //!
 //! # The L1 scheme
 //!
@@ -43,7 +44,12 @@
 //!
 //! With the `recovery` feature (on by default), [`Signature`] can also recover the address
 //! that produced a digest, which is how a remote signer's output is checked before it is
-//! submitted. See [`Signature::verify`].
+//! submitted. See [`Signature::verify`]. The same feature provides [`LocalSigner`], which
+//! signs with a private key held in process, such as an API wallet's.
+//!
+//! # Nonces
+//!
+//! [`NonceCounter`] issues strictly increasing millisecond nonces for one signer.
 //!
 //! # Verification
 //!
@@ -53,7 +59,14 @@
 //! `python3 tests/parity/generate-deployer-vectors.py`.
 
 #[cfg(feature = "recovery")]
+mod local;
+mod nonce;
+#[cfg(feature = "recovery")]
 mod recover;
+
+#[cfg(feature = "recovery")]
+pub use local::LocalSigner;
+pub use nonce::NonceCounter;
 
 use alloy_primitives::{Address, B256, U256, keccak256};
 use alloy_sol_types::{Eip712Domain, SolStruct, SolValue, eip712_domain, sol};
@@ -81,6 +94,11 @@ pub enum Error {
     /// The envelope's EIP-712 domain chain ID must be a hexadecimal uint256.
     #[error("invalid hexadecimal signatureChainId")]
     SignatureChainId,
+
+    /// A private key is not 32 bytes (64 hex digits) or not a valid secp256k1 scalar.
+    #[cfg(feature = "recovery")]
+    #[error("invalid private key")]
+    PrivateKey,
 
     /// No public key could be recovered from the signature.
     #[cfg(feature = "recovery")]

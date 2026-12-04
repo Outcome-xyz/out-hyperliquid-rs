@@ -10,16 +10,17 @@ homepage.workspace = true
 authors.workspace = true
 keywords.workspace = true
 categories.workspace = true
-readme = "../README.md"
+readme = "README.md"
 
 [lints]
 workspace = true
 
 [features]
 default = []
-http = ["dep:reqwest", "dep:serde_json", "dep:alloy-primitives"]
+http = ["dep:bigdecimal", "dep:reqwest", "dep:serde_json", "dep:alloy-primitives"]
 
 [dependencies]
+bigdecimal = { version = "0.4.11", optional = true }
 alloy-primitives = { workspace = true, optional = true }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"], optional = true }

@@ -131,6 +131,37 @@ function approvalVector(isMainnet) {
   return sdk.bytesToHex(hash(Buffer.concat([Buffer.from([25, 1]), domain, message])));
 }
 
+async function conversionVector([method, params]) {
+  let action;
+  const client = {
+    testnet: true, log() {},
+    submitUserSignedAction(request) { action = request; return { status: "ok" }; },
+  };
+  const signer = { signTypedData: async () => ({ r: "0x1", s: "0x1", v: 27 }) };
+  const adapter = new HIP4TradingAdapter(client, { getSigner: () => signer });
+  const result = await adapter[method](params);
+  if (!result.success || !action) throw Error(JSON.stringify(result));
+  return { action, connectionId: bytesToHex(createL1ActionHash({ action, nonce })) };
+}
+
+async function mixedBatchVector() {
+  let action;
+  const statuses = [{ filled: { oid, totalSz: "1.25", avgPx: "0.51" } }, {resting:{oid:oid+1}}];
+  const client = { testnet:true, log() {}, placeOrder(request) {
+    action=request; return {status:"ok",response:{type:"order",data:{statuses}}};
+  }};
+  const signer = {signTypedData: async () => ({r:"0x1",s:"0x1",v:27})};
+  const adapter = new HIP4TradingAdapter(client,{getSigner:()=>signer});
+  const result = await adapter.placeOrders([
+    {...source, type:"market",side:"sell",amount:"2.500"},
+    {...source, amount:"1"},
+    {...source, timeInForce:"ALO"},
+  ]);
+  if (!action) throw Error(JSON.stringify(result));
+  action.orders.forEach((order,i)=>{order.c="0x"+["01","03"][i].repeat(16)});
+  return {action,statuses,accepted:result.results.map(r=>r.success),connectionId:bytesToHex(createL1ActionHash({action,nonce}))};
+}
+
 async function main() {
   const vectors = await Promise.all(cases.map(vector));
   const market = await Promise.all([
@@ -138,7 +169,19 @@ async function main() {
     ["sellPartial", undefined, { filled: { oid, totalSz: "7", avgPx: "0.48" } }, { type: "market", side: "sell", price: undefined }],
     ["unmatched", undefined, { error: "Market order could not immediately match" }, { type: "market", side: "buy", price: undefined }],
   ].map(vector));
+  const roundedLimits = await Promise.all(["0.999994", "0.999995", "0.999999"].map(async input => {
+    const { action, connectionId } = await vector([input, undefined, { resting: { oid } }, { price: input }]);
+    return { input, action, connectionId };
+  }));
+  const conversions = await Promise.all([
+    ["splitOutcome", { outcome: 5, amount: "12.500" }],
+    ["mergeOutcome", { outcome: 5, amount: "10.000" }],
+    ["mergeOutcome", { outcome: 5, amount: null }],
+    ["mergeQuestion", { question: 3, amount: "0.010" }],
+    ["mergeQuestion", { question: 3, amount: null }],
+    ["negateOutcome", { question: 3, outcome: 5, amount: "20" }],
+  ].map(conversionVector));
   const schedules = await Promise.all([1800000060000, 1800000120000, null].map((time, i) => scheduleVector(time, 1800000000000 + i)));
-  console.log(JSON.stringify({ nonce, clientId, vectors, market, sizing: await sizingVector(), builder: await builderVector(), approvals: { mainnet: approvalVector(true), testnet: approvalVector(false) }, modify: await modifyVector(), batchModify: batchModifyVector(), schedules }, null, 2));
+  console.log(JSON.stringify({ nonce, clientId, vectors, market, sizing: await sizingVector(), builder: await builderVector(), approvals: { mainnet: approvalVector(true), testnet: approvalVector(false) }, modify: await modifyVector(), batchModify: batchModifyVector(), schedules, conversions, roundedLimits, mixedBatch: await mixedBatchVector() }, null, 2));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

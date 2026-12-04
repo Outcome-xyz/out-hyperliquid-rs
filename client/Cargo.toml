@@ -6,7 +6,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-readme = "../README.md"
+readme = "README.md"
 
 [lints]
 workspace = true
@@ -34,4 +34,8 @@ k256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
 
 [[example]]
 name = "stream"
+required-features = ["ws"]
+
+[[example]]
+name = "live_chart"
 required-features = ["ws"]

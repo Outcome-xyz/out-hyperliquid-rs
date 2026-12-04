@@ -525,5 +525,193 @@
       },
       "connectionId": "0xac7c70247d7c0d20393a37f9fda8a2f375303acf3d94b47933f10841422cdbb5"
     }
-  ]
+  ],
+  "conversions": [
+    {
+      "action": {
+        "type": "userOutcome",
+        "splitOutcome": {
+          "outcome": 5,
+          "amount": "12.5"
+        }
+      },
+      "connectionId": "0xc19750234a17cf48e0d5de7da06bcf99a346b73260a1b5655b16c0f9e15c5eaa"
+    },
+    {
+      "action": {
+        "type": "userOutcome",
+        "mergeOutcome": {
+          "outcome": 5,
+          "amount": "10"
+        }
+      },
+      "connectionId": "0x028927a8dfa36dc482cac305f6071d25d86db2a90a067097e008cf6be9706664"
+    },
+    {
+      "action": {
+        "type": "userOutcome",
+        "mergeOutcome": {
+          "outcome": 5,
+          "amount": null
+        }
+      },
+      "connectionId": "0x0e11d3e7f36166f78a28c2452461483b3e6fd22d85f0a0a3f7026c575b3545f1"
+    },
+    {
+      "action": {
+        "type": "userOutcome",
+        "mergeQuestion": {
+          "question": 3,
+          "amount": "0.01"
+        }
+      },
+      "connectionId": "0x43bee19ddfe15ab3bc196108fe7e1622a7f4790f9d673e2b5781c4ee9a6df06c"
+    },
+    {
+      "action": {
+        "type": "userOutcome",
+        "mergeQuestion": {
+          "question": 3,
+          "amount": null
+        }
+      },
+      "connectionId": "0x94632a97aeac6c39c2812f374e44c272f132d7c07429f4652a3146ad57be6bf4"
+    },
+    {
+      "action": {
+        "type": "userOutcome",
+        "negateOutcome": {
+          "question": 3,
+          "outcome": 5,
+          "amount": "20"
+        }
+      },
+      "connectionId": "0x46505bf14d81d5e621455d10b20b9f348fc07f6e476b37cd2582117aa6a83a02"
+    }
+  ],
+  "roundedLimits": [
+    {
+      "input": "0.999994",
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100275900,
+            "b": true,
+            "p": "0.99999",
+            "s": "20",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            },
+            "c": "0x03030303030303030303030303030303"
+          }
+        ],
+        "grouping": "na"
+      },
+      "connectionId": "0xf066284bda2a3fb3c3ccade475e6d5a00da0cf61310657ad2a10a1ed45e8efd4"
+    },
+    {
+      "input": "0.999995",
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100275900,
+            "b": true,
+            "p": "1",
+            "s": "20",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            },
+            "c": "0x03030303030303030303030303030303"
+          }
+        ],
+        "grouping": "na"
+      },
+      "connectionId": "0x3f564d58caff6002ed0861702b595dcc105ceed5e6f39ce285a1dd39ad4c3781"
+    },
+    {
+      "input": "0.999999",
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100275900,
+            "b": true,
+            "p": "1",
+            "s": "20",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            },
+            "c": "0x03030303030303030303030303030303"
+          }
+        ],
+        "grouping": "na"
+      },
+      "connectionId": "0x3f564d58caff6002ed0861702b595dcc105ceed5e6f39ce285a1dd39ad4c3781"
+    }
+  ],
+  "mixedBatch": {
+    "action": {
+      "type": "order",
+      "orders": [
+        {
+          "a": 100275900,
+          "b": false,
+          "p": "0.00001",
+          "s": "2.5",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "FrontendMarket"
+            }
+          },
+          "c": "0x01010101010101010101010101010101"
+        },
+        {
+          "a": 100275900,
+          "b": true,
+          "p": "0.51",
+          "s": "20",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Alo"
+            }
+          },
+          "c": "0x03030303030303030303030303030303"
+        }
+      ],
+      "grouping": "na"
+    },
+    "statuses": [
+      {
+        "filled": {
+          "oid": 66405125062,
+          "totalSz": "1.25",
+          "avgPx": "0.51"
+        }
+      },
+      {
+        "resting": {
+          "oid": 66405125063
+        }
+      }
+    ],
+    "accepted": [
+      true,
+      false,
+      true
+    ],
+    "connectionId": "0xc136caaa1ddfcb9f0dcdf2a43d0fab0a53c6844679d4fdc1d177ad0ed0b91a51"
+  }
 }

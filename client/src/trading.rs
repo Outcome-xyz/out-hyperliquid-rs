@@ -1,6 +1,8 @@
 //! Retail outcome orders, amendments and cancellations.
 use std::num::NonZeroU64;
 
+mod conversion;
+pub use conversion::{MergeAmount, ShareConversion};
 mod builder;
 pub use builder::BuilderFee;
 mod sizing;
@@ -160,6 +162,12 @@ impl LimitOrder {
     pub fn with_builder_fee(mut self, builder: BuilderFee) -> Self {
         self.builder = Some(builder);
         self
+    }
+
+    /// Exact decimal price that will be signed and sent to the exchange.
+    #[must_use]
+    pub fn price(&self) -> &str {
+        &self.price
     }
 
     /// Set the time in force. New orders default to good-til-canceled.
@@ -331,6 +339,58 @@ fn batch_entries(
     })
 }
 
+/// A validated placement for a mixed batch. Use [`BatchOrder::from`] for limit orders.
+pub struct BatchOrder {
+    wire: Value,
+    id: OrderId,
+    shares: BigDecimal,
+    builder: Option<BuilderFee>,
+}
+
+impl From<&LimitOrder> for BatchOrder {
+    fn from(order: &LimitOrder) -> Self {
+        Self {
+            wire: order.wire(),
+            id: order.id,
+            shares: order.shares.clone(),
+            builder: order.builder.clone(),
+        }
+    }
+}
+
+impl BatchOrder {
+    /// Create a native market placement using the exchange's side-specific wire price.
+    /// # Errors
+    /// Requires a positive plain decimal share amount.
+    pub fn market(id: OrderId, direction: Direction, shares: &str) -> Result<Self, ExchangeError> {
+        let shares = sizing::decimal(shares)?.normalized();
+        if shares == 0 {
+            return Err(ExchangeError::InvalidOrder("expected positive shares"));
+        }
+        Ok(Self::native_market(id, direction, shares))
+    }
+
+    fn native_market(id: OrderId, direction: Direction, shares: BigDecimal) -> Self {
+        let price = match direction {
+            Direction::Buy => "0.99999",
+            Direction::Sell => "0.00001",
+        };
+        Self {
+            wire: order_wire(id, direction, price, &shares, "FrontendMarket"),
+            id,
+            shares,
+            builder: None,
+        }
+    }
+
+    /// Override the client builder for this placement.
+    #[must_use]
+    pub fn with_builder_fee(mut self, builder: BuilderFee) -> Self {
+        self.builder = Some(builder);
+        self
+    }
+}
+
 impl ExchangeClient {
     /// Sign and place one limit order. Reconcile unconfirmed writes using the original ID.
     /// # Errors
@@ -369,7 +429,12 @@ impl ExchangeClient {
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<OrderReceipt, ExchangeError> {
-        self.market_order(id, direction, &shares.get().into(), context, signer, sign)
+        self.market_order(
+            BatchOrder::native_market(id, direction, shares.get().into()),
+            context,
+            signer,
+            sign,
+        )
     }
 
     /// Submit a native outcome market order for a positive plain decimal share amount.
@@ -385,32 +450,24 @@ impl ExchangeClient {
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<OrderReceipt, ExchangeError> {
-        let shares = sizing::decimal(shares)?.normalized();
-        if shares == 0 {
-            return Err(ExchangeError::InvalidOrder("expected positive shares"));
-        }
-        self.market_order(id, direction, &shares, context, signer, sign)
+        self.market_order(
+            BatchOrder::market(id, direction, shares)?,
+            context,
+            signer,
+            sign,
+        )
     }
 
     fn market_order(
         &self,
-        id: OrderId,
-        direction: Direction,
-        shares: &BigDecimal,
+        order: BatchOrder,
         context: Context,
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<OrderReceipt, ExchangeError> {
-        let price = match direction {
-            Direction::Buy => "0.99999",
-            Direction::Sell => "0.00001",
-        };
         self.place_one(
-            &builder::placement(
-                vec![order_wire(id, direction, price, shares, "FrontendMarket")],
-                self.builder.as_ref(),
-            ),
-            shares,
+            &builder::placement(vec![order.wire], self.builder.as_ref()),
+            &order.shares,
             context,
             signer,
             sign,
@@ -444,6 +501,21 @@ impl ExchangeClient {
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<BatchResults<OrderReceipt>, ExchangeError> {
+        self.place_batch(
+            orders.iter().map(BatchOrder::from).collect(),
+            context,
+            signer,
+            sign,
+        )
+    }
+
+    fn place_batch(
+        &self,
+        mut orders: Vec<BatchOrder>,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<BatchResults<OrderReceipt>, ExchangeError> {
         if orders.is_empty() {
             return Ok(Vec::new());
         }
@@ -453,18 +525,25 @@ impl ExchangeClient {
                 "duplicate client order ID in batch",
             ));
         }
-        let builder = orders[0].builder.as_ref().or(self.builder.as_ref());
+        let builder = orders[0].builder.clone().or_else(|| self.builder.clone());
         if orders
             .iter()
-            .any(|o| o.builder.as_ref().or(self.builder.as_ref()) != builder)
+            .any(|o| o.builder.as_ref().or(self.builder.as_ref()) != builder.as_ref())
         {
             return Err(ExchangeError::InvalidOrder(
                 "batch orders must share one builder, rate and split configuration",
             ));
         }
-        let wires: Vec<_> = orders.iter().map(LimitOrder::wire).collect();
-        let reply =
-            self.send_envelope(&builder::placement(wires, builder), context, signer, sign)?;
+        let wires: Vec<_> = orders
+            .iter_mut()
+            .map(|o| std::mem::take(&mut o.wire))
+            .collect();
+        let reply = self.send_envelope(
+            &builder::placement(wires, builder.as_ref()),
+            context,
+            signer,
+            sign,
+        )?;
         let entries = batch_entries(reply, "order", orders.len(), context.nonce)?;
         Ok(orders
             .iter()
@@ -485,6 +564,26 @@ impl ExchangeClient {
         signer: Address,
         sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
     ) -> Result<BatchResults<OrderReceipt>, ExchangeError> {
+        self.place_orders(
+            orders.into_iter().map(|r| r.map(|o| BatchOrder::from(&o))),
+            context,
+            signer,
+            sign,
+        )
+    }
+
+    /// Submit validated limit and native market orders in one signed action.
+    /// Local input errors and exchange receipts occupy their original positions.
+    /// # Errors
+    /// Invalid or conflicting builder configurations, duplicate client IDs and
+    /// request-level failures abort the batch. Empty or entirely invalid input skips signing.
+    pub fn place_orders(
+        &self,
+        orders: impl IntoIterator<Item = Result<BatchOrder, ExchangeError>>,
+        context: Context,
+        signer: Address,
+        sign: impl FnOnce(B256) -> Result<Signature, Box<dyn std::error::Error + Send + Sync>>,
+    ) -> Result<BatchResults<OrderReceipt>, ExchangeError> {
         let mut valid = Vec::new();
         let mut positions = Vec::new();
         let mut results = Vec::new();
@@ -498,7 +597,7 @@ impl ExchangeClient {
                 Err(error) => results.push((index, Err(error))),
             }
         }
-        let receipts = self.place_limits(&valid, context, signer, sign)?;
+        let receipts = self.place_batch(valid, context, signer, sign)?;
         results.extend(positions.into_iter().zip(receipts));
         results.sort_unstable_by_key(|(index, _)| *index);
         Ok(results.into_iter().map(|(_, result)| result).collect())
