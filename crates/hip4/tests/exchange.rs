@@ -988,6 +988,8 @@ fn builder_batch_matches_typescript_and_rejects_mixed_fees_before_signing() {
         .unwrap();
     for invalid in [
         vec![(sub, 0)],
+        vec![(builder, 1)],
+        vec![(sub, 1), (sub, 2)],
         vec![(sub, 1); 6],
         vec![(sub, 100_000), (builder, 1)],
     ] {

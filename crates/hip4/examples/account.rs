@@ -13,10 +13,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let client = InfoClient::new(endpoint)?;
     let user = address.parse()?;
-    println!("Spot balances: {:?}", client.spot_balances(user)?);
-    println!("Outcome positions: {:?}", client.positions(user)?);
-    println!("Open orders: {:?}", client.open_orders(user)?);
-    println!("Outcome activity (30 days): {:?}", client.activity(user)?);
-    println!("Ledger updates: {:?}", client.ledger_updates(user)?);
+    let report = serde_json::json!({
+        "spotBalances": client.spot_balances(user)?,
+        "positions": client.positions(user)?,
+        "openOrders": client.open_orders(user)?,
+        "activity": client.activity(user)?,
+        "ledgerUpdates": client.ledger_updates(user)?,
+    });
+    println!("{report:#}");
     Ok(())
 }

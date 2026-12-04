@@ -40,7 +40,7 @@ Offline fixtures check wire and signing parity for specific inputs. The testnet 
 - **Clearing a scheduled cancel omits `time`.** TS sends `time: null`. Rust follows the [exchange API](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint#schedule-cancel-dead-mans-switch) and the official Python SDK.
 - **Decimal arithmetic is exact.** At some boundaries, TS floating-point subtraction raises the minimum order size by one share.
 - **A missing midpoint stays optional** in prices. It is valued at zero in positions, as in TS.
-- **New orders include the Outcome builder at zero fee.** The TypeScript adapter omits the builder when none is configured. Use `ExchangeClient::with_builder_fee(None)` to reproduce that wire format. Offline order builders take an explicit builder argument.
+- **New orders include the Outcome builder at zero fee on both networks.** The TypeScript adapter omits the builder when none is configured. Use `ExchangeClient::with_builder_fee(None)` to reproduce that wire format. Offline order builders take an explicit builder argument.
 - **Sub-builder shares are raw units.** Rust takes 0.001% units only, with no `sharePercent`. The `actions` module exports both limits (five entries, 100,000 total).
 - **Networks are explicit.** Rust clients take a network or URL. The TS adapter defaults to testnet.
 - **The runtime model differs.** Typed info reads and deployer submissions support async HTTP, retail trading uses blocking HTTP, WebSocket is async, and price feeds are pull-driven. Perp charts show gaps rather than synthetic bars. Browser wallet prompts have no Rust equivalent.

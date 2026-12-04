@@ -21,7 +21,7 @@ If you use Cargo directly, the equivalents are `cargo run --locked -p outcome-hi
 just testnet::read
 ```
 
-The runner discovers a live outcome with a quoted side, prints both side mids (an unquoted side is allowed), fetches the selected coin’s HTTP book and waits up to 25 seconds for a WebSocket book for that same coin. A connection acknowledgment alone cannot pass. An unavailable market, request failure or timeout exits nonzero. No account, key file, or environment variables are needed. Success ends with `PASS: received testnet WebSocket book for …`.
+Discovery skips quoted sides whose HTTP book is missing or empty. For the selected coin, the runner prints both side mids and waits up to 25 seconds for a WebSocket book. It validates each snapshot independently. A one-sided book is valid. Each level must have a positive size and a price strictly between 0 and 1 with at most five decimal places. When both sides exist, the best bid must be below the best ask. An unavailable market, request failure or timeout exits nonzero. No account, key file, or environment variables are needed. Success ends with `PASS: received testnet WebSocket book for …`.
 
 ## Place, modify and cancel
 
@@ -31,28 +31,23 @@ Follow the [testnet account setup guide](TESTNET_ACCOUNT.md) to fund the owner a
 
 ### Per-run inputs
 
-1. Run `cargo run --locked -p outcome-hip4 --example browse -- --testnet` to select a live outcome. Add its numeric ID after `--testnet` to see the book for each side.
-2. Set the variables below. Choose two **different** buy limit prices for the same side, below its current ask, and a positive whole-share size that meets the venue minimum. Prices must be strictly between zero and one and representable with five fractional places. Post-only orders can still fill after resting.
-3. Set a maximum combined notional in quote units, excluding fees. The runner checks `(original price + replacement price) × shares` against it before signing, so even fills racing with amendment stay within that notional budget.
-
-```sh
-# Use the owner address and agent key file from the one-time setup.
-export HL_TESTNET_OUTCOME='LIVE_OUTCOME_ID'
-export HL_TESTNET_SIDE='first'  # or second
-# Illustrative terms; choose them from the current book and your own budget.
-export HL_TESTNET_PRICE='0.15'
-export HL_TESTNET_REPLACEMENT_PRICE='0.14'
-export HL_TESTNET_SHARES='10'
-export HL_TESTNET_MAX_NOTIONAL='2.90'
-```
-
-Once you have replaced the placeholders and reviewed the prices, size and budget, run:
+With the funded owner address and approved agent key file exported, run:
 
 ```sh
 just testnet::trade
 ```
 
-This command submits signed testnet orders immediately after preflight. It saves both fresh client order IDs and their terms in `.testnet-runs/` before signing. It verifies the original is open, modifies by its exchange order ID, verifies the replacement is open and the original canceled, then cancels the replacement and verifies its final status. Status reads use the funded account and check the client ID, coin, direction, limit price, original size and remaining size. Success ends with `PASS: placement, replacement and cancellation verified by account status`. A pass requires the entire unfilled lifecycle. The runner never creates another order to compensate for a fill.
+The runner finds a live outcome side with a quoted ask. It places a post-only buy at half the ask rounded down to five decimals, then replaces it one tick lower. It uses the smallest whole-share size that gives both orders at least 1 quote unit of notional. The default combined cap is 3 quote units before fees. Resting orders can fill.
+
+To change the cap alone, set `HL_TESTNET_MAX_NOTIONAL`. To supply your own market and orders, set all five of `HL_TESTNET_OUTCOME`, `HL_TESTNET_SIDE` (first or second), `HL_TESTNET_PRICE`, `HL_TESTNET_REPLACEMENT_PRICE` and `HL_TESTNET_SHARES`. Unset all five to resume discovery. Both buys must fit within the combined cap: `(price + replacement price) × shares`.
+
+Each run exercises one post-only buy through placement, a price update and cancellation. The runner submits the order as soon as preflight passes.
+
+1. **Preflight.** Verify the signer is an approved agent of the owner. Check that the owner’s spendable spot balance (`total - hold`) covers the larger buy before fees. Use the market’s quote token, defaulting to USDH for legacy metadata. Check both prices against the current ask and save both client order IDs and their terms in `.testnet-runs/`.
+2. **Place and modify.** Verify the original buy is open, then modify its price by exchange order ID. Verify the replacement is open at the new price and the original is canceled. The side and share count stay the same.
+3. **Cancel and verify.** Cancel the replacement, verify its canceled status, and confirm neither order appears in the owner’s open orders. Unrelated orders may remain.
+
+Success ends with `PASS: placement, replacement and cancellation verified by account status`. A fill or partial fill triggers the recovery procedure below.
 
 ## Recover after a failure or interruption
 

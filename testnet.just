@@ -32,6 +32,6 @@ create-owner:
 account address:
     cargo run --locked -p outcome-hip4 --example account -- testnet {{quote(address)}}
 
-# Signed retail lifecycle; requires the explicit limits and agent in TESTNET.md.
+# Signed retail lifecycle; discover a market and place, modify and cancel using the configured agent.
 trade:
     cargo run --locked -p outcome-hip4 --features local-signer --example testnet_trade

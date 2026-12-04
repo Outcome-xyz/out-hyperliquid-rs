@@ -56,7 +56,7 @@ impl BuilderFee {
     /// Replace all splits. Each share is in thousandths of one percent of the builder fee.
     /// An empty slice clears the splits. The primary builder receives the remainder.
     /// # Errors
-    /// At most five positive shares may total up to 100,000 units.
+    /// Builder and sub-builder addresses must be distinct. At most five positive shares may total up to 100,000 units.
     pub fn with_splits(mut self, splits: &[(Address, u32)]) -> Result<Self, ExchangeError> {
         if splits.len() > 5
             || splits.iter().any(|(_, share)| *share == 0)
@@ -67,6 +67,13 @@ impl BuilderFee {
                 > 100_000
         {
             return Err(ExchangeError::InvalidBuilder("invalid builder fee splits"));
+        }
+        for (i, (address, _)) in splits.iter().enumerate() {
+            if *address == self.b.0 || splits[..i].iter().any(|(prior, _)| prior == address) {
+                return Err(ExchangeError::InvalidBuilder(
+                    "builder addresses must be distinct",
+                ));
+            }
         }
         self.s = splits
             .iter()

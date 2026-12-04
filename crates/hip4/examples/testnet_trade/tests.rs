@@ -51,6 +51,8 @@ fn complete_lifecycle_checks_account_and_both_ids() {
         status(first, "canceled", "10"),
         cancel_ack(),
         status(second, "canceled", "10"),
+        json!([status(first, "open", "10")["order"]["order"]]),
+        json!([]),
     ]);
     let run = run_at(&url);
     run.lifecycle(&mut orders).unwrap();
@@ -149,4 +151,29 @@ fn lost_cancel_reply_polls_without_sending_a_second_cancel() {
             .count(),
         1
     );
+}
+
+#[test]
+fn discovery_rounds_down_and_sizes_both_buys_above_the_floor() {
+    assert!(from_ask(42, Side::First, "0.00003").unwrap().is_none());
+    for ask in ["0.00004", "0.31579", "0.99999"] {
+        let plan = from_ask(42, Side::First, ask).unwrap().unwrap();
+        let [first, second] = plan.prices.map(|p| p.parse::<BigDecimal>().unwrap());
+        assert!(first < ask.parse::<BigDecimal>().unwrap() && second < first);
+        let size = BigDecimal::from(plan.shares.get());
+        assert!(&second * &size >= 1);
+        assert!((first + second) * size <= 3);
+    }
+}
+
+#[test]
+fn held_funds_and_other_tokens_cannot_fund_a_buy() {
+    let rows = serde_json::from_value::<Vec<_>>(json!([
+        {"coin":"USDH","total":"2.3","hold":"1.1","entryNtl":"0"},
+        {"coin":"USDC","total":"100","hold":"0","entryNtl":"0"}
+    ]))
+    .unwrap();
+    assert!(check_balance(&rows, "USDH", &"1.2".parse().unwrap()).is_ok());
+    assert!(check_balance(&rows, "USDH", &"1.21".parse().unwrap()).is_err());
+    assert!(check_balance(&rows, "OTHER", &1.into()).is_err());
 }

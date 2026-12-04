@@ -237,9 +237,14 @@ fn builder_rules() {
     let subs = |shares: &[u32]| -> Vec<SubBuilder> {
         shares
             .iter()
-            .map(|&s| SubBuilder::new(SUB_ONE, s).unwrap())
+            .zip(1u8..)
+            .map(|(&s, i)| SubBuilder::new(Address::repeat_byte(i), s).unwrap())
             .collect()
     };
+    let self_split = SubBuilder::new(BUILDER, 1).unwrap();
+    assert!(Builder::new(BUILDER, 0, vec![self_split]).is_err());
+    let repeated = SubBuilder::new(SUB_ONE, 1).unwrap();
+    assert!(Builder::new(BUILDER, 0, vec![repeated; 2]).is_err());
     assert_eq!(MAX_SUB_BUILDERS, 5);
     assert_eq!(SUB_BUILDER_SHARE_TOTAL, 100_000);
     assert!(matches!(

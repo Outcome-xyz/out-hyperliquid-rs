@@ -1,11 +1,11 @@
 use alloy_primitives::Address;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::{Error, InfoClient};
 
 /// Token balance for one outcome side. Amounts are exact decimal strings.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Balance {
     /// Outcome token name, such as `+70`.
@@ -19,7 +19,7 @@ pub struct Balance {
 }
 
 /// Open order on one outcome side.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenOrder {
     /// Outcome side coin.

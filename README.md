@@ -10,7 +10,7 @@
 [![Minimum Rust version 1.94.1](https://img.shields.io/badge/MSRV-1.94.1-blue)](Cargo.toml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Rust SDK for Hyperliquid.
+Rust SDK for Hyperliquid, developed by [Outcome Labs](https://outcome.xyz).
 Discover, trade, deploy and settle [HIP-4 prediction markets](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-4-outcome-markets).
 Discover [HIP-3 builder-deployed perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals) and read or stream their market data. HIP-3 support is read-only.
 
@@ -21,12 +21,12 @@ Most apps depend directly on `outcome-hip4` or `outcome-hip3`. Both use `outcome
 | Crate | Default build | Optional features |
 | --- | --- | --- |
 | [`outcome-hip`](crates/hip) | Offline primitives | `http` · public reads<br>`verification` · signer recovery<br>`async` · async HTTP<br>`ws` · market streams<br>`local-signer` · key signing |
-| [`outcome-hip4`](crates/hip4) | Blocking HTTP<br>Reads and trading | `ws` · market streams<br>`async` · async reads<br>`deployer` · venue admin<br>`templates` · templates and events (default)<br>`rewards` · payouts<br>`local-signer` · key signing<br>`verification` · offline recovery |
+| [`outcome-hip4`](crates/hip4) | `http`<br>`templates` | `ws` · market streams<br>`async` · async reads<br>`deployer` · venue admin<br>`rewards` · payouts<br>`local-signer` · key signing |
 | [`outcome-hip3`](crates/hip3) | Blocking HTTP<br>Market data | `async` · async reads<br>`ws` · market streams<br>`verification` · signer recovery<br>`local-signer` · key signing |
 
 In `outcome-hip`, enable both `http` and `verification` to submit signed requests.
 
-For offline HIP-4 use, set `default-features = false` to decode markets and build trading actions. Add `templates` (on by default) for template parsing, keyword and stamp decoding and event discovery; it is the only part that needs `chrono`. Add `deployer` to build registration and settlement actions offline. Reading a settled outcome uses the default features.
+In `outcome-hip4`, `http` enables blocking reads and trading, including signer verification and templates. For offline market decoding and order construction, set `default-features = false`. Add `templates` for template and event support, `verification` for signer recovery, or `deployer` for registration and settlement actions.
 
 ## Quick start
 
@@ -39,6 +39,16 @@ cargo run -p outcome-hip4 --example browse
 # Show a HIP-3 instrument on the xyz DEX, its midpoint and its best bid and ask
 cargo run -p outcome-hip3 --example builder_market -- xyz
 ```
+
+## Live HIP-4 testnet checks
+
+| Command | What it does |
+| --- | --- |
+| `just testnet::read` | Validates live HTTP and WebSocket order books. No wallet needed. |
+| `just testnet::account "$HL_TESTNET_ACCOUNT"` | Prints the owner's balances, positions, open orders, activity and ledger updates as JSON. Requires only the public address. |
+| `just testnet::trade` | Selects a market, places a post-only buy, updates its price and cancels it. Submits signed testnet orders. |
+
+For the account report, export the owner's public address as `HL_TESTNET_ACCOUNT`. For the signed test, fund the owner, approve an agent and export its key file path as `HL_TESTNET_AGENT_KEY_FILE`. See [account setup](TESTNET_ACCOUNT.md) and the [trade runbook](TESTNET.md#place-modify-and-cancel) for order limits and recovery.
 
 ## Read outcome prices
 
@@ -89,7 +99,13 @@ Run these public reads from the repository root. Stop a live stream with Ctrl-C.
 
 You need a funded account and a key that signs for it: the account's own key, or an API wallet the account approved in the Hyperliquid app. [Before you trade](crates/hip4/README.md#before-you-trade) covers signer selection, account addresses and nonce rules.
 
-To place an order, supply a nonce, the expected signer address and a signing callback. With `local-signer` enabled, `LocalSigner` covers a key held in the process. A closure can call a remote signer or hardware wallet instead. Either way, the client recovers the address from the signature and refuses to submit if it isn't the expected signer.
+For the integration excerpt below, enable local signing in your application:
+
+```sh
+cargo add outcome-hip4 --git https://github.com/Outcome-xyz/outcome-hyperliquid-rs --features local-signer
+```
+
+Supply the agent's `key_file` path, a live testnet `outcome` ID, a fresh 16-byte client order ID (`cloid`) and a positive whole-share count (`shares`, a `NonZeroU64`). The client verifies the signature against the expected signer address before submission. A signing callback can also use a remote signer or hardware wallet.
 
 ```rust
 use outcome_hip4::{ExchangeClient, read::Side, trading::{Direction, LimitOrder, OrderId}};
@@ -109,11 +125,11 @@ When submitting orders:
 - **Save the client order ID before signing.** It is how you find an order after a timeout.
 - **One nonce sequence per signer.** Share one `NonceCounter` per signer, and give each process its own agent.
 
-New HIP-4 orders placed through `ExchangeClient` include Outcome’s builder code with a **0% builder fee**. Set a custom builder with `with_builder_fee(Some(builder))` or omit the code with `with_builder_fee(None)`. Standard exchange fees still apply.
+New HIP-4 orders placed through `ExchangeClient` include Outcome’s builder code with a **0% builder fee**. Optional [sub-builders](crates/hip4/README.md#builder-code) require distinct addresses. Set a custom builder with `with_builder_fee(Some(builder))` or omit the code with `with_builder_fee(None)`. Standard exchange fees still apply.
 
 The client also covers IOC, post-only, price-protected and native market orders, decimal sizing with a minimum-notional check, mixed batches, amendments, cancellations, scheduled cancel-all, builder fees and share conversions. See the [HIP-4 trading guide](crates/hip4).
 
-The [testnet retail example](crates/hip4/examples/retail.rs) prompts for an external signature. For local signing, set `HL_TESTNET_AGENT_KEY_FILE` to the raw hex key file for an approved testnet agent. The encrypted owner keystore is used separately during [account setup](TESTNET_ACCOUNT.md). Keep that file outside the checkout and readable only by you.
+For a runnable place–modify–cancel example, use [`just testnet::trade`](TESTNET.md#place-modify-and-cancel). The separate [retail example](crates/hip4/examples/retail.rs) also supports external signatures.
 
 ## Deploy and settle a market
 
@@ -128,10 +144,6 @@ Swift apps import `OutcomeHip4`. Kotlin apps use `xyz.outcome.hip4`. Both build 
 - **Signing matches the reference vectors.** L1 actions use ordered MessagePack fields to compute the connection ID that goes into the signing digest. Wallet approvals such as builder-fee approval use EIP-712 typed data directly. Tests compare encodings and digests against the Hyperliquid Python SDK.
 - **Order inputs are checked before signing.** HIP-4 order builders validate prices and sizes and encode decimal amounts in canonical form. Wire types lowercase addresses where the exchange expects address strings.
 - **Trading behaviour is checked against the TypeScript SDK.** The [parity matrix](PARITY.md) distinguishes fixture coverage from flows exercised on testnet.
-
-## Live HIP-4 testnet checks
-
-Run `just testnet::read` to verify public HTTP and WebSocket market data. The [testnet runbook](TESTNET.md) covers the signed place, modify and cancel lifecycle with `just testnet::trade`. Start with the [testnet account setup guide](TESTNET_ACCOUNT.md) to create an owner wallet, check its balance and authorize a trading agent.
 
 ## Development
 

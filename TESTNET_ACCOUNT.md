@@ -47,7 +47,7 @@ List the recipes with `just --list testnet`. For the CLI owner path, run `just t
    just testnet::account "$HL_TESTNET_ACCOUNT"
    ```
 
-   Find the quote token under `Spot balances`. Its `total` minus `hold` should cover your intended buy and any exchange fees. This check uses only the public owner address.
+   The formatted JSON report includes `spotBalances`, `positions`, `openOrders`, `activity` and `ledgerUpdates`. To show only balances, run `just testnet::account "$HL_TESTNET_ACCOUNT" | jq '.spotBalances'`. Find the quote token in that array. Its `total` minus `hold` should cover your intended buy and any exchange fees. This check uses only the public owner address.
 
 4. **Create and approve the agent.** With the owner connected, open the [testnet API wallet page](https://app.hyperliquid-testnet.xyz/API), generate a dedicated agent, save its private key, and sign the approval with the owner. Keep the owner’s private key in its wallet. Store only the agent key in a private file outside the checkout. The following creates an empty, owner-only file with a unique name. Open it in your editor and paste the agent key as a single line of 64 hex digits, optionally prefixed with `0x`.
 
@@ -59,4 +59,4 @@ List the recipes with `just --list testnet`. For the CLI owner path, run `just t
 
    Keep this file path for subsequent runs. The runner derives the signer address from the key and checks that Hyperliquid lists it as an agent of `HL_TESTNET_ACCOUNT` before signing. Run one lifecycle at a time per agent.
 
-With `HL_TESTNET_ACCOUNT` and `HL_TESTNET_AGENT_KEY_FILE` set in your shell, [choose order terms and run the signed test](TESTNET.md#per-run-inputs).
+With `HL_TESTNET_ACCOUNT` and `HL_TESTNET_AGENT_KEY_FILE` set in your shell, [run the signed test](TESTNET.md#per-run-inputs).

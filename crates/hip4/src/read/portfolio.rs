@@ -16,7 +16,7 @@ use crate::{
 };
 
 /// One non-funding ledger event. Delta fields depend on the exchange's event type.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct LedgerUpdate {
     /// Unix milliseconds.
     pub time: u64,

@@ -69,9 +69,9 @@ impl Builder {
     /// # Errors
     ///
     /// [`Error::SubBuilders`] for more than [`MAX_SUB_BUILDERS`] sub-builders, or shares
-    /// summing to more than [`SUB_BUILDER_SHARE_TOTAL`].
+    /// sharing an address with another entry or the primary builder, or summing to more than [`SUB_BUILDER_SHARE_TOTAL`].
     pub fn new(address: Address, fee: u32, sub_builders: Vec<SubBuilder>) -> Result<Self, Error> {
-        check_sub_builders(&sub_builders)?;
+        check_sub_builders(address, &sub_builders)?;
         Ok(Self {
             b: LowerAddress(address),
             f: fee,
@@ -99,7 +99,7 @@ impl Builder {
 }
 
 /// The list rules. Each share is already above zero (checked by [`SubBuilder::new`]).
-fn check_sub_builders(subs: &[SubBuilder]) -> Result<(), Error> {
+fn check_sub_builders(builder: Address, subs: &[SubBuilder]) -> Result<(), Error> {
     if subs.len() > MAX_SUB_BUILDERS {
         return Err(Error::SubBuilders(format!(
             "at most {MAX_SUB_BUILDERS} sub-builders, got {}",
@@ -115,6 +115,13 @@ fn check_sub_builders(subs: &[SubBuilder]) -> Result<(), Error> {
         return Err(Error::SubBuilders(format!(
             "sub-builder shares must not exceed {SUB_BUILDER_SHARE_TOTAL} (100%) in total, got {total}"
         )));
+    }
+    for (i, sub) in subs.iter().enumerate() {
+        if sub.address() == builder || subs[..i].iter().any(|prior| prior.b == sub.b) {
+            return Err(Error::SubBuilders(
+                "builder addresses must be distinct".into(),
+            ));
+        }
     }
     Ok(())
 }

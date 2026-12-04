@@ -1,6 +1,6 @@
 //! Opt-in HIP-4 testnet order lifecycle. See TESTNET.md for inputs and recovery.
 use alloy_primitives::{Address, B128};
-use bigdecimal::BigDecimal;
+use bigdecimal::{BigDecimal, ToPrimitive};
 use outcome_hip4::{
     ExchangeClient, network,
     read::{InfoClient, OrderStatus, Side, side_coin},
@@ -161,6 +161,26 @@ impl Run {
         println!("Verified replacement open: {}", replacement.cloid);
         self.cancel(replacement)?;
         self.wait(replacement, Some("canceled"))?;
+        let deadline = Instant::now() + Duration::from_secs(12);
+        loop {
+            let listed = self.info.open_orders(self.account)?;
+            let Some(row) = listed.iter().find(|row| {
+                [acknowledged, open.order.oid].contains(&row.oid)
+                    || row
+                        .cloid
+                        .as_deref()
+                        .and_then(|id| id.parse::<B128>().ok())
+                        .is_some_and(|id| id == first.cloid || id == replacement.cloid)
+            }) else {
+                break;
+            };
+            if Instant::now() >= deadline {
+                return Err(
+                    format!("order {} still listed in account open orders", row.oid).into(),
+                );
+            }
+            thread::sleep(Duration::from_millis(500));
+        }
         Ok(())
     }
 
@@ -215,6 +235,25 @@ fn budget(orders: &[Order; 2], shares: NonZeroU64, max: &str) -> Result<BigDecim
     Ok(worst)
 }
 
+fn check_balance(
+    balances: &[outcome_hip4::read::Balance],
+    quote: &str,
+    needed: &BigDecimal,
+) -> Result<()> {
+    let available = match balances.iter().find(|row| row.coin == quote) {
+        Some(row) => row.total.parse::<BigDecimal>()? - row.hold.parse::<BigDecimal>()?,
+        None => BigDecimal::from(0),
+    };
+    if &available < needed {
+        return Err(format!(
+            "insufficient spot {quote}: available {available}, need {needed} before fees"
+        )
+        .into());
+    }
+    println!("Spendable {quote}: {available}; larger buy requires {needed} before fees");
+    Ok(())
+}
+
 fn verify_agent(info: &InfoClient, agent: Address, account: Address) -> Result<()> {
     let role = info.read(
         &json!({"type":"userRole", "user":format!("{agent:#x}")}),
@@ -236,42 +275,122 @@ fn required(name: &str) -> Result<String> {
     env::var(name).map_err(|_| format!("set {name} (see TESTNET.md)").into())
 }
 
-fn main() -> Result<()> {
-    let account = required("HL_TESTNET_ACCOUNT")?.parse()?;
-    let outcome = required("HL_TESTNET_OUTCOME")?.parse()?;
-    let side_name = required("HL_TESTNET_SIDE")?;
-    let side = match side_name.as_str() {
-        "first" => Side::First,
-        "second" => Side::Second,
-        _ => return Err("side must be first or second".into()),
-    };
-    let shares = required("HL_TESTNET_SHARES")?.parse()?;
-    let max = required("HL_TESTNET_MAX_NOTIONAL")?;
-    let mut orders = [
-        Order::new(outcome, side, &required("HL_TESTNET_PRICE")?, shares)?,
-        Order::new(
+struct Terms {
+    outcome: u64,
+    side: Side,
+    prices: [String; 2],
+    shares: NonZeroU64,
+}
+
+fn from_ask(outcome: u64, side: Side, ask: &str) -> Result<Option<Terms>> {
+    let ask: BigDecimal = ask.parse()?;
+    if ask <= 0 || ask >= 1 {
+        return Err("invalid outcome ask".into());
+    }
+    // Half the ask, rounded down to a five-decimal tick.
+    let ticks = (ask * BigDecimal::from(50_000))
+        .to_u64()
+        .ok_or("invalid ask ticks")?;
+    if ticks < 2 {
+        return Ok(None);
+    }
+    let lower = ticks - 1;
+    let shares = 100_000u64.div_ceil(lower).try_into()?;
+    Ok(Some(Terms {
+        outcome,
+        side,
+        shares,
+        prices: [ticks, lower].map(|p| format!("0.{p:05}")),
+    }))
+}
+
+fn terms(info: &InfoClient, meta: &outcome_hip4::OutcomeMeta) -> Result<Terms> {
+    let overrides = [
+        "HL_TESTNET_OUTCOME",
+        "HL_TESTNET_SIDE",
+        "HL_TESTNET_PRICE",
+        "HL_TESTNET_REPLACEMENT_PRICE",
+        "HL_TESTNET_SHARES",
+    ];
+    if overrides.iter().any(|key| env::var_os(key).is_some()) {
+        let outcome = required(overrides[0])?.parse()?;
+        if meta.outcome(outcome).is_none() {
+            return Err("outcome is not live on testnet".into());
+        }
+        let side = match required(overrides[1])?.as_str() {
+            "first" => Side::First,
+            "second" => Side::Second,
+            _ => return Err("side must be first or second".into()),
+        };
+        return Ok(Terms {
             outcome,
             side,
-            &required("HL_TESTNET_REPLACEMENT_PRICE")?,
-            shares,
-        )?,
-    ];
-    let worst = budget(&orders, shares, &max)?;
+            prices: [required(overrides[2])?, required(overrides[3])?],
+            shares: required(overrides[4])?.parse()?,
+        });
+    }
+    let mids = info.all_mids()?;
+    for market in &meta.outcomes {
+        for side in [Side::First, Side::Second] {
+            let coin = side_coin(market.outcome, side);
+            if mids.contains_key(&coin)
+                && let Some(book) = info.book(&coin)?
+                && let Some(ask) = book.levels[1].first()
+                && let Some(plan) = from_ask(market.outcome, side, &ask.px)?
+            {
+                println!("Selected {coin} from testnet book, best ask {}", ask.px);
+                return Ok(plan);
+            }
+        }
+    }
+    Err("no live quoted outcome with room for two post-only buys".into())
+}
+
+fn main() -> Result<()> {
+    let account = required("HL_TESTNET_ACCOUNT")?.parse()?;
     let signer =
         LocalSigner::from_hex(&fs::read_to_string(required("HL_TESTNET_AGENT_KEY_FILE")?)?)?;
     let info =
         InfoClient::new(network::info_url(Chain::Testnet))?.with_timeout(Duration::from_secs(5))?;
     verify_agent(&info, signer.address(), account)?;
-    if info.outcome_meta()?.outcome(outcome).is_none() {
-        return Err("outcome is not live on testnet".into());
-    }
+    let meta = info.outcome_meta()?;
+    let Terms {
+        outcome,
+        side,
+        prices,
+        shares,
+    } = terms(&info, &meta)?;
+    let side_name = match side {
+        Side::First => "first",
+        Side::Second => "second",
+    };
+    let max = match env::var("HL_TESTNET_MAX_NOTIONAL") {
+        Ok(value) => value,
+        Err(env::VarError::NotPresent) => "3".into(),
+        Err(e) => return Err(e.into()),
+    };
+    let mut orders = [
+        Order::new(outcome, side, &prices[0], shares)?,
+        Order::new(outcome, side, &prices[1], shares)?,
+    ];
+    let worst = budget(&orders, shares, &max)?;
+    let quote = meta
+        .outcome(outcome)
+        .ok_or("missing selected outcome")?
+        .quote_token
+        .as_deref()
+        .unwrap_or("USDH");
+    let needed = std::cmp::max(&orders[0].price, &orders[1].price) * BigDecimal::from(shares.get());
+    check_balance(&info.spot_balances(account)?, quote, &needed)?;
     let coin = side_coin(outcome, side);
     let book = info.book(&coin)?.ok_or("testnet side has no book")?;
-    if let Some(ask) = book.levels[1].first() {
-        let px = ask.px.parse::<BigDecimal>()?;
-        if orders.iter().any(|o| o.price >= px) {
-            return Err("a buy price crosses the current ask".into());
-        }
+    let ask = book.levels[1]
+        .first()
+        .ok_or("no current ask")?
+        .px
+        .parse::<BigDecimal>()?;
+    if orders.iter().any(|o| o.price >= ask) {
+        return Err("a buy price crosses the current ask".into());
     }
     for order in &orders {
         if info.order_status(account, order.cloid)?.is_some() {
