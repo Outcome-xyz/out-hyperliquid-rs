@@ -1,0 +1,219 @@
+name: release
+
+# A version tag publishes the phone libraries: `verify` runs every quality gate and checks the
+# tag against the crate version, `mobile` builds and tests both platforms from scratch (no
+# cache) and uploads the release files, and `publish` creates the GitHub Release with those
+# files, the two generated binding files, the test vectors and SHA256SUMS.
+#
+# Tags: v<version> for a release, v<version>-rc.<n> for a pre-release, where <version> is
+# outcome-hip4-uniffi's version in its Cargo.toml. To redo a failed release, re-run the failed
+# jobs of the same run; nothing is published until `publish` succeeds.
+#
+# The release checksums are the ones this workflow publishes: the XCFramework is built on the
+# macOS runner and the Android files on the Linux runner. A local build of the Android files
+# differs from the Linux one, so a local checksum is never a release checksum.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# Every `run` step under bash with pipefail, so a failure inside a pipe fails the step.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      core-version: ${{ steps.versions.outputs.core-version }}
+      toolchain: ${{ steps.versions.outputs.toolchain }}
+      uniffi: ${{ steps.versions.outputs.uniffi }}
+      k256: ${{ steps.versions.outputs.k256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Installs the channel, components and targets that rust-toolchain.toml names. No Rust
+      # cache: a release builds from scratch.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: just,cargo-deny@0.21.0
+
+      # The justfile runs its recipes under zsh.
+      - name: Install zsh
+        run: zsh --version || (sudo apt-get update && sudo apt-get install -y zsh)
+
+      - name: The tag names the crate version
+        id: versions
+        run: |
+          core_version=$(cargo metadata --locked --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "outcome-hip4-uniffi") | .version')
+          tag_version=${GITHUB_REF_NAME#v}
+          tag_version=$(sed -E 's/-rc\.[0-9]+$//' <<<"$tag_version")
+          if [[ "$GITHUB_REF_NAME" != v* || "$tag_version" != "$core_version" ]]; then
+            echo "::error::tag $GITHUB_REF_NAME does not name outcome-hip4-uniffi $core_version (want v$core_version or v$core_version-rc.<n>)"
+            exit 1
+          fi
+          echo "ok       tag $GITHUB_REF_NAME, outcome-hip4-uniffi $core_version"
+          # `just pins` (in `just ci`) fails unless each of these resolves to one reviewed version.
+          lock_version() {
+            cargo metadata --locked --format-version 1 \
+              | jq -r --arg name "$1" '[.packages[] | select(.name == $name) | .version] | unique | join(", ")'
+          }
+          {
+            echo "core-version=$core_version"
+            echo "toolchain=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+            echo "uniffi=$(lock_version uniffi)"
+            echo "k256=$(lock_version k256)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: just ci
+        run: just ci
+
+      # As in ci.yml: each package on its own, so no test passes only through features
+      # another package's dev-dependencies turn on.
+      - name: Tests of the phone library and the signer, each on its own
+        run: |
+          cargo test --locked -p outcome-hip4-uniffi
+          cargo test --locked -p outcome-hip4-signer
+
+  mobile:
+    needs: verify
+    uses: ./.github/workflows/mobile.yml
+    with:
+      release-artefacts: true
+
+  publish:
+    needs: [verify, mobile]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-artefacts
+          path: artefacts/ios
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-artefacts
+          path: artefacts/android
+
+      - name: Assemble the release files
+        run: |
+          mkdir release
+          cp artefacts/ios/OutcomeHip4FFI.xcframework.zip \
+            artefacts/android/outcome-hip4-android.zip \
+            artefacts/android/outcome-hip4.aar \
+            mobile/swift/Sources/OutcomeHip4/OutcomeHip4.swift \
+            mobile/android/src/main/kotlin/xyz/outcome/hip4/outcome_hip4_uniffi.kt \
+            release/
+          # The vectors both test suites run, flat and reproducible (fixed mtimes, sorted
+          # entries, no extra attributes).
+          mkdir vectors
+          cp trading/tests/parity/trading-vectors.json \
+            trading/tests/parity/hip4/vectors/l1-actions.json \
+            trading/tests/parity/hip4/vectors/user-signed.json \
+            trading/tests/parity/hip4/vectors/price-format.json \
+            vectors/
+          (
+            cd vectors
+            find . -exec env TZ=UTC touch -h -t 200001010000.00 {} +
+            find . -type f | sed 's|^\./||' | LC_ALL=C sort | TZ=UTC zip -q -X -D ../release/vectors.zip -@
+          )
+          # SwiftPM's checksum is the zip's sha256; the iOS job computed it with SwiftPM itself.
+          swiftpm_checksum=$(cat artefacts/ios/OutcomeHip4FFI.xcframework.zip.swiftpm-checksum)
+          zip_sha256=$(sha256sum release/OutcomeHip4FFI.xcframework.zip | cut -d' ' -f1)
+          if [[ "$swiftpm_checksum" != "$zip_sha256" ]]; then
+            echo "::error::SwiftPM checksum $swiftpm_checksum differs from the zip's sha256 $zip_sha256"
+            exit 1
+          fi
+          # Named files, so the sums file never lists itself.
+          (cd release && sha256sum -- *.zip *.aar *.swift *.kt > SHA256SUMS)
+          cat release/SHA256SUMS
+
+      - name: Write the release notes
+        env:
+          CORE_VERSION: ${{ needs.verify.outputs.core-version }}
+          TOOLCHAIN: ${{ needs.verify.outputs.toolchain }}
+          UNIFFI_VERSION: ${{ needs.verify.outputs.uniffi }}
+          K256_VERSION: ${{ needs.verify.outputs.k256 }}
+        run: |
+          sum_of() { sed -n "s/^\([0-9a-f]\{64\}\)  $1\$/\1/p" release/SHA256SUMS; }
+          xcframework_sum=$(sum_of OutcomeHip4FFI.xcframework.zip)
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/OutcomeHip4FFI.xcframework.zip"
+          cat > "$RUNNER_TEMP/notes.md" <<NOTES
+          The HIP-4 mobile core $GITHUB_REF_NAME for iOS and Android.
+
+          - core_version: \`$CORE_VERSION\` (what \`coreVersion()\` returns)
+          - Rust toolchain: \`$TOOLCHAIN\`
+          - UniFFI: \`$UNIFFI_VERSION\`
+          - k256: \`$K256_VERSION\`
+
+          ## iOS (Swift Package Manager)
+
+          In \`Package.swift\`, the binary target of the XCFramework, next to a target with
+          \`OutcomeHip4.swift\` from this release that depends on it:
+
+          \`\`\`swift
+          .binaryTarget(
+              name: "OutcomeHip4FFI",
+              url: "$url",
+              checksum: "$xcframework_sum"
+          ),
+          \`\`\`
+
+          ## Android
+
+          \`outcome-hip4.aar\` (arm64-v8a, x86_64; min SDK 28), or \`outcome-hip4-android.zip\`
+          (the two native libraries and \`outcome_hip4_uniffi.kt\`). Add
+          \`implementation("net.java.dev.jna:jna:5.19.1@aar")\` next to it.
+
+          ## Checksums
+
+          \`SHA256SUMS\` lists the sha256 of every file; the SwiftPM checksum above is the
+          sha256 of \`OutcomeHip4FFI.xcframework.zip\`. These come from this workflow run
+          (the XCFramework built on macOS, the Android files on Linux); a local build is not
+          expected to match.
+
+          \`\`\`
+          $(cat release/SHA256SUMS)
+          \`\`\`
+
+          \`vectors.zip\` holds the reference vectors the Swift and Kotlin tests run.
+          NOTES
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" "${prerelease[@]}" \
+            release/OutcomeHip4FFI.xcframework.zip \
+            release/outcome-hip4-android.zip \
+            release/outcome-hip4.aar \
+            release/OutcomeHip4.swift \
+            release/outcome_hip4_uniffi.kt \
+            release/vectors.zip \
+            release/SHA256SUMS

@@ -1,6 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["core", "deployer", "signing", "client"]
+members = ["core", "deployer", "signing", "client", "trading", "signer", "mobile/uniffi", "mobile/uniffi-bindgen"]
+# Every member except the binding generator, so a bare `cargo build --target ...` at the
+# root never unifies the generator's tooling features into the phone library.
+# `just phone-tree-check` fails if this list ever picks `mobile/uniffi-bindgen` up again.
+default-members = ["core", "deployer", "signing", "client", "trading", "signer", "mobile/uniffi"]
 
 [workspace.package]
 edition = "2024"
@@ -19,6 +23,12 @@ rmp-serde = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
+# The curve under every signature. Exact: `just pins` fails on any other version.
+k256 = { version = "=0.14.0", default-features = false, features = ["ecdsa"] }
+# The Swift and Kotlin bindings. Exact, and without default features: those pull
+# `cargo_metadata` into whatever links `uniffi`, which must stay out of the phone library.
+# Each crate names the features it needs. `just pins` fails on any other version.
+uniffi = { version = "=0.33.0", default-features = false }
 
 [workspace.lints.rust]
 missing_docs = "warn"
@@ -28,3 +38,14 @@ unsafe_code = "forbid"
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 module_name_repetitions = "allow"
+
+# Size matters for the phone libraries; overflow checks and unwinding stay on, so a
+# bug in the core surfaces as an error to the app rather than a wrong number or a crash.
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+overflow-checks = true
+debug = "line-tables-only"
+strip = "none"

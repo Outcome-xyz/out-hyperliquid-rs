@@ -1,0 +1,282 @@
+{
+  "generatedBy": "trading/tests/parity/hip4/generate.mjs",
+  "regenerateWith": "just vectors-hip4-update",
+  "sdk": "1.4.0",
+  "viem": "2.48.1",
+  "note": "Generated offline: no request leaves the machine. Keys are throwaway test keys; never fund them. Do not edit by hand.",
+  "keys": {
+    "userPrivateKey": "0x1111111111111111111111111111111111111111111111111111111111111111",
+    "userAddress": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+    "agentPrivateKey": "0x2222222222222222222222222222222222222222222222222222222222222222",
+    "agentAddress": "0x1563915e194D8CfBA1943570603F7606A3115508"
+  },
+  "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+  "vectors": [
+    {
+      "price": "0.5",
+      "formatted": "0.5"
+    },
+    {
+      "price": "0.2484",
+      "formatted": "0.2484"
+    },
+    {
+      "price": "0.71392",
+      "formatted": "0.71392"
+    },
+    {
+      "price": "0.123456",
+      "formatted": "0.12346"
+    },
+    {
+      "price": "0.123455",
+      "formatted": "0.12346"
+    },
+    {
+      "price": "0.123445",
+      "formatted": "0.12345"
+    },
+    {
+      "price": "0.0123456",
+      "formatted": "0.01235"
+    },
+    {
+      "price": "0.00456",
+      "formatted": "0.00456"
+    },
+    {
+      "price": "0.00012345",
+      "formatted": "0.00012"
+    },
+    {
+      "price": "0.99994",
+      "formatted": "0.99994"
+    },
+    {
+      "price": "0.500",
+      "formatted": "0.5"
+    },
+    {
+      "price": "1.234567",
+      "formatted": "1.2346"
+    },
+    {
+      "price": "12345.67",
+      "formatted": "12346"
+    },
+    {
+      "price": "123456",
+      "formatted": "123460"
+    },
+    {
+      "price": "0",
+      "formatted": "0"
+    },
+    {
+      "price": "0.0",
+      "formatted": "0"
+    },
+    {
+      "price": "00.5",
+      "formatted": "0.5"
+    },
+    {
+      "price": ".5",
+      "formatted": "0.5"
+    },
+    {
+      "price": "1.0",
+      "formatted": "1"
+    },
+    {
+      "price": "0.21600000000000003",
+      "formatted": "0.216"
+    },
+    {
+      "price": "0.05001",
+      "formatted": "0.05001"
+    },
+    {
+      "price": "0.000004",
+      "formatted": "0"
+    },
+    {
+      "price": "0.0000049999",
+      "formatted": "0"
+    },
+    {
+      "price": "0.000005",
+      "formatted": "0.00001"
+    },
+    {
+      "price": "0.00001",
+      "formatted": "0.00001"
+    },
+    {
+      "price": "0.999994",
+      "formatted": "0.99999"
+    },
+    {
+      "price": "0.999995",
+      "formatted": "1"
+    },
+    {
+      "price": "0.999996",
+      "formatted": "1"
+    },
+    {
+      "price": "0.99999",
+      "formatted": "0.99999"
+    },
+    {
+      "price": "0.000015",
+      "formatted": "0.00002"
+    },
+    {
+      "price": "0.000025",
+      "formatted": "0.00003"
+    },
+    {
+      "price": "0.123465",
+      "formatted": "0.12347"
+    },
+    {
+      "price": "0.499995",
+      "formatted": "0.5"
+    },
+    {
+      "price": "0.500005",
+      "formatted": "0.50001"
+    },
+    {
+      "price": "1.00005",
+      "formatted": "1.0001"
+    },
+    {
+      "price": "1.23455",
+      "formatted": "1.2346"
+    },
+    {
+      "price": "9.99995",
+      "formatted": "10"
+    },
+    {
+      "price": "99999.5",
+      "formatted": "100000"
+    },
+    {
+      "price": "12344.5",
+      "formatted": "12345"
+    },
+    {
+      "price": "12345.5",
+      "formatted": "12346"
+    },
+    {
+      "price": "1",
+      "formatted": "1"
+    },
+    {
+      "price": "1.5",
+      "formatted": "1.5"
+    },
+    {
+      "price": "10",
+      "formatted": "10"
+    },
+    {
+      "price": "99999",
+      "formatted": "99999"
+    },
+    {
+      "price": "100000",
+      "formatted": "100000"
+    },
+    {
+      "price": "123454",
+      "formatted": "123450"
+    },
+    {
+      "price": "1234567",
+      "formatted": "1234600"
+    },
+    {
+      "price": "999995",
+      "formatted": "1000000"
+    },
+    {
+      "price": "0.123456789",
+      "formatted": "0.12346"
+    },
+    {
+      "price": "0.00123456",
+      "formatted": "0.00123"
+    },
+    {
+      "price": "0.248449",
+      "formatted": "0.24845"
+    },
+    {
+      "price": "0.31250",
+      "formatted": "0.3125"
+    },
+    {
+      "price": "0.210000",
+      "formatted": "0.21"
+    }
+  ],
+  "stripZeros": [
+    {
+      "input": "0.5000",
+      "output": "0.5"
+    },
+    {
+      "input": "10.00",
+      "output": "10"
+    },
+    {
+      "input": "3",
+      "output": "3"
+    },
+    {
+      "input": "100",
+      "output": "100"
+    },
+    {
+      "input": "0.0",
+      "output": "0"
+    },
+    {
+      "input": "1.10",
+      "output": "1.1"
+    },
+    {
+      "input": "100.000",
+      "output": "100"
+    },
+    {
+      "input": "0.",
+      "output": "0."
+    },
+    {
+      "input": "1.",
+      "output": "1."
+    },
+    {
+      "input": "0.050",
+      "output": "0.05"
+    },
+    {
+      "input": "1.0001",
+      "output": "1.0001"
+    },
+    {
+      "input": "",
+      "output": ""
+    },
+    {
+      "input": ".0",
+      "output": ""
+    }
+  ]
+}

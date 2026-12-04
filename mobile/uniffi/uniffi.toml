@@ -1,0 +1,11 @@
+[bindings.swift]
+module_name = "OutcomeHip4"
+ffi_module_name = "OutcomeHip4FFI"
+ffi_module_filename = "OutcomeHip4FFI"
+generate_immutable_records = true
+
+[bindings.kotlin]
+package_name = "xyz.outcome.hip4"
+cdylib_name = "outcome_hip4_uniffi"
+generate_immutable_records = true
+android = true

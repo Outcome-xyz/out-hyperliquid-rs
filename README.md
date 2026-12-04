@@ -12,8 +12,11 @@ It is the Rust counterpart of the TypeScript SDK [`@outcome.xyz/hip4`](https://g
 | [`outcome-hip4-core`](core) | Decode outcomes and questions, validate and render market templates, browse events | None by default; `http` adds read clients |
 | [`outcome-hip4-deployer`](deployer) | Build venue activation, registration, settlement and sub-deployer actions | None |
 | [`outcome-hip4-signing`](signing) | Compute L1 and multisig signing digests, sign with a local key, issue nonces, recover and verify signers | None |
+| [`outcome-hip4-trading`](trading) | Build mobile trading actions, format prices and prepare wallet approval data | None |
+| [`outcome-hip4-signer`](signer) | Sign a digest or L1 action with a key supplied for one call | None |
+| [`outcome-hip4-uniffi`](mobile/uniffi) | Call the trading builders and agent signer from Swift or Kotlin | None |
 
-`client` depends on the other three and re-exports the read API. Most applications only need it.
+`client` depends on `core`, `deployer` and `signing`, and re-exports the read API. Most Rust applications only need `client`.
 
 ## Install
 
@@ -71,6 +74,10 @@ The client also covers IOC, post-only, price-protected and native market orders,
 
 Build the action with `outcome-hip4-deployer`, then submit it with `ExchangeClient::submit`, or pass it to `outcome_hip4_signing::l1_action_digest` to sign elsewhere. Multisig is supported at the digest level. See the [deployer README](deployer).
 
+## Mobile bindings
+
+Swift apps import `OutcomeHip4`. Kotlin apps use `xyz.outcome.hip4`. Both build and sign actions offline. The app manages key storage and submits the signed action. Use `just ios` to build the Swift package’s XCFramework or `just android --release-zip` to build the Android AAR. The [mobile guide](mobile/README.md) covers prerequisites, key handling, Android packaging, device tests and release checksums.
+
 ## Examples
 
 All examples are in [`client/examples`](client/examples). Public reads default to mainnet unless noted; writes use testnet.
@@ -101,6 +108,7 @@ All examples are in [`client/examples`](client/examples). Public reads default t
 just test      # workspace tests, parity fixtures and doctests
 just ci        # fmt, clippy, docs, feature combinations, MSRV, tests
 just vectors   # regenerate the Python SDK vectors and check for drift
+just vectors-hip4 # check the mobile trading vectors against the TypeScript SDK
 just parity-ts # regenerate the TypeScript fixtures and check for drift (TS_SDK=path)
 ```
 

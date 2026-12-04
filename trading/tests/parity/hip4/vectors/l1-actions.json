@@ -1,0 +1,2616 @@
+{
+  "generatedBy": "trading/tests/parity/hip4/generate.mjs",
+  "regenerateWith": "just vectors-hip4-update",
+  "sdk": "1.4.0",
+  "viem": "2.48.1",
+  "note": "Generated offline: no request leaves the machine. Keys are throwaway test keys; never fund them. Do not edit by hand.",
+  "keys": {
+    "userPrivateKey": "0x1111111111111111111111111111111111111111111111111111111111111111",
+    "userAddress": "0x19E7E376E7C213B7E7e7e46cc70A5dD086DAff2A",
+    "agentPrivateKey": "0x2222222222222222222222222222222222222222222222222222222222222222",
+    "agentAddress": "0x1563915e194D8CfBA1943570603F7606A3115508"
+  },
+  "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+  "vectors": [
+    {
+      "name": "FAK buy, builder fee 0 (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {
+          "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "builderFee": 0
+        },
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.2484",
+          "amount": "25",
+          "timeInForce": "FAK"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.2484",
+            "size": "25",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 0,
+          "subBuilders": []
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.2484",
+            "s": "25",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 0
+        }
+      },
+      "nonce": 1794400000000,
+      "vaultAddress": null,
+      "actionHash": "0xe4d4963d793417d27fe8c313c4abfc1d64ec43bd0e87fe47fa4c1c524c36ff78",
+      "agentDigest": "0x55ff69c22f1a2b315d55705022d54d517a32d26de035eeacee4d2fa9c9748ab9",
+      "signature": {
+        "r": "0xf35b947a99fc5c8e11f5fc6f2c13359ea2715e427ed37cfe9b246c86e3dc34a6",
+        "s": "0x1de8fe199996b4be7f882004f4009739ae48e5ec7398b58ca33d9716fc0f651f",
+        "v": 27
+      }
+    },
+    {
+      "name": "FAK buy, builder fee 10, one sub-builder (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {
+          "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "builderFee": 10,
+          "subBuilders": [
+            {
+              "address": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "share": 25000
+            }
+          ]
+        },
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.248449",
+          "amount": "25",
+          "timeInForce": "FAK"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.248449",
+            "size": "25",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 10,
+          "subBuilders": [
+            {
+              "address": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "share": 25000
+            }
+          ]
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.24845",
+            "s": "25",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 10,
+          "s": [
+            {
+              "b": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "s": 25000
+            }
+          ]
+        }
+      },
+      "nonce": 1794400000001,
+      "vaultAddress": null,
+      "actionHash": "0xaa6afdbd0da2a21c475ff4cde2bbc1f572159793d37d1b408fda1db7f2e6e123",
+      "agentDigest": "0xba506dcba5377acd59821ea8e2b5da0850f9f5b4a8b8c8bcaee6f88b63bb0580",
+      "signature": {
+        "r": "0x883f40767b301b7c97ea7b1ce992a609a4a5615e9fe9f7e85e69ed95dd6fb0a3",
+        "s": "0x2d09ba82e192a4e3d0372f0c4de6b8a70b8065ac8ff126024d948ef1bc4b71d9",
+        "v": 28
+      }
+    },
+    {
+      "name": "FAK sell, no builder (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {},
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14801",
+          "side": "sell",
+          "type": "limit",
+          "price": "0.31250",
+          "amount": "40",
+          "timeInForce": "FAK"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014801,
+            "isBuy": false,
+            "price": "0.31250",
+            "size": "40",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014801,
+            "b": false,
+            "p": "0.3125",
+            "s": "40",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000002,
+      "vaultAddress": null,
+      "actionHash": "0xce94afe5141e5e198b5cd0b6f71d8c8c1aec44d5df75a8cfbba7e75f9ff5f0ee",
+      "agentDigest": "0x115866a67fa01b1462dd7d84c99a535cf9594f83c3efa4f534539cb6035a8f70",
+      "signature": {
+        "r": "0x185b114546db6d6d055a862232fa038295638477b0cd43ef645d76b5bb2af06f",
+        "s": "0x705ae8e304154d876e8418abe97b308e4150bf9eb529cbbf0f7bc8a7f5a3f25e",
+        "v": 28
+      }
+    },
+    {
+      "name": "GTC buy (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {},
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.21",
+          "amount": "150",
+          "timeInForce": "GTC"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.21",
+            "size": "150",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.21",
+            "s": "150",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000003,
+      "vaultAddress": null,
+      "actionHash": "0x259acd25ce8311fdf9bc5aa4b16e0898bc36d4af85db495c75141dbbf3035700",
+      "agentDigest": "0x09f440536de526184a9d96b23659698bcb957a507302221ebe0856816b6b1be3",
+      "signature": {
+        "r": "0x6ec6dbe5434bbce9044e73760d5d9280868a1b9d64459032fd03294f107a40ca",
+        "s": "0x270d56b1fba43538e9c87f0a71e237b5f95401046d80d116d57feabaf97aa623",
+        "v": 28
+      }
+    },
+    {
+      "name": "ALO sell (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {},
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14801",
+          "side": "sell",
+          "type": "limit",
+          "price": "0.78",
+          "amount": "12.5",
+          "timeInForce": "ALO"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014801,
+            "isBuy": false,
+            "price": "0.78",
+            "size": "12.5",
+            "reduceOnly": false,
+            "tif": "Alo"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014801,
+            "b": false,
+            "p": "0.78",
+            "s": "12.5",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Alo"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000004,
+      "vaultAddress": null,
+      "actionHash": "0xf3f5e4cf226a12cd54f6d11049fc435d569bf7273c5c8ca5dc3a3425d64e3858",
+      "agentDigest": "0xb1a5a1d9759d2e142bb87344694f85267fa66642cff953e545459c7389592bb2",
+      "signature": {
+        "r": "0x4f5dced10bc5d9479996e53271a57fb93fba5016e899cdabd9cf230235879fb5",
+        "s": "0x76d20be15eac2bbdb0a431fc7347964d02139000815e9cb9fbcb181523d7014c",
+        "v": 27
+      }
+    },
+    {
+      "name": "market buy, FrontendMarket at 0.99999 (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {
+          "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "builderFee": 0
+        },
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "market",
+          "amount": "10"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.99999",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "FrontendMarket"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 0,
+          "subBuilders": []
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.99999",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "FrontendMarket"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 0
+        }
+      },
+      "nonce": 1794400000005,
+      "vaultAddress": null,
+      "actionHash": "0xf4bfce712a1e0a7cdc48a26037af76fca8b90d015169aaf5d1aaaf1a4ede6516",
+      "agentDigest": "0x493852125b07f1abfca9962b963231d04a701029e6366bbb84b72d4fe85b1058",
+      "signature": {
+        "r": "0xcb5d7b626c6783536de5ea6fa3119ddec5c5713de53f00e14de408518f341f7f",
+        "s": "0x49aa42b6a2e35cac860923391fde944a7611dc34af51fdb3effeadab51984d66",
+        "v": 27
+      }
+    },
+    {
+      "name": "market sell, FrontendMarket at 0.00001 (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {
+          "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "builderFee": 0
+        },
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "sell",
+          "type": "market",
+          "amount": "10"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": false,
+            "price": "0.00001",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "FrontendMarket"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 0,
+          "subBuilders": []
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": false,
+            "p": "0.00001",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "FrontendMarket"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 0
+        }
+      },
+      "nonce": 1794400000006,
+      "vaultAddress": null,
+      "actionHash": "0x186d918c50d0964c7ed5c136c8ac22ce16854cf1e38a2bf2247204a65c4ff1c9",
+      "agentDigest": "0x94c0fbd77d677e11c273c1d4b0cb1777a5f8a97d2ca4788c361a45e57b2454be",
+      "signature": {
+        "r": "0xb6fd1e8518dff71b22d26c8377c3af4ad0b4d2b0a2b5d9f976920ecc1fd33540",
+        "s": "0x351c332082c2b69bb4a160b36174de4a2405b21f39b964f5c3e87ca089813f83",
+        "v": 27
+      }
+    },
+    {
+      "name": "two-order batch (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.placeOrders",
+        "adapter": {},
+        "params": [
+          {
+            "marketId": "1480",
+            "outcome": "#14800",
+            "side": "buy",
+            "type": "limit",
+            "price": "0.4",
+            "amount": "10",
+            "timeInForce": "GTC"
+          },
+          {
+            "marketId": "1480",
+            "outcome": "#14801",
+            "side": "buy",
+            "type": "limit",
+            "price": "0.55",
+            "amount": "10",
+            "timeInForce": "GTC"
+          }
+        ]
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.4",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          },
+          {
+            "asset": 100014801,
+            "isBuy": true,
+            "price": "0.55",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.4",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          },
+          {
+            "a": 100014801,
+            "b": true,
+            "p": "0.55",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000007,
+      "vaultAddress": null,
+      "actionHash": "0xf4486564db735b0c2de53859ff1e9223972b77b4f5174d9fdd9efcbd66f5ed5b",
+      "agentDigest": "0x411ffd155d8e451544c690ad9d78ac8d628c11cf2162d0db5485690f116b99c8",
+      "signature": {
+        "r": "0xd716c7ee07107e84c99cf063598f795424578bcb066d642fec87acda555d8075",
+        "s": "0x66397084ef24868fbd06e4c25cfc2be17634c52f6be9760f147c29947408b0fd",
+        "v": 28
+      }
+    },
+    {
+      "name": "FAK buy, five sub-builders summing to 100,000 (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {
+          "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "builderFee": 10,
+          "subBuilders": [
+            {
+              "address": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "share": 10000
+            },
+            {
+              "address": "0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a",
+              "share": 15000
+            },
+            {
+              "address": "0x00000000000000000000000000000000000000aa",
+              "share": 20000
+            },
+            {
+              "address": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+              "share": 25000
+            },
+            {
+              "address": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf",
+              "share": 30000
+            }
+          ]
+        },
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.3",
+          "amount": "30",
+          "timeInForce": "FAK"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.3",
+            "size": "30",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 10,
+          "subBuilders": [
+            {
+              "address": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "share": 10000
+            },
+            {
+              "address": "0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a",
+              "share": 15000
+            },
+            {
+              "address": "0x00000000000000000000000000000000000000aa",
+              "share": 20000
+            },
+            {
+              "address": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+              "share": 25000
+            },
+            {
+              "address": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf",
+              "share": 30000
+            }
+          ]
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.3",
+            "s": "30",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 10,
+          "s": [
+            {
+              "b": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "s": 10000
+            },
+            {
+              "b": "0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a",
+              "s": 15000
+            },
+            {
+              "b": "0x00000000000000000000000000000000000000aa",
+              "s": 20000
+            },
+            {
+              "b": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+              "s": 25000
+            },
+            {
+              "b": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf",
+              "s": 30000
+            }
+          ]
+        }
+      },
+      "nonce": 1794400000008,
+      "vaultAddress": null,
+      "actionHash": "0x53ab16d7b2a4ef2215866910888cd971f91cdf9f914903b72297eb5da32093b4",
+      "agentDigest": "0x4e0001620a313c0cdde15f97a5a4f655598fe35071af59db7473ec15385dc657",
+      "signature": {
+        "r": "0xd172b40f3b0a459232f42b4c154b1714ac40f11aa574f114c44a69f278561af9",
+        "s": "0x2468d3516a7f3f0d7fd1970f30261a90ec2b081110c540863f5ec18fe51a6e74",
+        "v": 28
+      }
+    },
+    {
+      "name": "cancel one (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.cancelOrder",
+        "params": [
+          {
+            "marketId": "1480",
+            "orderId": "123456789",
+            "outcome": "#14800"
+          }
+        ]
+      },
+      "coreInput": {
+        "kind": "cancel",
+        "cancels": [
+          {
+            "asset": 100014800,
+            "oid": 123456789
+          }
+        ]
+      },
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": 100014800,
+            "o": 123456789
+          }
+        ]
+      },
+      "nonce": 1794400000009,
+      "vaultAddress": null,
+      "actionHash": "0x7bedae1dee5d529b0ef3a26fc6f9dec30b269ba870e4a8f619e013db36556d29",
+      "agentDigest": "0xe18f01994706b5a9ef76cfb6a2586a9d4740b641e1944dd9acb55c6aba3b4c74",
+      "signature": {
+        "r": "0x47b4722509e7c9442b32a64dffa703d32390f07bba9224b236ede9a44eb6e467",
+        "s": "0x06dcf71e519b5e78c3b5569319a01ac51abf1cd50d5eaaf3dc28a1b41b77d6f7",
+        "v": 27
+      }
+    },
+    {
+      "name": "cancel two (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.cancelOrder",
+        "params": [
+          {
+            "marketId": "1480",
+            "orderId": "123456789",
+            "outcome": "#14800"
+          },
+          {
+            "marketId": "1480",
+            "orderId": "123456790",
+            "outcome": "#14801"
+          }
+        ]
+      },
+      "coreInput": {
+        "kind": "cancel",
+        "cancels": [
+          {
+            "asset": 100014800,
+            "oid": 123456789
+          },
+          {
+            "asset": 100014801,
+            "oid": 123456790
+          }
+        ]
+      },
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": 100014800,
+            "o": 123456789
+          },
+          {
+            "a": 100014801,
+            "o": 123456790
+          }
+        ]
+      },
+      "nonce": 1794400000010,
+      "vaultAddress": null,
+      "actionHash": "0x5453de05565fa9b3dd084d96c5bc3903fafc11c11a7217219c8f4daf8fd6ed57",
+      "agentDigest": "0x806ebefe448d41029016ce04cb0d450d7acbd9e2a4c74bdbeab3a04d7fd0bed8",
+      "signature": {
+        "r": "0xd1a33329b1f1f15747c3f913135db739168bc2eefe9e59140f414e45db1ce27d",
+        "s": "0x75ab05be79901a10079b266bbd33cef605f80f87d506aae2627f2e75b738a979",
+        "v": 27
+      }
+    },
+    {
+      "name": "cancel order id above 2^32 (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.cancelOrder",
+        "params": [
+          {
+            "marketId": "1480",
+            "orderId": "123456789012",
+            "outcome": "#14800"
+          }
+        ]
+      },
+      "coreInput": {
+        "kind": "cancel",
+        "cancels": [
+          {
+            "asset": 100014800,
+            "oid": 123456789012
+          }
+        ]
+      },
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": 100014800,
+            "o": 123456789012
+          }
+        ]
+      },
+      "nonce": 1794400000011,
+      "vaultAddress": null,
+      "actionHash": "0x811adcdf094f80970735f0803e748163626cbff710527e305e349f8b612b45cd",
+      "agentDigest": "0x5e25430afb854ec019e035aa491ead2f20fae1d6ed498bd6b2590d8598fd9c1c",
+      "signature": {
+        "r": "0x75a0aad8ae517e67a77ccda129aafbfaa146568db5417631f0ba3007d02cd322",
+        "s": "0x5d23c4b4477fde17fbbccc95ec00f2e5ae104bfa456bda7fc9094719268acc3d",
+        "v": 27
+      }
+    },
+    {
+      "name": "modify (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.modifyOrder",
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.210000",
+          "amount": "150",
+          "timeInForce": "GTC",
+          "orderId": "123456789"
+        }
+      },
+      "coreInput": {
+        "kind": "modify",
+        "oid": 123456789,
+        "order": {
+          "asset": 100014800,
+          "isBuy": true,
+          "price": "0.210000",
+          "size": "150",
+          "reduceOnly": false,
+          "tif": "Gtc"
+        }
+      },
+      "action": {
+        "type": "modify",
+        "oid": 123456789,
+        "order": {
+          "a": 100014800,
+          "b": true,
+          "p": "0.21",
+          "s": "150",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Gtc"
+            }
+          }
+        }
+      },
+      "nonce": 1794400000012,
+      "vaultAddress": null,
+      "actionHash": "0xbe6199f8a7be4652753cd5522da99632f33632bcff9efc97cfc181ef520ac288",
+      "agentDigest": "0x1cfa1207eec07e4306583c3b3cdb4134378dd20b14b1c25738890e596ef19774",
+      "signature": {
+        "r": "0xbbb046c156011a3cbfa2ca01c8a7327c89e5156cd5d4808d093adf35e02d7a6e",
+        "s": "0x79fc04c3d23305235dc7c0754b8b421eb0a729b37455d063cd2e45bcba7eb21a",
+        "v": 28
+      }
+    },
+    {
+      "name": "modify order id above 2^32 (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.modifyOrder",
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14801",
+          "side": "sell",
+          "type": "limit",
+          "price": "0.45",
+          "amount": "8",
+          "timeInForce": "ALO",
+          "orderId": "123456789012"
+        }
+      },
+      "coreInput": {
+        "kind": "modify",
+        "oid": 123456789012,
+        "order": {
+          "asset": 100014801,
+          "isBuy": false,
+          "price": "0.45",
+          "size": "8",
+          "reduceOnly": false,
+          "tif": "Alo"
+        }
+      },
+      "action": {
+        "type": "modify",
+        "oid": 123456789012,
+        "order": {
+          "a": 100014801,
+          "b": false,
+          "p": "0.45",
+          "s": "8",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Alo"
+            }
+          }
+        }
+      },
+      "nonce": 1794400000013,
+      "vaultAddress": null,
+      "actionHash": "0xbe69b9af2dc0b116f0ac3ea0b99ce46feebcde40b2f1d30adef1c82155a94806",
+      "agentDigest": "0x4fb5de2fb953aad2944d02778433fe4cd1d3adccdc53298b0a4f2c3c7692b060",
+      "signature": {
+        "r": "0x1b1e6fd3b666eb166e353d069cb74d3e988fbd955e7f9492458def7e97dc824f",
+        "s": "0x298032fa6713276a921a17a8849bafe5a73857b020ac683cc09809db177fd6ea",
+        "v": 28
+      }
+    },
+    {
+      "name": "setReferrer (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "wallet.setReferrer",
+        "args": [
+          "OUTCOME"
+        ]
+      },
+      "coreInput": {
+        "kind": "setReferrer",
+        "code": "OUTCOME"
+      },
+      "action": {
+        "type": "setReferrer",
+        "code": "OUTCOME"
+      },
+      "nonce": 1794400000014,
+      "vaultAddress": null,
+      "actionHash": "0x3d2cafd8af1c82a39e13d57925457b401d2605717398de25a877d9342b1cd5ce",
+      "agentDigest": "0x2674a852ebd82f5074bc396eb5c3ff599b5c2c0a7f7cd42222764882dd9a04ab",
+      "signature": {
+        "r": "0xfe4f666971fa7ab11adc97c290003ba2909ad2fe197bcf3fa741d93d2b40286e",
+        "s": "0x277892fd9cb32efeeca4ca52a7cb30de31fcbd2992b12172e2671ead3a3e5ab1",
+        "v": 28
+      }
+    },
+    {
+      "name": "agentSetAbstraction (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "wallet.agentSetAbstraction",
+        "args": [
+          "u"
+        ]
+      },
+      "coreInput": {
+        "kind": "agentSetAbstraction",
+        "abstraction": "u"
+      },
+      "action": {
+        "type": "agentSetAbstraction",
+        "abstraction": "u"
+      },
+      "nonce": 1794400000015,
+      "vaultAddress": null,
+      "actionHash": "0x12167f5f9731ae504534949250dce78e04f99c71dbfd2cb92e855ee6adbcee32",
+      "agentDigest": "0x56dc3b036123ab7f31d5b9674c82545c8739df9b48a7ec6ed6dd13fc6136a4cf",
+      "signature": {
+        "r": "0xf67b64ac19048c3b5ce1101e298c6821886af442efd179bcb4bfa254b680bf2c",
+        "s": "0x37d6aff3a7c2f718b48a1b047ba32363b57047c61f8dbfb0cb021e823921515c",
+        "v": 27
+      }
+    },
+    {
+      "name": "FAK buy, builder fee 1000 (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {
+          "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "builderFee": 1000
+        },
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.2484",
+          "amount": "25",
+          "timeInForce": "FAK"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.2484",
+            "size": "25",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 1000,
+          "subBuilders": []
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.2484",
+            "s": "25",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 1000
+        }
+      },
+      "nonce": 1794400000016,
+      "vaultAddress": null,
+      "actionHash": "0xbbb1933f3ac48d66b04bdcda21e39444256cca79c64f4314f90659b7536252c8",
+      "agentDigest": "0x23ed67a28e96c054ef5179276ea01ecd9f8bc141fa6758a110b22cd6c1ff8a77",
+      "signature": {
+        "r": "0x970d77acb0b39a68bb480c9f5f7864767ea0193f4e5bc9d921265f4134a9d984",
+        "s": "0x05bf0653d043a4a8554a8cda7339bac0696fbd55f56a4473cb1dc4a7853b998d",
+        "v": 27
+      }
+    },
+    {
+      "name": "GTC buy at a price that rounds (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {},
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.123456789",
+          "amount": "33",
+          "timeInForce": "GTC"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.123456789",
+            "size": "33",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.12346",
+            "s": "33",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000017,
+      "vaultAddress": null,
+      "actionHash": "0x9f8d8eae549848e526c2255df6797a16834d64df056f4d499dbdb34e84f86056",
+      "agentDigest": "0x727038e863ee960bdb23ba70e5a63c192291d3dd53ab823c6c19018eeb49c60c",
+      "signature": {
+        "r": "0xbc3c14b4893eff807a0b93d1b3996ce91691225989c87d55ba1392227734a0d2",
+        "s": "0x1b0a3866da89035f3ab87160719c48ee7d1012499384a08b6135173946e35066",
+        "v": 27
+      }
+    },
+    {
+      "name": "GTC buy at 0.0123456, under $1 (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {},
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.0123456",
+          "amount": "10",
+          "timeInForce": "GTC",
+          "skipMinNotionalCheck": true
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.0123456",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.01235",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000018,
+      "vaultAddress": null,
+      "actionHash": "0x93c3d7f2750b917a877c60282e81296bcb772d98e2539def171bd2effc9ba44f",
+      "agentDigest": "0x3a77ed2b15a8ea6d95a55c4302bdccab25c70b3fa976fa00dec07f13ab0da227",
+      "signature": {
+        "r": "0x9d30f8355ce2f174c034d6ab6dd59f7320d72610d16d9b8dc7b2bcc4f2d3fd3f",
+        "s": "0x64d268fb110d0f7d3ad5311ec9ab295b37a2e9dde5876e0d6c47d685f7f47a2b",
+        "v": 28
+      }
+    },
+    {
+      "name": "GTC buy at 0.00123456, under $1 (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {},
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.00123456",
+          "amount": "10",
+          "timeInForce": "GTC",
+          "skipMinNotionalCheck": true
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.00123456",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.00123",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000019,
+      "vaultAddress": null,
+      "actionHash": "0xebeb2d06b6aa15152b15ad58c5df97faee01e48b55b1729df00381ab405f73e4",
+      "agentDigest": "0xe391d3c57bcb05028010443e4fced406d12db19328c4c9c0e2658bdd3d8ed00c",
+      "signature": {
+        "r": "0x4b67a173eab3afb6082ddb11f65f25c60230d02848dabb8f374208d0e14dd520",
+        "s": "0x4dd913a804e2333ca578294dc2003f57c86caa6a19a93305047b78d7affa644a",
+        "v": 28
+      }
+    },
+    {
+      "name": "GTC sell at 0.999995, rounds to 1 (mainnet)",
+      "signedBy": "agent",
+      "isMainnet": true,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {},
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14801",
+          "side": "sell",
+          "type": "limit",
+          "price": "0.999995",
+          "amount": "5",
+          "timeInForce": "GTC"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014801,
+            "isBuy": false,
+            "price": "0.999995",
+            "size": "5",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014801,
+            "b": false,
+            "p": "1",
+            "s": "5",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000020,
+      "vaultAddress": null,
+      "actionHash": "0x4cf227999703e174e45527ad716cd233e0d72195fedd4ff55935b7211bf3e3dc",
+      "agentDigest": "0xdfd901eda5a1fb18d95efe1f8d5dbbead460ae2ae1ae72827084f510f1bad18e",
+      "signature": {
+        "r": "0x7d42698dd225b92d0e71abd82a975c8289527815210a42efb9cc00f3a7efc9ca",
+        "s": "0x578ad0002272868be68b3f9b038c13852992940f141acb55ab7d41c89aa612c7",
+        "v": 27
+      }
+    },
+    {
+      "name": "FAK buy, builder fee 0 (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {
+          "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "builderFee": 0
+        },
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.2484",
+          "amount": "25",
+          "timeInForce": "FAK"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.2484",
+            "size": "25",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 0,
+          "subBuilders": []
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.2484",
+            "s": "25",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 0
+        }
+      },
+      "nonce": 1794400000021,
+      "vaultAddress": null,
+      "actionHash": "0x7d595be49fe8c565684649460afce5c4c87940c142c031b64734db4210332463",
+      "agentDigest": "0xdb72044b2731bd4be0d2ce7645189412c9e260dc9e33c8362205ea02f168b110",
+      "signature": {
+        "r": "0x633d6a18ced649d89a55b8d48c2078ba011c8e952accb7bb647c643a17c9dbe2",
+        "s": "0x6659f2c730c835f273ee93a5aaff25658a922a58a37eccd8f5b67ad981fcdb8e",
+        "v": 27
+      }
+    },
+    {
+      "name": "FAK buy, builder fee 10, one sub-builder (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {
+          "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "builderFee": 10,
+          "subBuilders": [
+            {
+              "address": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "share": 25000
+            }
+          ]
+        },
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.248449",
+          "amount": "25",
+          "timeInForce": "FAK"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.248449",
+            "size": "25",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 10,
+          "subBuilders": [
+            {
+              "address": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "share": 25000
+            }
+          ]
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.24845",
+            "s": "25",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 10,
+          "s": [
+            {
+              "b": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "s": 25000
+            }
+          ]
+        }
+      },
+      "nonce": 1794400000022,
+      "vaultAddress": null,
+      "actionHash": "0x9c67d45889e48be5bca40f0e1e572b3708c8e46be43c5a3ad288bc33c8057b61",
+      "agentDigest": "0xf31d9f5872b9ea4f12241bbd25875b0e6ffd9017f8dcc5848d627bcc32dd2022",
+      "signature": {
+        "r": "0x6773f39f230cffa251e680ecf7e754eeb4bf2231c6844509d83aeedbb8908598",
+        "s": "0x7dbf034f98194ec415a9b63585dd004e8783fc55951d453bb5389fd30d21a045",
+        "v": 28
+      }
+    },
+    {
+      "name": "FAK sell, no builder (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {},
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14801",
+          "side": "sell",
+          "type": "limit",
+          "price": "0.31250",
+          "amount": "40",
+          "timeInForce": "FAK"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014801,
+            "isBuy": false,
+            "price": "0.31250",
+            "size": "40",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014801,
+            "b": false,
+            "p": "0.3125",
+            "s": "40",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000023,
+      "vaultAddress": null,
+      "actionHash": "0xac871376c83990b180248c85451296f15115e384fcdc58eecb57f77622341492",
+      "agentDigest": "0x7ad2bd5f7bc4b9ec24058312672f70aa179987d6dac203553cab668be5e2d366",
+      "signature": {
+        "r": "0xdfc9aab925f00c03d3905a64c609ea8f1d8417969ad4ddf3420b9149afc71bd4",
+        "s": "0x2bf04727ec5fbcde60ee4e74bb6d2af388b1c6d88d44f84464dfb9975d22aa9f",
+        "v": 28
+      }
+    },
+    {
+      "name": "GTC buy (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {},
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.21",
+          "amount": "150",
+          "timeInForce": "GTC"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.21",
+            "size": "150",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.21",
+            "s": "150",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000024,
+      "vaultAddress": null,
+      "actionHash": "0x1399c5dab86cd5bac407a1a3e67470d1afa784ce7d562f13de8320586a97bd4f",
+      "agentDigest": "0x701b66ca36788afb7af02ef4f6cbf175771d5154f1d6ffaa92a42a21ca19bc51",
+      "signature": {
+        "r": "0x0baad3abf1d1c1e812b137a927e3f0c6ed163f4280e60bccaa86fc091a7542c3",
+        "s": "0x7c77475462aa47016b9bcf1075050cbffb9b1ef7781c4fcfba0bb8ec9998aa6f",
+        "v": 27
+      }
+    },
+    {
+      "name": "ALO sell (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {},
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14801",
+          "side": "sell",
+          "type": "limit",
+          "price": "0.78",
+          "amount": "12.5",
+          "timeInForce": "ALO"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014801,
+            "isBuy": false,
+            "price": "0.78",
+            "size": "12.5",
+            "reduceOnly": false,
+            "tif": "Alo"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014801,
+            "b": false,
+            "p": "0.78",
+            "s": "12.5",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Alo"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000025,
+      "vaultAddress": null,
+      "actionHash": "0x0ef65cf4c8edb0c2d953c065e591b79948b63739db03b62b0e9dc0f86ba00f1e",
+      "agentDigest": "0x2e80461b2294448712496e6ec4d702f2a27cdf918b5fd6d4c6d83ff41f3530bd",
+      "signature": {
+        "r": "0xd21bc20548e17a8e01cda2cb4859837d63683eb845bff743534abb96411d45bc",
+        "s": "0x27dc92238af4bc41fdb578b65583bf93bce0013a74ada862e8538e265393e83a",
+        "v": 27
+      }
+    },
+    {
+      "name": "market buy, FrontendMarket at 0.99999 (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {
+          "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "builderFee": 0
+        },
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "market",
+          "amount": "10"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.99999",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "FrontendMarket"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 0,
+          "subBuilders": []
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.99999",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "FrontendMarket"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 0
+        }
+      },
+      "nonce": 1794400000026,
+      "vaultAddress": null,
+      "actionHash": "0x782e75d25a115abcb4aa996c340c890056194765456108010b9f3a9e5d83170f",
+      "agentDigest": "0x1b24a617018344ce4a576108fae1487f9c6a5254cf49f80e2a19873cd15f814f",
+      "signature": {
+        "r": "0xfdd8d6ba5c71a390707f3f5b08a4c8cb12baab3c48643928ec294a664c97b55a",
+        "s": "0x672257facccf87afe18fb470c696983f5e5b9a4edbdb13814fa9ba9613ae5bd2",
+        "v": 27
+      }
+    },
+    {
+      "name": "market sell, FrontendMarket at 0.00001 (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {
+          "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "builderFee": 0
+        },
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "sell",
+          "type": "market",
+          "amount": "10"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": false,
+            "price": "0.00001",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "FrontendMarket"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 0,
+          "subBuilders": []
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": false,
+            "p": "0.00001",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "FrontendMarket"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 0
+        }
+      },
+      "nonce": 1794400000027,
+      "vaultAddress": null,
+      "actionHash": "0xe1fba2781d36cd172aacd70f6b36d6ea6b0669dd7ee809c4e3e519bb14c1f193",
+      "agentDigest": "0xbfbfaa02e2cf021e6b1efde95142e29cc6afd77d2aaced82ed8662dfb104ea9b",
+      "signature": {
+        "r": "0x88b296984c6ac8fbe3c0f3defdbb5180d52c12bcf603778dc7911a9214c85dc0",
+        "s": "0x18d0042e82fceb83d49a8a7dd5172fd1c0e22b18873a96c2390c97f03a7769bd",
+        "v": 27
+      }
+    },
+    {
+      "name": "two-order batch (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.placeOrders",
+        "adapter": {},
+        "params": [
+          {
+            "marketId": "1480",
+            "outcome": "#14800",
+            "side": "buy",
+            "type": "limit",
+            "price": "0.4",
+            "amount": "10",
+            "timeInForce": "GTC"
+          },
+          {
+            "marketId": "1480",
+            "outcome": "#14801",
+            "side": "buy",
+            "type": "limit",
+            "price": "0.55",
+            "amount": "10",
+            "timeInForce": "GTC"
+          }
+        ]
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.4",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          },
+          {
+            "asset": 100014801,
+            "isBuy": true,
+            "price": "0.55",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.4",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          },
+          {
+            "a": 100014801,
+            "b": true,
+            "p": "0.55",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000028,
+      "vaultAddress": null,
+      "actionHash": "0x159491d5183302a00c57437b2492abe30c86dda51e1b60209d4890378049e018",
+      "agentDigest": "0x72ed40853c53e7ca4aad4593d69194f919e814813c3cab33ba172be837507fca",
+      "signature": {
+        "r": "0x749f143125a11f0189b68689d0a38a646b48c70bbe7b61f6f623ee4db0b42797",
+        "s": "0x693ddd38bf3a78964877363afac64f901e76c5ccb19d8c3dde8e62b310ecbbf3",
+        "v": 27
+      }
+    },
+    {
+      "name": "FAK buy, five sub-builders summing to 100,000 (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {
+          "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "builderFee": 10,
+          "subBuilders": [
+            {
+              "address": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "share": 10000
+            },
+            {
+              "address": "0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a",
+              "share": 15000
+            },
+            {
+              "address": "0x00000000000000000000000000000000000000aa",
+              "share": 20000
+            },
+            {
+              "address": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+              "share": 25000
+            },
+            {
+              "address": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf",
+              "share": 30000
+            }
+          ]
+        },
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.3",
+          "amount": "30",
+          "timeInForce": "FAK"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.3",
+            "size": "30",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 10,
+          "subBuilders": [
+            {
+              "address": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "share": 10000
+            },
+            {
+              "address": "0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a",
+              "share": 15000
+            },
+            {
+              "address": "0x00000000000000000000000000000000000000aa",
+              "share": 20000
+            },
+            {
+              "address": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+              "share": 25000
+            },
+            {
+              "address": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf",
+              "share": 30000
+            }
+          ]
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.3",
+            "s": "30",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 10,
+          "s": [
+            {
+              "b": "0x1563915e194d8cfba1943570603f7606a3115508",
+              "s": 10000
+            },
+            {
+              "b": "0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a",
+              "s": 15000
+            },
+            {
+              "b": "0x00000000000000000000000000000000000000aa",
+              "s": 20000
+            },
+            {
+              "b": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf",
+              "s": 25000
+            },
+            {
+              "b": "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf",
+              "s": 30000
+            }
+          ]
+        }
+      },
+      "nonce": 1794400000029,
+      "vaultAddress": null,
+      "actionHash": "0xfcf28a4b8f49db25a8f9cf0e5867e628c238287a01db51c4f9af38102ee76472",
+      "agentDigest": "0x2b019a69d277ceed7c6cd588460260521f3bdec07b89ae413a14bd4bb36c508c",
+      "signature": {
+        "r": "0x54d0e2e34abac2fd87f9985a6233d2b98c5a0bbaeec266f8227734e054b5f655",
+        "s": "0x2bfae2a08df44d692be5e6bfa58c122f441b513472d68a0c8b6d5deb2a0e27b2",
+        "v": 27
+      }
+    },
+    {
+      "name": "cancel one (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.cancelOrder",
+        "params": [
+          {
+            "marketId": "1480",
+            "orderId": "123456789",
+            "outcome": "#14800"
+          }
+        ]
+      },
+      "coreInput": {
+        "kind": "cancel",
+        "cancels": [
+          {
+            "asset": 100014800,
+            "oid": 123456789
+          }
+        ]
+      },
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": 100014800,
+            "o": 123456789
+          }
+        ]
+      },
+      "nonce": 1794400000030,
+      "vaultAddress": null,
+      "actionHash": "0xc08aeb9abcedf024e8255ace400378e1fb0fdbcfe0bdf074d53f71e4514c580b",
+      "agentDigest": "0x318bea5544c94f5f2736fd5e65ccaa1423456e18e906db129965188d9eab7857",
+      "signature": {
+        "r": "0xb7b6fd45aed5fcbb18c3b3ecfab1486d4bf41576e857432a549aa45de78c6cd7",
+        "s": "0x393b6dae16b4a5547a91aee74adc0fc9c39891b55d6f8ec97859b412c71ded54",
+        "v": 28
+      }
+    },
+    {
+      "name": "cancel two (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.cancelOrder",
+        "params": [
+          {
+            "marketId": "1480",
+            "orderId": "123456789",
+            "outcome": "#14800"
+          },
+          {
+            "marketId": "1480",
+            "orderId": "123456790",
+            "outcome": "#14801"
+          }
+        ]
+      },
+      "coreInput": {
+        "kind": "cancel",
+        "cancels": [
+          {
+            "asset": 100014800,
+            "oid": 123456789
+          },
+          {
+            "asset": 100014801,
+            "oid": 123456790
+          }
+        ]
+      },
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": 100014800,
+            "o": 123456789
+          },
+          {
+            "a": 100014801,
+            "o": 123456790
+          }
+        ]
+      },
+      "nonce": 1794400000031,
+      "vaultAddress": null,
+      "actionHash": "0xc48a0361837940cac063139987c362ae4ac3e0740ed854a2ce564f8ee81c05df",
+      "agentDigest": "0xa7d61c6c15517b98028123897286fffcf888fa9692564999e0079b9f0ad5a1c6",
+      "signature": {
+        "r": "0x2a598da0b79fd4e25cd8c531a71a09d5cd98df7ecebed27d3bc5c2a717510649",
+        "s": "0x1f00461a6fe9f42d4a9891aafc0a9bd5996bc2beedcb529e7ff365f1c14e3de5",
+        "v": 28
+      }
+    },
+    {
+      "name": "cancel order id above 2^32 (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.cancelOrder",
+        "params": [
+          {
+            "marketId": "1480",
+            "orderId": "123456789012",
+            "outcome": "#14800"
+          }
+        ]
+      },
+      "coreInput": {
+        "kind": "cancel",
+        "cancels": [
+          {
+            "asset": 100014800,
+            "oid": 123456789012
+          }
+        ]
+      },
+      "action": {
+        "type": "cancel",
+        "cancels": [
+          {
+            "a": 100014800,
+            "o": 123456789012
+          }
+        ]
+      },
+      "nonce": 1794400000032,
+      "vaultAddress": null,
+      "actionHash": "0xa1ea88cb3ec379dba395e03e5fd7224429493964ede52a9412ed83efc55b3fcf",
+      "agentDigest": "0x27a6cf0031eea8bcc9dc623cdef04a5c47e3d55aeeff3de2bb0b590d7ae10499",
+      "signature": {
+        "r": "0xfe19647e6ef98ba9737757ca07fc6fe72fd4301810f41d4dd20671461a1be86a",
+        "s": "0x4dbbd200512367717846d4a860cb6d182fd8abafe0a7a8f79eeeee0122da6da9",
+        "v": 27
+      }
+    },
+    {
+      "name": "modify (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.modifyOrder",
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.210000",
+          "amount": "150",
+          "timeInForce": "GTC",
+          "orderId": "123456789"
+        }
+      },
+      "coreInput": {
+        "kind": "modify",
+        "oid": 123456789,
+        "order": {
+          "asset": 100014800,
+          "isBuy": true,
+          "price": "0.210000",
+          "size": "150",
+          "reduceOnly": false,
+          "tif": "Gtc"
+        }
+      },
+      "action": {
+        "type": "modify",
+        "oid": 123456789,
+        "order": {
+          "a": 100014800,
+          "b": true,
+          "p": "0.21",
+          "s": "150",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Gtc"
+            }
+          }
+        }
+      },
+      "nonce": 1794400000033,
+      "vaultAddress": null,
+      "actionHash": "0xdcdd0f1e62f5b38b127da1c683e28b7998e0659794403d52da7de7ab16aa5e6a",
+      "agentDigest": "0x0747ea18058e399ea0d96be438843dce2f43df1c8c9108d70987d334d7a43291",
+      "signature": {
+        "r": "0xa341d6ec133e2be645c2bacbefef8bbd702b26a36c42a4b8dba19070d8f5e1eb",
+        "s": "0x74953924fb718012c8c2a63da399894389078712aa6de86929256895c23d9901",
+        "v": 27
+      }
+    },
+    {
+      "name": "modify order id above 2^32 (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.modifyOrder",
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14801",
+          "side": "sell",
+          "type": "limit",
+          "price": "0.45",
+          "amount": "8",
+          "timeInForce": "ALO",
+          "orderId": "123456789012"
+        }
+      },
+      "coreInput": {
+        "kind": "modify",
+        "oid": 123456789012,
+        "order": {
+          "asset": 100014801,
+          "isBuy": false,
+          "price": "0.45",
+          "size": "8",
+          "reduceOnly": false,
+          "tif": "Alo"
+        }
+      },
+      "action": {
+        "type": "modify",
+        "oid": 123456789012,
+        "order": {
+          "a": 100014801,
+          "b": false,
+          "p": "0.45",
+          "s": "8",
+          "r": false,
+          "t": {
+            "limit": {
+              "tif": "Alo"
+            }
+          }
+        }
+      },
+      "nonce": 1794400000034,
+      "vaultAddress": null,
+      "actionHash": "0xea817b1241c6e5dcceb2e92a2e1f2708677d83bd9896f60e3475ae0bcdae5028",
+      "agentDigest": "0x930346756ec3dd3e4f275c9b117f6963ebe72d51678df52bff31024022104e61",
+      "signature": {
+        "r": "0x883e7a5895ad16e2591d12271ed70f6caa006db9675298af872b698e7be0ef55",
+        "s": "0x6b4ecf2f87d501a09416494ba0f3c5b7e33459ed616ae354b8461521da0f63b2",
+        "v": 27
+      }
+    },
+    {
+      "name": "setReferrer (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "wallet.setReferrer",
+        "args": [
+          "OUTCOME"
+        ]
+      },
+      "coreInput": {
+        "kind": "setReferrer",
+        "code": "OUTCOME"
+      },
+      "action": {
+        "type": "setReferrer",
+        "code": "OUTCOME"
+      },
+      "nonce": 1794400000035,
+      "vaultAddress": null,
+      "actionHash": "0x6836c4f0ac3b7cdf2d18ddaf143437fb4afd406fa3232c0eb6d4dcc4d292c591",
+      "agentDigest": "0xb0eb7a8e7e5d76eace19f5f8b3fdffd9089f351401e463c0f479b443a8d13a2e",
+      "signature": {
+        "r": "0x55d81efd933dffe6828dfc4e8aeac26b68c09c6b65317267fcdc8a3f705b36d6",
+        "s": "0x53186a8a2c1748f6b9c1c39175fbe45dc0b25af09ac3f0fdf638550a149001c1",
+        "v": 28
+      }
+    },
+    {
+      "name": "agentSetAbstraction (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "wallet.agentSetAbstraction",
+        "args": [
+          "u"
+        ]
+      },
+      "coreInput": {
+        "kind": "agentSetAbstraction",
+        "abstraction": "u"
+      },
+      "action": {
+        "type": "agentSetAbstraction",
+        "abstraction": "u"
+      },
+      "nonce": 1794400000036,
+      "vaultAddress": null,
+      "actionHash": "0x12648e1cb6bb224361effb3763d4f5b897126183d678abf49cea38e52be3870e",
+      "agentDigest": "0xb72cb130edbfd9a280a51c8ff0f830a08749d0155cfa4bc6539defc38488ab85",
+      "signature": {
+        "r": "0xd0a89d77c9a22e4d28a4509ffe1d7803fd026097963fbc755a78ea657f26ce10",
+        "s": "0x7e98fc316706c3007fe6b279acafc6c55ee19a302033b3097d41b13fd096a224",
+        "v": 27
+      }
+    },
+    {
+      "name": "FAK buy, builder fee 1000 (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {
+          "builderAddress": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "builderFee": 1000
+        },
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.2484",
+          "amount": "25",
+          "timeInForce": "FAK"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.2484",
+            "size": "25",
+            "reduceOnly": false,
+            "tif": "Ioc"
+          }
+        ],
+        "builder": {
+          "address": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "fee": 1000,
+          "subBuilders": []
+        }
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.2484",
+            "s": "25",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Ioc"
+              }
+            }
+          }
+        ],
+        "grouping": "na",
+        "builder": {
+          "b": "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+          "f": 1000
+        }
+      },
+      "nonce": 1794400000037,
+      "vaultAddress": null,
+      "actionHash": "0xbfd70b5a2c09714c8e77d9cf52378d5dc3d4dc1922ab1edc67330839894ac931",
+      "agentDigest": "0x7351b44feb3e99416252be018873b1029181a7e7f2b0f07a23ca1ad1f68c5203",
+      "signature": {
+        "r": "0x11c8bf8f9a0e10bbb17a63f0e53fb8cd59f54cb76a9481e6b957a521c2459559",
+        "s": "0x2f9a6c80b257913b3f987191fc89d8d14e898f15dce340e35748322b3d3fd7b7",
+        "v": 28
+      }
+    },
+    {
+      "name": "GTC buy at a price that rounds (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {},
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.123456789",
+          "amount": "33",
+          "timeInForce": "GTC"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.123456789",
+            "size": "33",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.12346",
+            "s": "33",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000038,
+      "vaultAddress": null,
+      "actionHash": "0xb94646496e21ed0a2519acbd26a499d6701a624428459c1b56792519b7126f16",
+      "agentDigest": "0xe72f87da3b72cbff98bdb59ba8188829a5c7d4e49653b6574985497d9f93a7a2",
+      "signature": {
+        "r": "0x69672b0961a9577246fc90d5d9830ac28fb85cd93c74e2ed3ba691fe0587999b",
+        "s": "0x4704b52ddab070325d0126c6b09e9083a96cc2c5d03b303d931e82ef273ca3f1",
+        "v": 28
+      }
+    },
+    {
+      "name": "GTC buy at 0.0123456, under $1 (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {},
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.0123456",
+          "amount": "10",
+          "timeInForce": "GTC",
+          "skipMinNotionalCheck": true
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.0123456",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.01235",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000039,
+      "vaultAddress": null,
+      "actionHash": "0x85d08a98d2e2a540cb336e458349248d6f9d6a73161c61b48ee3302686a805f4",
+      "agentDigest": "0x507978ab0dd440b64c20420728ec1d36f282c0313b856867a99a4fad6e1e733a",
+      "signature": {
+        "r": "0xf914eb1aec25898ef468dec584b322626dff7e2160596fefc865b6a119f40475",
+        "s": "0x13f18a19faf22c460d7e8e15c3369b28db631c15dd19b76ca4871ea480a893a0",
+        "v": 27
+      }
+    },
+    {
+      "name": "GTC buy at 0.00123456, under $1 (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {},
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14800",
+          "side": "buy",
+          "type": "limit",
+          "price": "0.00123456",
+          "amount": "10",
+          "timeInForce": "GTC",
+          "skipMinNotionalCheck": true
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014800,
+            "isBuy": true,
+            "price": "0.00123456",
+            "size": "10",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014800,
+            "b": true,
+            "p": "0.00123",
+            "s": "10",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000040,
+      "vaultAddress": null,
+      "actionHash": "0xe1fadc092be1d21eb2a7d7b627f4ae65bb536e57420bd81c1be731e5eee68da8",
+      "agentDigest": "0xd675cf81357660ec59316cad59b44f7d215cfdf93a674e783227a5c2695b3fa8",
+      "signature": {
+        "r": "0xb41ea310e3fcf291e6a4d135554cb7d38563979e882563a8280977f1ecfeb460",
+        "s": "0x501a9e91a1c9f08eeb845e669e87b6f2b3dcafae03e0e1a1c3f73e9c0af6633e",
+        "v": 27
+      }
+    },
+    {
+      "name": "GTC sell at 0.999995, rounds to 1 (testnet)",
+      "signedBy": "agent",
+      "isMainnet": false,
+      "input": {
+        "call": "trading.placeOrder",
+        "adapter": {},
+        "params": {
+          "marketId": "1480",
+          "outcome": "#14801",
+          "side": "sell",
+          "type": "limit",
+          "price": "0.999995",
+          "amount": "5",
+          "timeInForce": "GTC"
+        }
+      },
+      "coreInput": {
+        "kind": "order",
+        "orders": [
+          {
+            "asset": 100014801,
+            "isBuy": false,
+            "price": "0.999995",
+            "size": "5",
+            "reduceOnly": false,
+            "tif": "Gtc"
+          }
+        ]
+      },
+      "action": {
+        "type": "order",
+        "orders": [
+          {
+            "a": 100014801,
+            "b": false,
+            "p": "1",
+            "s": "5",
+            "r": false,
+            "t": {
+              "limit": {
+                "tif": "Gtc"
+              }
+            }
+          }
+        ],
+        "grouping": "na"
+      },
+      "nonce": 1794400000041,
+      "vaultAddress": null,
+      "actionHash": "0x041f87a7399459d289051e8b4ff8edcdb0a33a2dd8b1f55e49a2b73b49c43f72",
+      "agentDigest": "0x0b21f0623b8c7b77a57c6346454ac6938c7ac890641b5bbbffafce1f0b7497f4",
+      "signature": {
+        "r": "0x1689dc4f7c0542a412a88a2ef50bd8e81e71c6401b306316cb66f6ad8d256b87",
+        "s": "0x39634b00cc1595043d638afc19fcc95b7542d0597fa71e0060750604b154a888",
+        "v": 27
+      }
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+[package]
+name = "outcome-hip4-uniffi"
+version = "0.1.0"
+description = "Swift and Kotlin bindings for the HIP-4 trading actions and the agent-key signer, through UniFFI"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "../../README.md"
+publish = false
+
+[lib]
+name = "outcome_hip4_uniffi"
+crate-type = ["staticlib", "cdylib", "lib"]
+
+# The workspace's lint table, restated so this crate owns it: `tests/lint_table.rs` checks it
+# equals the workspace's except `unsafe_code`, the one line a binding crate may need to relax
+# for generated scaffolding. UniFFI 0.33.0's proc-macro output builds under `forbid`, so it
+# stays `forbid` here too.
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+
+[dependencies]
+outcome-hip4-signing = { version = "0.1.0", path = "../../signing" }
+outcome-hip4-trading = { version = "0.1.0", path = "../../trading" }
+outcome-hip4-signer = { version = "0.1.0", path = "../../signer" }
+alloy-primitives.workspace = true
+serde.workspace = true
+# Not the workspace entry, which turns `preserve_order` on for the HTTP client: no code here
+# depends on the order of a JSON object's keys (the strict reader compares values, which
+# ignores it), so the feature stays out of the phone library.
+serde_json = "1"
+thiserror.workspace = true
+# Proc-macro scaffolding only: no `build` (no UDL), no `cli`, no `cargo-metadata`.
+uniffi = { workspace = true, features = ["macro-scaffolding"] }
+
+[dev-dependencies]
+toml = "1"
