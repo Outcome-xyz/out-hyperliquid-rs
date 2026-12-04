@@ -36,10 +36,9 @@ fn original_indices_and_network_survive_filtering() {
         Err(RegistryError::UnknownDex)
     );
     let empty = from_value(json!({"universe": []})).unwrap();
-    assert!(
-        instruments(Chain::Testnet, "xyz", &dexs, &empty)
-            .unwrap()
-            .is_empty()
+    assert_eq!(
+        instruments(Chain::Testnet, "xyz", &dexs, &empty),
+        Ok(Vec::new())
     );
     let duplicate = from_value::<Vec<_>>(json!([null, {"name":"xyz"}, {"name":"xyz"}])).unwrap();
     assert_eq!(
