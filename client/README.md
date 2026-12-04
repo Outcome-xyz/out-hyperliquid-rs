@@ -78,10 +78,13 @@ Batch calls sign one request and return a result per input, in input order. Some
 | Error | Meaning |
 | --- | --- |
 | `InvalidOrder`, `InvalidBuilder`, `InvalidAction`, `Signing`, `Signer` | Nothing was sent |
+| `NotSent { nonce, .. }` | Request construction failed or the connection could not be opened. No signed request was written. |
 | `Rejected` | The exchange refused the request |
 | `Unconfirmed { nonce, .. }` | The request may have landed. Check by client order ID, open orders or metadata before sending another. |
 
-The client never retries a signed request and never follows redirects.
+The client never retries a signed request and never follows redirects. A gateway error such as HTTP 502 or 429 leaves the submission unconfirmed even if its body reports a rejection.
+
+When updating from an earlier revision, add a fallback arm to exhaustive matches on `ExchangeError` and `read::Error`. Both enums are now non-exhaustive. Read timeouts have their own `read::Error::Timeout` variant.
 
 ## Streaming (`ws` feature)
 
