@@ -43,7 +43,7 @@ The bindings borrow the key for the call. Wiping the app buffer does not erase o
 
 ### Bindings and builds
 
-Build the phone crate with `-p outcome-hip4-uniffi`. A workspace-wide build also selects the [binding generator](uniffi-bindgen) and unifies its tooling dependencies. `just mobile::tree-check` checks the phone targets for network and generator dependencies. After changing exported APIs or their doc comments, run `just mobile::bindings`. `just mobile::bindings-check` compares generated files with the checked-in Swift and Kotlin sources.
+Build the phone crate with `-p outcome-hip4-uniffi`. A workspace-wide build also selects the [binding generator](uniffi-bindgen) and unifies its tooling dependencies. `just mobile::tree-check` checks the phone targets for network and generator dependencies, and for date crates (chrono, iana-time-zone, core-foundation-sys, android_system_properties, android-tzdata), which come only with outcome-hip4's `templates` feature. After changing exported APIs or their doc comments, run `just mobile::bindings`. `just mobile::bindings-check` compares generated files with the checked-in Swift and Kotlin sources.
 
 | Platform | Prerequisites | Build and test from the repository root |
 | --- | --- | --- |

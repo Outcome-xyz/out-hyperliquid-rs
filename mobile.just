@@ -9,6 +9,11 @@ tree-check:
     # runtime, the HTTP stack, TLS) stay out of it. The bare root build is not searched for
     # these, since the SDK crates enable HTTP by default.
     network_re='^(reqwest|tokio|tokio-rustls|tokio-tungstenite|hyper|hyper-util|hyper-rustls|h2|rustls|rustls-webpki|webpki-roots|ring|mio|socket2) '
+    # Nor does it read dates: template parsing and event discovery (outcome-hip4's `templates`
+    # feature) stay out, and with them chrono and the platform time-zone readers under it.
+    # Checked for `-p outcome-hip4-uniffi` only, as the phone builds run: a bare root build
+    # unifies the SDK's default features, `templates` among them.
+    time_re='^(chrono|iana-time-zone|iana-time-zone-haiku|core-foundation-sys|android_system_properties|android-tzdata) '
     # Each tree is captured before it is searched, so a failing `cargo tree` stops the
     # recipe (set -e) instead of reading as an empty, clean tree.
     leaks() {
@@ -33,6 +38,13 @@ tree-check:
         failed=1
       else
         print "ok       outcome-hip4-uniffi on ${target} links no HTTP client, runtime or TLS"
+      fi
+      dates=$(leaks "$time_re" -p outcome-hip4-uniffi --target "$target")
+      if [[ -n "$dates" ]]; then
+        print -u2 "leaked   outcome-hip4-uniffi links on ${target}: ${dates//$'\n'/, }"
+        failed=1
+      else
+        print "ok       outcome-hip4-uniffi on ${target} links no chrono or time-zone crates"
       fi
     done
     # A bare `cargo build --target ...` at the root builds the default members together;
