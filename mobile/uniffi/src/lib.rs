@@ -343,6 +343,28 @@ fn to_json<T: serde::Serialize>(action: &T) -> Result<String, CoreError> {
     })
 }
 
+/// Builds new orders with Outcome's network-specific builder and SDK sub-builder at zero builder fee.
+/// Use the same network when signing. For custom or untagged orders, use
+/// `build_order_action_with_builder`.
+///
+/// # Errors
+///
+/// Returns an input error for an invalid order or an oversized batch.
+#[uniffi::export]
+pub fn build_order_action(orders: &[OrderInput], network: Network) -> Result<String, CoreError> {
+    let sub = SubBuilder::new(
+        trading::OUTCOME_SUB_BUILDER,
+        trading::OUTCOME_SUB_BUILDER_SHARE,
+    )?;
+    let builder = Builder::new(
+        trading::outcome_builder_address(network.into()),
+        trading::DEFAULT_BUILDER_FEE,
+        vec![sub],
+    )?;
+    cap(orders.iter().flat_map(order_texts))?;
+    order_json(orders, Some(builder))
+}
+
 /// Builds an `order` action (grouping `"na"`) and returns its wire JSON.
 ///
 /// Prices and sizes must already be in wire form: format price text with
@@ -354,7 +376,7 @@ fn to_json<T: serde::Serialize>(action: &T) -> Result<String, CoreError> {
 /// if the list is empty, or a price, size, asset id, client order id, builder address or
 /// sub-builder list is refused.
 #[uniffi::export]
-pub fn build_order_action(
+pub fn build_order_action_with_builder(
     orders: &[OrderInput],
     builder: Option<BuilderInput>,
 ) -> Result<String, CoreError> {
@@ -362,8 +384,11 @@ pub fn build_order_action(
         .iter()
         .flat_map(order_texts)
         .chain(builder.iter().flat_map(builder_texts)))?;
+    order_json(orders, builder.map(|b| self::builder(&b)).transpose()?)
+}
+
+fn order_json(orders: &[OrderInput], builder: Option<Builder>) -> Result<String, CoreError> {
     let orders = orders.iter().map(order).collect::<Result<_, _>>()?;
-    let builder = builder.map(|b| self::builder(&b)).transpose()?;
     to_json(&OrderAction::new(orders, builder)?)
 }
 

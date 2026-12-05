@@ -1,18 +1,7 @@
 //! Builder fee routing for order placement.
 use super::{Address, ExchangeClient, ExchangeError, Serialize, Value, json};
-use alloy_primitives::address;
+use crate::actions::{self, DEFAULT_BUILDER_FEE, OUTCOME_SUB_BUILDER, OUTCOME_SUB_BUILDER_SHARE};
 use outcome_hip::signing::{Chain, LowerAddress};
-
-/// Outcome's mainnet builder address for HIP-4 orders.
-pub const MAINNET_OUTCOME_BUILDER: Address = address!("ab5dbc057628bc18523c4cdfc0e1e2ebdbecb704");
-/// Outcome's testnet builder address for HIP-4 orders.
-pub const TESTNET_OUTCOME_BUILDER: Address = address!("6967d7acd1ec5f210e9590666498e0cc5d13a843");
-/// SDK attribution address on mainnet and testnet.
-pub const OUTCOME_SUB_BUILDER: Address = address!("51feebc79641338fd7250eb1c7dec610c99a46df");
-/// SDK share in thousandths of one percent of the builder fee.
-pub const OUTCOME_SUB_BUILDER_SHARE: u32 = 1;
-/// Default builder fee in tenths of a basis point.
-pub const DEFAULT_BUILDER_FEE: u32 = 0;
 
 /// One order-level builder and its optional split of collected fees.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -33,12 +22,8 @@ impl BuilderFee {
     /// The client default for new orders on this network: Outcome with zero builder fee.
     #[must_use]
     pub fn outcome(chain: Chain) -> Self {
-        let address = match chain {
-            Chain::Mainnet => MAINNET_OUTCOME_BUILDER,
-            Chain::Testnet => TESTNET_OUTCOME_BUILDER,
-        };
         Self {
-            b: LowerAddress(address),
+            b: LowerAddress(actions::outcome_builder_address(chain)),
             f: DEFAULT_BUILDER_FEE,
             s: vec![Split {
                 b: LowerAddress(OUTCOME_SUB_BUILDER),

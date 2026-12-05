@@ -24,7 +24,9 @@ Import `xyz.outcome.hip4`. The library targets API 28 and later. The ABI filter 
 
 ## Sign an agent action
 
-Pass wire JSON from an action builder, a fresh nonce, the network and an approved agent’s 32-byte secp256k1 key. `signAgentAction` accepts order, cancel, modify, set-referrer and agent-set-abstraction actions up to 256 KiB. It signs with no vault or expiry. For orders, supply the builder explicitly or omit it. The Rust HTTP client supplies Outcome’s zero-fee builder configuration automatically. For the addresses to pass from mobile, see [builder and sub-builder codes](../README.md#builder-and-sub-builder-codes). Wallet approvals require the account wallet to sign their typed data separately.
+Pass wire JSON from an action builder, a fresh nonce, the network and an approved agent’s 32-byte secp256k1 key. `signAgentAction` accepts order, cancel, modify, set-referrer and agent-set-abstraction actions up to 256 KiB. It signs with no vault or expiry. Wallet approvals require the account wallet to sign their typed data separately.
+
+For new orders, call `buildOrderAction(orders: orders, network: .testnet)` in Swift or `buildOrderAction(orders, Network.TESTNET)` in Kotlin and sign for the same network. Like the Rust client, this includes Outcome’s builder and the SDK sub-builder at a 0% builder fee. For a custom builder or to omit attribution, use `buildOrderActionWithBuilder` with a builder or `nil` / `null`. This explicit method replaces the v0.1.0 builder-argument form. See [builder and sub-builder codes](../README.md#builder-and-sub-builder-codes).
 
 In Swift, pass a mutable `Data` buffer and clear it after the synchronous call. In Kotlin, pass a **direct** `ByteBuffer`. Its bytes between `position()` and `limit()` must contain exactly the key. A heap buffer raises `IllegalArgumentException`; an invalid scalar raises an SDK invalid-key error. Keep the buffer reachable until the call returns and wipe it even on failure. For example, given an `actionJson`, `nonce` and an exclusively owned `key` buffer positioned for reading:
 

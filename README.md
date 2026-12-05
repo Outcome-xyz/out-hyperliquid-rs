@@ -133,7 +133,7 @@ For a runnable place–modify–cancel example, use [`just testnet::orders OWNER
 
 ### Builder and sub-builder codes
 
-By default, `ExchangeClient` tags new HIP-4 orders with Outcome’s builder code and a sub-builder code that identifies orders from this Rust SDK. The **default builder fee is 0%** on both networks. Standard Hyperliquid trading fees still apply.
+By default, the Rust `ExchangeClient` and mobile `buildOrderAction` tag new HIP-4 orders with Outcome’s builder code and a sub-builder code that identifies orders from this Rust SDK. The **default builder fee is 0%** on both networks. Standard Hyperliquid trading fees still apply.
 
 | Code | Network | Address |
 | --- | --- | --- |
