@@ -17,6 +17,7 @@ keywords = ["hyperliquid", "hip4", "prediction-markets", "sdk"]
 categories = ["api-bindings", "cryptography::cryptocurrencies"]
 
 [workspace.dependencies]
+zeroize = "1"
 alloy-primitives = { version = "1", default-features = false }
 alloy-sol-types = { version = "1", default-features = false }
 rmp-serde = "1"

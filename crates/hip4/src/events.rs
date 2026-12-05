@@ -106,6 +106,11 @@ impl Default for EventQuery<'_> {
 pub struct EventCatalog(Vec<Event>);
 
 impl EventCatalog {
+    #[cfg(feature = "http")]
+    pub(crate) fn into_events(self) -> Vec<Event> {
+        self.0
+    }
+
     /// Group questions first, then unclaimed standalone outcomes, preserving metadata order.
     #[must_use]
     pub fn from_snapshot(meta: &OutcomeMeta, templates: &[Template]) -> Self {
@@ -113,10 +118,13 @@ impl EventCatalog {
         let mut claimed = HashSet::new();
         let mut events = Vec::new();
         for q in &meta.questions {
-            let ids = q.all_outcomes();
-            claimed.extend(ids.iter().copied());
-            let markets = ids
+            let markets = q
+                .named_outcomes
                 .iter()
+                .chain(&q.fallback_outcome)
+                .inspect(|id| {
+                    claimed.insert(**id);
+                })
                 .filter_map(|id| outcomes.get(id))
                 .map(|o| market(o, templates, Some(o.outcome) == q.fallback_outcome))
                 .collect();
@@ -127,7 +135,10 @@ impl EventCatalog {
                     .title(&q.name),
                 description: q.description.clone(),
                 category: Category::Custom,
-                active: !q.unsettled().is_empty(),
+                active: q
+                    .named_outcomes
+                    .iter()
+                    .any(|id| !q.settled_named_outcomes.contains(id)),
                 markets,
             });
         }

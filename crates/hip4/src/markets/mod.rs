@@ -1,8 +1,9 @@
 //! Classifying live outcomes into standalone markets and question groups.
 
-use std::collections::{BTreeMap, BTreeSet};
+mod meta;
+pub use meta::{DeployerEntry, Outcome, OutcomeMeta, Question, SideSpec};
 
-use crate::{Outcome, OutcomeMeta, Question};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A question and its live outcomes: the fallback first, then the named outcomes in order.
 #[derive(Debug, Clone)]

@@ -1,5 +1,6 @@
 //! Opt-in HIP-4 testnet order lifecycle. See TESTNET.md for inputs and recovery.
 use alloy_primitives::{Address, B128};
+use anyhow::{Context as _, Result, bail};
 use bigdecimal::{BigDecimal, ToPrimitive};
 use outcome_hip4::{
     ExchangeClient, network,
@@ -16,9 +17,6 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-
-type Error = Box<dyn std::error::Error + Send + Sync>;
-type Result<T> = std::result::Result<T, Error>;
 
 struct Order {
     cloid: B128,
@@ -70,9 +68,7 @@ impl Run {
                         || row.order.limit_px.parse::<BigDecimal>()? != order.price
                         || row.order.orig_sz.parse::<BigDecimal>()? != self.shares.get()
                     {
-                        return Err(
-                            format!("unexpected order terms for {}: {row:?}", order.cloid).into(),
-                        );
+                        bail!("unexpected order terms for {}: {row:?}", order.cloid);
                     }
                     if wanted.is_none() {
                         return Ok(row);
@@ -80,17 +76,13 @@ impl Run {
                     if row.status == "filled"
                         || row.order.sz.parse::<BigDecimal>()? != self.shares.get()
                     {
-                        return Err(format!("fill detected for {}: {row:?}", order.cloid).into());
+                        bail!("fill detected for {}: {row:?}", order.cloid);
                     }
                     if wanted == Some(row.status.as_str()) {
                         return Ok(row);
                     }
                     if row.status != "open" {
-                        return Err(format!(
-                            "unexpected status for {}: {}",
-                            order.cloid, row.status
-                        )
-                        .into());
+                        bail!("unexpected status for {}: {}", order.cloid, row.status);
                     }
                     row.status
                 }
@@ -98,11 +90,10 @@ impl Run {
                 Err(error) => error.to_string(),
             };
             if Instant::now() >= deadline {
-                return Err(format!(
+                bail!(
                     "{} unresolved (last observation: {observed}); reconcile by ID",
                     order.cloid
-                )
-                .into());
+                );
             }
             thread::sleep(Duration::from_millis(500));
         }
@@ -136,9 +127,7 @@ impl Run {
         let acknowledged = resting_oid(&receipt?)?;
         let open = self.wait(first, Some("open"))?;
         if open.order.oid != acknowledged {
-            return Err(
-                "placement receipt and account status disagree on exchange order ID".into(),
-            );
+            bail!("placement receipt and account status disagree on exchange order ID");
         }
         println!("Verified original open: {}", first.cloid);
         let result = self.exchange.modify_order(
@@ -153,9 +142,7 @@ impl Run {
         let replacement_oid = result?.as_ref().map(resting_oid).transpose()?;
         let open = self.wait(replacement, Some("open"))?;
         if replacement_oid.is_some_and(|oid| oid != open.order.oid) {
-            return Err(
-                "amendment receipt and account status disagree on exchange order ID".into(),
-            );
+            bail!("amendment receipt and account status disagree on exchange order ID");
         }
         self.wait(first, Some("canceled"))?;
         println!("Verified replacement open: {}", replacement.cloid);
@@ -175,9 +162,7 @@ impl Run {
                 break;
             };
             if Instant::now() >= deadline {
-                return Err(
-                    format!("order {} still listed in account open orders", row.oid).into(),
-                );
+                bail!("order {} still listed in account open orders", row.oid);
             }
             thread::sleep(Duration::from_millis(500));
         }
@@ -198,7 +183,7 @@ impl Run {
             let deadline = Instant::now() + Duration::from_secs(12);
             while row.status == "open" {
                 if Instant::now() >= deadline {
-                    return Err("still open after cancellation; inspect manually".into());
+                    bail!("still open after cancellation; inspect manually");
                 }
                 thread::sleep(Duration::from_millis(500));
                 row = self.wait(order, None)?;
@@ -216,21 +201,21 @@ fn resting_oid(receipt: &OrderReceipt) -> Result<u64> {
     if let OrderReceipt::Resting { oid } = receipt {
         return Ok(*oid);
     }
-    Err(format!("fill detected: {receipt:?}").into())
+    bail!("fill detected: {receipt:?}")
 }
 
 fn budget(orders: &[Order; 2], shares: NonZeroU64, max: &str) -> Result<BigDecimal> {
     // Plain decimal only: reject exponent inputs before arbitrary-precision arithmetic.
     if max.len() > 40 || !max.bytes().all(|c| c.is_ascii_digit() || c == b'.') {
-        return Err("invalid max notional".into());
+        bail!("invalid max notional");
     }
     let max: BigDecimal = max.parse()?;
     if orders[0].price == orders[1].price {
-        return Err("replacement price must differ".into());
+        bail!("replacement price must differ");
     }
     let worst = (&orders[0].price + &orders[1].price) * BigDecimal::from(shares.get());
     if worst > max {
-        return Err(format!("combined order notional {worst} exceeds cap {max}").into());
+        bail!("combined order notional {worst} exceeds cap {max}");
     }
     Ok(worst)
 }
@@ -245,10 +230,7 @@ fn check_balance(
         None => BigDecimal::from(0),
     };
     if &available < needed {
-        return Err(format!(
-            "insufficient spot {quote}: available {available}, need {needed} before fees"
-        )
-        .into());
+        bail!("insufficient spot {quote}: available {available}, need {needed} before fees");
     }
     println!("Spendable {quote}: {available}; larger buy requires {needed} before fees");
     Ok(())
@@ -264,15 +246,13 @@ fn verify_agent(info: &InfoClient, agent: Address, account: Address) -> Result<(
         .and_then(|v| v.as_str())
         .and_then(|s| s.parse::<Address>().ok());
     if role["role"] != "agent" || owner != Some(account) {
-        return Err(
-            format!("testnet agent {agent:#x} is not registered to account {account:#x}").into(),
-        );
+        bail!("testnet agent {agent:#x} is not registered to account {account:#x}");
     }
     Ok(())
 }
 
 fn required(name: &str) -> Result<String> {
-    env::var(name).map_err(|_| format!("set {name} (see TESTNET.md)").into())
+    env::var(name).with_context(|| format!("set {name} (see TESTNET.md)"))
 }
 
 struct Terms {
@@ -285,12 +265,12 @@ struct Terms {
 fn from_ask(outcome: u64, side: Side, ask: &str) -> Result<Option<Terms>> {
     let ask: BigDecimal = ask.parse()?;
     if ask <= 0 || ask >= 1 {
-        return Err("invalid outcome ask".into());
+        bail!("invalid outcome ask");
     }
     // Half the ask, rounded down to a five-decimal tick.
     let ticks = (ask * BigDecimal::from(50_000))
         .to_u64()
-        .ok_or("invalid ask ticks")?;
+        .context("invalid ask ticks")?;
     if ticks < 2 {
         return Ok(None);
     }
@@ -315,12 +295,12 @@ fn terms(info: &InfoClient, meta: &outcome_hip4::OutcomeMeta) -> Result<Terms> {
     if overrides.iter().any(|key| env::var_os(key).is_some()) {
         let outcome = required(overrides[0])?.parse()?;
         if meta.outcome(outcome).is_none() {
-            return Err("outcome is not live on testnet".into());
+            bail!("outcome is not live on testnet");
         }
         let side = match required(overrides[1])?.as_str() {
             "first" => Side::First,
             "second" => Side::Second,
-            _ => return Err("side must be first or second".into()),
+            _ => bail!("side must be first or second"),
         };
         return Ok(Terms {
             outcome,
@@ -343,10 +323,9 @@ fn terms(info: &InfoClient, meta: &outcome_hip4::OutcomeMeta) -> Result<Terms> {
             }
         }
     }
-    Err("no live quoted outcome with room for two post-only buys".into())
+    bail!("no live quoted outcome with room for two post-only buys")
 }
 
-#[path = "testnet_trade/fill.rs"]
 mod fill;
 
 fn main() -> Result<()> {
@@ -354,14 +333,22 @@ fn main() -> Result<()> {
     let (address, with_fill) = match args.as_slice() {
         [address] => (address, false),
         [address, mode] if mode.is_empty() || mode == "fill" => (address, mode == "fill"),
-        _ => return Err("usage: testnet_trade OWNER_ADDRESS [fill]".into()),
+        _ => bail!("usage: testnet_trade OWNER_ADDRESS [fill]"),
     };
     execute(address.parse()?, with_fill)
 }
 
+fn agent_signer() -> Result<LocalSigner> {
+    let path = required("HL_TESTNET_AGENT_KEY_FILE")?;
+    let key = zeroize::Zeroizing::new(
+        fs::read_to_string(&path)
+            .with_context(|| format!("could not read agent key file {path}"))?,
+    );
+    LocalSigner::from_hex(&key).context("invalid testnet agent key")
+}
+
 fn execute(account: Address, with_fill: bool) -> Result<()> {
-    let signer =
-        LocalSigner::from_hex(&fs::read_to_string(required("HL_TESTNET_AGENT_KEY_FILE")?)?)?;
+    let signer = agent_signer()?;
     let info =
         InfoClient::new(network::info_url(Chain::Testnet))?.with_timeout(Duration::from_secs(5))?;
     verify_agent(&info, signer.address(), account)?;
@@ -388,25 +375,25 @@ fn execute(account: Address, with_fill: bool) -> Result<()> {
     let worst = budget(&orders, shares, &max)?;
     let quote = meta
         .outcome(outcome)
-        .ok_or("missing selected outcome")?
+        .context("missing selected outcome")?
         .quote_token
         .as_deref()
         .unwrap_or("USDH");
     let needed = std::cmp::max(&orders[0].price, &orders[1].price) * BigDecimal::from(shares.get());
     check_balance(&info.spot_balances(account)?, quote, &needed)?;
     let coin = side_coin(outcome, side);
-    let book = info.book(&coin)?.ok_or("testnet side has no book")?;
+    let book = info.book(&coin)?.context("testnet side has no book")?;
     let ask = book.levels[1]
         .first()
-        .ok_or("no current ask")?
+        .context("no current ask")?
         .px
         .parse::<BigDecimal>()?;
     if orders.iter().any(|o| o.price >= ask) {
-        return Err("a buy price crosses the current ask".into());
+        bail!("a buy price crosses the current ask");
     }
     for order in &orders {
         if info.order_status(account, order.cloid)?.is_some() {
-            return Err("client ID already exists".into());
+            bail!("client ID already exists");
         }
     }
     let run = Run {
@@ -419,9 +406,11 @@ fn execute(account: Address, with_fill: bool) -> Result<()> {
         nonces: NonceCounter::new(),
     };
     let dir = Path::new(".testnet-runs");
-    fs::create_dir_all(dir)?;
+    fs::create_dir_all(dir)
+        .with_context(|| format!("could not create recovery directory {}", dir.display()))?;
     let path = dir.join(format!("{:#x}.json", orders[0].cloid));
-    let mut journal = fs::File::create_new(&path)?;
+    let mut journal = fs::File::create_new(&path)
+        .with_context(|| format!("could not create recovery record {}", path.display()))?;
     let record = json!({
         "network": "testnet",
         "account": format!("{account:#x}"),
@@ -460,5 +449,4 @@ fn execute(account: Address, with_fill: bool) -> Result<()> {
 }
 
 #[cfg(test)]
-#[path = "testnet_trade/tests.rs"]
 mod tests;

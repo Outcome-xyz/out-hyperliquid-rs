@@ -601,3 +601,26 @@ fn every_text_input_is_capped() {
         "sub-builder address",
     );
 }
+
+#[test]
+fn cancel_batch_output_fits_the_signing_budget() {
+    let cancel = CancelInput {
+        asset: 100_014_800,
+        oid: u64::MAX,
+    };
+    let one = build_cancel_action(&[cancel]).unwrap();
+    let two = build_cancel_action(&[cancel, cancel]).unwrap();
+    let step = two.len() - one.len();
+    let largest = 1 + (MAX_INPUT_BYTES - one.len()) / step;
+    let batch = vec![cancel; largest + 1];
+    let json = build_cancel_action(&batch[..largest]).unwrap();
+    sign_agent_action(&json, 1, Network::Testnet, &AGENT_KEY).unwrap();
+    assert!(matches!(
+        build_cancel_action(&batch),
+        Err(CoreError::InputTooLarge { .. })
+    ));
+    assert!(matches!(
+        build_cancel_action(&vec![cancel; MAX_INPUT_BYTES / 13 + 1]),
+        Err(CoreError::InputTooLarge { .. })
+    ));
+}

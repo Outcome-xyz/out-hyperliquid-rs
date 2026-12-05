@@ -1,6 +1,6 @@
 //! Account history and marked outcome positions.
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -10,10 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Balance, Error, Fill, InfoClient};
-use crate::{
-    OutcomeMeta,
-    events::{EventCatalog, EventQuery},
-};
+use crate::{OutcomeMeta, events::EventCatalog};
 
 /// One non-funding ledger event. Delta fields depend on the exchange's event type.
 #[derive(Debug, Deserialize, Serialize)]
@@ -118,37 +115,74 @@ fn fixed(d: &BigDecimal) -> String {
         .to_plain_string()
 }
 
+/// Reusable metadata for marking HIP-4 positions. Keep one cache per network.
+#[derive(Default, Debug)]
+pub struct PositionCache {
+    snapshot: PositionSnapshot,
+    missing: HashSet<u64>,
+}
+
+#[derive(Debug, Default)]
+struct PositionSnapshot {
+    raw: HashMap<u64, crate::Outcome>,
+    events: Vec<crate::events::Event>,
+    markets: HashMap<u64, (usize, usize)>,
+}
+
+impl PositionSnapshot {
+    fn new(meta: OutcomeMeta, templates: &[crate::Template]) -> Self {
+        let events = EventCatalog::from_snapshot(&meta, templates).into_events();
+        let markets = events
+            .iter()
+            .enumerate()
+            .flat_map(|(i, event)| {
+                event
+                    .markets
+                    .iter()
+                    .enumerate()
+                    .map(move |(j, market)| (market.outcome, (i, j)))
+            })
+            .collect();
+        Self {
+            raw: meta.outcomes.into_iter().map(|o| (o.outcome, o)).collect(),
+            events,
+            markets,
+        }
+    }
+}
+
+impl PositionCache {
+    /// Reload metadata and templates. A failed refresh preserves the previous snapshot.
+    /// # Errors
+    /// Returns transport and decode errors.
+    pub fn refresh(&mut self, info: &InfoClient) -> Result<(), Error> {
+        self.snapshot = PositionSnapshot::new(info.outcome_meta()?, &info.templates()?);
+        self.missing.clear();
+        Ok(())
+    }
+}
+
 fn marked_positions(
-    balances: Vec<Balance>,
+    balances: Vec<(Balance, BigDecimal)>,
     mids: &HashMap<String, String>,
-    meta: &OutcomeMeta,
-    catalog: &EventCatalog,
+    snapshot: &PositionSnapshot,
 ) -> Result<Vec<Position>, Error> {
-    let names: HashMap<_, _> = catalog
-        .list(EventQuery {
-            limit: usize::MAX,
-            ..EventQuery::default()
-        })
-        .flat_map(|e| e.markets.iter().map(move |m| (m.outcome, (e, m))))
-        .collect();
-    let raw: HashMap<_, _> = meta.outcomes.iter().map(|o| (o.outcome, o)).collect();
     let mut positions = Vec::new();
-    for b in balances {
+    for (b, shares) in balances {
         let Some((id, side)) = instrument(&b.coin) else {
             continue;
         };
-        let shares = decimal(&b.total)?;
-        if shares == 0 {
-            continue;
-        }
         let entry = decimal(&b.entry_ntl)?;
         let mid_coin = b.coin.strip_prefix('+').map(|s| format!("#{s}"));
         let current_price = mids
             .get(mid_coin.as_deref().unwrap_or(&b.coin))
             .map_or("0", String::as_str);
         let pnl = decimal(current_price)? * &shares - &entry;
-        let names = names.get(&id);
-        let raw = raw.get(&id);
+        let names = snapshot.markets.get(&id).map(|&(i, j)| {
+            let event = &snapshot.events[i];
+            (event, &event.markets[j])
+        });
+        let raw = snapshot.raw.get(&id);
         let fallback = || side.map_or_else(|| b.coin.clone(), |i| format!("Side {i}"));
         let outcome_name = side
             .and_then(|i| raw?.side_specs.get(i))
@@ -251,11 +285,46 @@ impl InfoClient {
     /// # Errors
     /// Returns transport, decoding and decimal errors. Reads are separate exchange snapshots.
     pub fn positions(&self, user: Address) -> Result<Vec<Position>, Error> {
-        let balances = self.spot_balances(user)?;
+        self.positions_with_cache(user, &mut PositionCache::default())
+    }
+
+    /// Fetch current balances and mids, reusing cached market names and templates.
+    /// Newly held unknown IDs trigger one metadata refresh. Call [`PositionCache::refresh`]
+    /// to pick up name changes or retry a still-held ID missing from exchange metadata.
+    /// # Errors
+    /// Returns transport, decoding and decimal errors.
+    pub fn positions_with_cache(
+        &self,
+        user: Address,
+        cache: &mut PositionCache,
+    ) -> Result<Vec<Position>, Error> {
+        let mut balances = Vec::new();
+        let mut held = HashSet::new();
+        for balance in self.spot_balances(user)? {
+            if let Some((id, _)) = instrument(&balance.coin) {
+                let shares = decimal(&balance.total)?;
+                if shares != 0 {
+                    held.insert(id);
+                    balances.push((balance, shares));
+                }
+            }
+        }
+        cache.missing.retain(|id| held.contains(id));
+        if balances.is_empty() {
+            return Ok(Vec::new());
+        }
         let mids = self.all_mids()?;
-        let meta = self.outcome_meta()?;
-        let catalog = EventCatalog::from_snapshot(&meta, &self.templates()?);
-        marked_positions(balances, &mids, &meta, &catalog)
+        if held
+            .iter()
+            .any(|id| !cache.snapshot.raw.contains_key(id) && !cache.missing.contains(id))
+        {
+            cache.refresh(self)?;
+        }
+        let snapshot = &cache.snapshot;
+        cache
+            .missing
+            .extend(held.into_iter().filter(|id| !snapshot.raw.contains_key(id)));
+        marked_positions(balances, &mids, snapshot)
     }
 
     /// Pull-based blocking position updates. The first call to next fetches immediately.
@@ -265,12 +334,13 @@ impl InfoClient {
         &self,
         user: Address,
     ) -> impl Iterator<Item = Result<Vec<Position>, Error>> + '_ {
+        let mut cache = PositionCache::default();
         let mut finished: Option<Instant> = None;
         std::iter::from_fn(move || {
             if let Some(t) = finished {
                 std::thread::sleep(Duration::from_secs(10).saturating_sub(t.elapsed()));
             }
-            let value = self.positions(user);
+            let value = self.positions_with_cache(user, &mut cache);
             finished = Some(Instant::now());
             Some(value)
         })

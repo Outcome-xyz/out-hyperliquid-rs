@@ -208,11 +208,10 @@ pub enum CoreError {
         /// The action's `type`.
         kind: String,
     },
-    /// Text longer than `MAX_INPUT_BYTES` (256 KiB) in one call, all string arguments and
-    /// record fields together.
+    /// Input text or encoded action exceeds the 256 KiB budget.
     #[error("input is {len} bytes; the limit is {max}")]
     InputTooLarge {
-        /// The text given, in bytes.
+        /// Input bytes or the first known lower bound on encoded action size.
         len: u64,
         /// The limit, in bytes.
         max: u64,
@@ -237,13 +236,7 @@ fn cap<'a>(texts: impl IntoIterator<Item = &'a str>) -> Result<(), CoreError> {
         .into_iter()
         .map(str::len)
         .fold(0usize, usize::saturating_add);
-    if len > MAX_INPUT_BYTES {
-        return Err(CoreError::InputTooLarge {
-            len: len as u64,
-            max: MAX_INPUT_BYTES as u64,
-        });
-    }
-    Ok(())
+    check_size(len)
 }
 
 fn order_texts(input: &OrderInput) -> impl Iterator<Item = &str> {
@@ -320,6 +313,12 @@ fn order(input: &OrderInput) -> Result<Order, CoreError> {
 }
 
 fn builder(input: &BuilderInput) -> Result<Builder, CoreError> {
+    if input.sub_builders.len() > trading::MAX_SUB_BUILDERS {
+        return Err(invalid(format!(
+            "at most {} sub-builders",
+            trading::MAX_SUB_BUILDERS
+        )));
+    }
     let subs = input
         .sub_builders
         .iter()
@@ -337,8 +336,46 @@ fn builder(input: &BuilderInput) -> Result<Builder, CoreError> {
     )?)
 }
 
+// Reject structural overhead even for batches with little or no input text.
+fn check_size(bytes: usize) -> Result<(), CoreError> {
+    if bytes > MAX_INPUT_BYTES {
+        return Err(CoreError::InputTooLarge {
+            len: bytes as u64,
+            max: MAX_INPUT_BYTES as u64,
+        });
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+struct JsonBuffer {
+    bytes: Vec<u8>,
+    attempted: usize,
+}
+
+impl std::io::Write for JsonBuffer {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.attempted = self.bytes.len().saturating_add(data.len());
+        if self.attempted > MAX_INPUT_BYTES {
+            return Err(std::io::ErrorKind::FileTooLarge.into());
+        }
+        self.bytes.extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 fn to_json<T: serde::Serialize>(action: &T) -> Result<String, CoreError> {
-    serde_json::to_string(action).map_err(|e| CoreError::Internal {
+    let mut buffer = JsonBuffer::default();
+    let encoded = serde_json::to_writer(&mut buffer, action);
+    check_size(buffer.attempted)?;
+    encoded.map_err(|e| CoreError::Internal {
+        reason: trim(&e.to_string()),
+    })?;
+    String::from_utf8(buffer.bytes).map_err(|e| CoreError::Internal {
         reason: trim(&e.to_string()),
     })
 }
@@ -388,6 +425,8 @@ pub fn build_order_action_with_builder(
 }
 
 fn order_json(orders: &[OrderInput], builder: Option<Builder>) -> Result<String, CoreError> {
+    // Even the field names and delimiters alone exceed 32 bytes per order.
+    check_size(orders.len().saturating_mul(32))?;
     let orders = orders.iter().map(order).collect::<Result<_, _>>()?;
     to_json(&OrderAction::new(orders, builder)?)
 }
@@ -399,6 +438,7 @@ fn order_json(orders: &[OrderInput], builder: Option<Builder>) -> Result<String,
 /// [`CoreError::InvalidInput`] if the list is empty or an asset id is refused.
 #[uniffi::export]
 pub fn build_cancel_action(cancels: &[CancelInput]) -> Result<String, CoreError> {
+    check_size(cancels.len().saturating_mul(r#"{"a":0,"o":0}"#.len()))?;
     let cancels = cancels
         .iter()
         .map(|c| {

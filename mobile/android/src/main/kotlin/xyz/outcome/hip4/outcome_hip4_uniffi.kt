@@ -1718,13 +1718,12 @@ sealed class CoreException: kotlin.Exception() {
     }
     
     /**
-     * Text longer than `MAX_INPUT_BYTES` (256 KiB) in one call, all string arguments and
-     * record fields together.
+     * Input text or encoded action exceeds the 256 KiB budget.
      */
     class InputTooLarge(
         
         /**
-         * The text given, in bytes.
+         * Input bytes or the first known lower bound on encoded action size.
          */
         val `len`: kotlin.ULong, 
         

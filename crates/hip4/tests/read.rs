@@ -607,24 +607,31 @@ fn a_trickling_blocking_read_stops_near_the_timeout() {
 async fn an_async_body_without_length_still_respects_the_limit() {
     use outcome_hip4::read::{AsyncInfoClient, Error};
 
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let task = thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        // Read the whole request first; closing with unread input resets the connection.
-        read_request(&mut stream);
-        let _ = stream.write_all(
-            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n",
-        );
-        let _ = stream.write_all(br#"{"BTC":"97000.123456789012345678901234567890"}"#);
-    });
-    let result = AsyncInfoClient::new(url)
-        .unwrap()
-        .with_response_limit(16)
-        .all_mids()
-        .await;
-    assert!(matches!(result, Err(Error::Protocol(_))), "{result:?}");
-    task.join().unwrap();
+    let size = br#"{"BTC":"97000.123456789012345678901234567890"}"#.len() as u64;
+    for limit in [size, size - 1] {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let task = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            // Read the whole request first; closing with unread input resets the connection.
+            read_request(&mut stream);
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n",
+            );
+            let _ = stream.write_all(br#"{"BTC":"97000.123456789012345678901234567890"}"#);
+        });
+        let result = AsyncInfoClient::new(url)
+            .unwrap()
+            .with_response_limit(limit)
+            .all_mids()
+            .await;
+        if limit == size {
+            assert!(result.is_ok());
+        } else {
+            assert!(matches!(result, Err(Error::Protocol(_))), "{result:?}");
+        }
+        task.join().unwrap();
+    }
 }
 
 #[cfg(feature = "async")]

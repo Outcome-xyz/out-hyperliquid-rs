@@ -58,7 +58,9 @@ impl LocalSigner {
     ///
     /// Returns [`Error::PrivateKey`] for anything else.
     pub fn from_hex(hex: &str) -> Result<Self> {
-        let bytes: B256 = hex.trim().parse().map_err(|_| Error::PrivateKey)?;
+        let mut bytes = zeroize::Zeroizing::new([0u8; 32]);
+        alloy_primitives::hex::decode_to_slice(hex.trim(), bytes.as_mut_slice())
+            .map_err(|_| Error::PrivateKey)?;
         Self::from_slice(bytes.as_slice())
     }
 
