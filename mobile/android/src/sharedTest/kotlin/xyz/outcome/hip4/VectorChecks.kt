@@ -235,7 +235,7 @@ object VectorChecks {
 
     /** The action JSON the binding builds from a vector's `coreInput`. */
     private fun build(core: JSONObject): String = when (val kind = string(core, "kind")) {
-        "order" -> buildOrderAction(
+        "order" -> buildOrderActionWithBuilder(
             objects(core, "orders").map(::orderInput),
             if (core.has("builder") && !core.isNull("builder")) builderInput(obj(core, "builder")) else null,
         )

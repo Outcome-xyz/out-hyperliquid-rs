@@ -746,6 +746,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_outcome_hip4_uniffi_checksum_func_build_order_action(
     ): Int
+    external fun uniffi_outcome_hip4_uniffi_checksum_func_build_order_action_with_builder(
+    ): Int
     external fun uniffi_outcome_hip4_uniffi_checksum_func_build_set_referrer(
     ): Int
     external fun uniffi_outcome_hip4_uniffi_checksum_func_core_version(
@@ -788,7 +790,9 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_outcome_hip4_uniffi_fn_func_build_modify_action(`oid`: Long,`order`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_outcome_hip4_uniffi_fn_func_build_order_action(`orders`: RustBuffer.ByValue,`builder`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_outcome_hip4_uniffi_fn_func_build_order_action(`orders`: RustBuffer.ByValue,`network`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_outcome_hip4_uniffi_fn_func_build_order_action_with_builder(`orders`: RustBuffer.ByValue,`builder`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_outcome_hip4_uniffi_fn_func_build_set_referrer(`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -941,7 +945,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_build_modify_action() and 0xFFFF) != 49409) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_build_order_action() and 0xFFFF) != 53555) {
+    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_build_order_action() and 0xFFFF) != 9141) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_build_order_action_with_builder() and 0xFFFF) != 2626) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_outcome_hip4_uniffi_checksum_func_build_set_referrer() and 0xFFFF) != 3542) {
@@ -2213,6 +2220,28 @@ public object FfiConverterSequenceTypeSubBuilderInput: FfiConverterRustBuffer<Li
     
 
         /**
+         * Builds new orders with Outcome's network-specific builder and SDK sub-builder at zero builder fee.
+         * Use the same network when signing. For custom or untagged orders, use
+         * `build_order_action_with_builder`.
+         *
+         * # Errors
+         *
+         * Returns an input error for an invalid order or an oversized batch.
+         */
+    @Throws(CoreException::class) fun `buildOrderAction`(`orders`: List<OrderInput>, `network`: Network): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_outcome_hip4_uniffi_fn_func_build_order_action(
+    
+        
+        FfiConverterSequenceTypeOrderInput.lower(`orders`),
+        FfiConverterTypeNetwork.lower(`network`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Builds an `order` action (grouping `"na"`) and returns its wire JSON.
          *
          * Prices and sizes must already be in wire form: format price text with
@@ -2224,10 +2253,10 @@ public object FfiConverterSequenceTypeSubBuilderInput: FfiConverterRustBuffer<Li
          * if the list is empty, or a price, size, asset id, client order id, builder address or
          * sub-builder list is refused.
          */
-    @Throws(CoreException::class) fun `buildOrderAction`(`orders`: List<OrderInput>, `builder`: BuilderInput?): kotlin.String {
+    @Throws(CoreException::class) fun `buildOrderActionWithBuilder`(`orders`: List<OrderInput>, `builder`: BuilderInput?): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_outcome_hip4_uniffi_fn_func_build_order_action(
+    UniffiLib.uniffi_outcome_hip4_uniffi_fn_func_build_order_action_with_builder(
     
         
         FfiConverterSequenceTypeOrderInput.lower(`orders`),

@@ -1806,6 +1806,24 @@ public func buildModifyAction(oid: UInt64, order: OrderInput)throws  -> String  
 })
 }
 /**
+ * Builds new orders with Outcome's network-specific builder and SDK sub-builder at zero builder fee.
+ * Use the same network when signing. For custom or untagged orders, use
+ * `build_order_action_with_builder`.
+ *
+ * # Errors
+ *
+ * Returns an input error for an invalid order or an oversized batch.
+ */
+public func buildOrderAction(orders: [OrderInput], network: Network)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_outcome_hip4_uniffi_fn_func_build_order_action(
+        FfiConverterSequenceTypeOrderInput.lower(orders),
+        FfiConverterTypeNetwork_lower(network),uniffiCallStatus
+    )
+})
+}
+/**
  * Builds an `order` action (grouping `"na"`) and returns its wire JSON.
  *
  * Prices and sizes must already be in wire form: format price text with
@@ -1817,10 +1835,10 @@ public func buildModifyAction(oid: UInt64, order: OrderInput)throws  -> String  
  * if the list is empty, or a price, size, asset id, client order id, builder address or
  * sub-builder list is refused.
  */
-public func buildOrderAction(orders: [OrderInput], builder: BuilderInput?)throws  -> String  {
+public func buildOrderActionWithBuilder(orders: [OrderInput], builder: BuilderInput?)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
-    uniffi_outcome_hip4_uniffi_fn_func_build_order_action(
+    uniffi_outcome_hip4_uniffi_fn_func_build_order_action_with_builder(
         FfiConverterSequenceTypeOrderInput.lower(orders),
         FfiConverterOptionTypeBuilderInput.lower(builder),uniffiCallStatus
     )
@@ -1991,7 +2009,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_outcome_hip4_uniffi_checksum_func_build_modify_action() != 49409) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_outcome_hip4_uniffi_checksum_func_build_order_action() != 53555) {
+    if (uniffi_outcome_hip4_uniffi_checksum_func_build_order_action() != 9141) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_outcome_hip4_uniffi_checksum_func_build_order_action_with_builder() != 2626) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_outcome_hip4_uniffi_checksum_func_build_set_referrer() != 3542) {

@@ -89,7 +89,11 @@ mod price;
 
 pub use account::{Abstraction, AgentSetAbstraction, SetReferrer};
 pub use approval::{ApproveAgent, ApproveBuilderFee};
-pub use builder::{Builder, MAX_SUB_BUILDERS, SUB_BUILDER_SHARE_TOTAL, SubBuilder};
+pub use builder::{
+    Builder, DEFAULT_BUILDER_FEE, MAINNET_OUTCOME_BUILDER, MAX_SUB_BUILDERS, OUTCOME_SUB_BUILDER,
+    OUTCOME_SUB_BUILDER_SHARE, SUB_BUILDER_SHARE_TOTAL, SubBuilder, TESTNET_OUTCOME_BUILDER,
+    outcome_builder_address,
+};
 pub use cancel::{Cancel, CancelAction, ModifyAction};
 pub use decimal::{WirePrice, WireSize};
 pub use error::{Error, MAX_ECHO_CHARS, echo};

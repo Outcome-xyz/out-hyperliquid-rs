@@ -132,7 +132,7 @@ final class VectorTests: XCTestCase {
         case "order":
             let orders = try XCTUnwrap(core["orders"] as? [[String: Any]]).map(orderInput)
             let builder = try (core["builder"] as? [String: Any]).map(builderInput)
-            return try buildOrderAction(orders: orders, builder: builder)
+            return try buildOrderActionWithBuilder(orders: orders, builder: builder)
         case "cancel":
             let cancels = try XCTUnwrap(core["cancels"] as? [[String: Any]]).map {
                 CancelInput(asset: try uint64($0, "asset"), oid: try uint64($0, "oid"))

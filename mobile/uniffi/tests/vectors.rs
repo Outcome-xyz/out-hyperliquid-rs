@@ -6,7 +6,7 @@ use outcome_hip4_uniffi::{
     AccountAbstraction, BuilderInput, CancelInput, CoreError, MAX_INPUT_BYTES, Network, OrderInput,
     SubBuilderInput, TimeInForce, agent_address, approve_agent_typed_data,
     approve_builder_fee_typed_data, build_agent_set_abstraction, build_cancel_action,
-    build_modify_action, build_order_action, build_set_referrer, core_version,
+    build_modify_action, build_order_action_with_builder, build_set_referrer, core_version,
     format_outcome_price, sign_agent_action,
 };
 use serde_json::Value;
@@ -101,7 +101,7 @@ fn builder_input(builder: &Value) -> BuilderInput {
 /// The action JSON the binding builds from a vector's `coreInput`.
 fn build(core: &Value) -> String {
     match str_of(core, "kind") {
-        "order" => build_order_action(
+        "order" => build_order_action_with_builder(
             &core["orders"]
                 .as_array()
                 .unwrap()
@@ -385,7 +385,9 @@ fn errors_trim_long_echoed_input() {
         tif: TimeInForce::Gtc,
         cloid: None,
     };
-    let text = build_order_action(&[order], None).unwrap_err().to_string();
+    let text = build_order_action_with_builder(&[order], None)
+        .unwrap_err()
+        .to_string();
     assert!(text.len() < 400, "{} bytes: {text}", text.len());
 }
 
@@ -403,7 +405,7 @@ fn builders_refuse_bad_input() {
     for (price, size) in [("0.50", "1"), ("0", "1"), ("0.5", "0"), ("0.5", "1.0")] {
         assert!(
             matches!(
-                build_order_action(&[order(price, size)], None),
+                build_order_action_with_builder(&[order(price, size)], None),
                 Err(CoreError::InvalidInput { .. })
             ),
             "{price} {size}"
@@ -411,11 +413,11 @@ fn builders_refuse_bad_input() {
     }
     let mut bad_asset = order("0.5", "1");
     bad_asset.asset = 1;
-    assert!(build_order_action(&[bad_asset], None).is_err());
-    assert!(build_order_action(&[], None).is_err());
+    assert!(build_order_action_with_builder(&[bad_asset], None).is_err());
+    assert!(build_order_action_with_builder(&[], None).is_err());
     let mut bad_cloid = order("0.5", "1");
     bad_cloid.cloid = Some("0x1234".to_owned());
-    assert!(build_order_action(&[bad_cloid], None).is_err());
+    assert!(build_order_action_with_builder(&[bad_cloid], None).is_err());
     for address in [
         "",
         "0x1234",
@@ -429,7 +431,7 @@ fn builders_refuse_bad_input() {
         };
         assert!(
             matches!(
-                build_order_action(&[order("0.5", "1")], Some(builder)),
+                build_order_action_with_builder(&[order("0.5", "1")], Some(builder)),
                 Err(CoreError::InvalidInput { .. })
             ),
             "{address:?}"
@@ -449,6 +451,38 @@ fn builders_refuse_bad_input() {
 }
 
 #[test]
+fn default_orders_sign_with_network_attribution() {
+    let order = OrderInput {
+        asset: 100_014_800,
+        is_buy: true,
+        price: "0.5".to_owned(),
+        size: "10".to_owned(),
+        reduce_only: false,
+        tif: TimeInForce::Gtc,
+        cloid: None,
+    };
+    for (network, expected) in [
+        (
+            Network::Mainnet,
+            "0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704",
+        ),
+        (
+            Network::Testnet,
+            "0x6967d7acd1ec5f210e9590666498e0cc5d13a843",
+        ),
+    ] {
+        let action =
+            outcome_hip4_uniffi::build_order_action(std::slice::from_ref(&order), network).unwrap();
+        let parsed: Value = serde_json::from_str(&action).unwrap();
+        assert_eq!(
+            parsed["builder"],
+            serde_json::json!({"b":expected, "f":0,"s":[{"b":"0x51feebc79641338fd7250eb1c7dec610c99a46df","s":1}]})
+        );
+        sign_agent_action(&action, 1, network, &AGENT_KEY).unwrap();
+    }
+}
+
+#[test]
 fn a_checksummed_builder_is_written_lowercase() {
     let order = OrderInput {
         asset: 100_014_800,
@@ -464,7 +498,7 @@ fn a_checksummed_builder_is_written_lowercase() {
         fee: 10,
         sub_builders: vec![],
     };
-    let json = build_order_action(&[order], Some(builder)).unwrap();
+    let json = build_order_action_with_builder(&[order], Some(builder)).unwrap();
     assert!(
         json.ends_with(r#""builder":{"b":"0xab5dbc057628bc18523c4cdfc0e1e2ebdbecb704","f":10}}"#),
         "{json}"
@@ -523,13 +557,16 @@ fn every_text_input_is_capped() {
         tif: TimeInForce::Gtc,
         cloid,
     };
-    too_large(build_order_action(&[order(&big, "1", None)], None), "price");
     too_large(
-        build_order_action(&[order("0.5", &big, None)], None),
+        build_order_action_with_builder(&[order(&big, "1", None)], None),
+        "price",
+    );
+    too_large(
+        build_order_action_with_builder(&[order("0.5", &big, None)], None),
         "size",
     );
     too_large(
-        build_order_action(&[order("0.5", "1", Some(big.clone()))], None),
+        build_order_action_with_builder(&[order("0.5", "1", Some(big.clone()))], None),
         "cloid",
     );
     too_large(
@@ -539,7 +576,7 @@ fn every_text_input_is_capped() {
     // The cap is on the call's text in all, not on each string.
     let half = "1".repeat(MAX_INPUT_BYTES / 2 + 1);
     too_large(
-        build_order_action(&[order(&half, "1", None), order(&half, "1", None)], None),
+        build_order_action_with_builder(&[order(&half, "1", None), order(&half, "1", None)], None),
         "two halves",
     );
     let builder = BuilderInput {
@@ -548,7 +585,7 @@ fn every_text_input_is_capped() {
         sub_builders: vec![],
     };
     too_large(
-        build_order_action(&[order("0.5", "1", None)], Some(builder)),
+        build_order_action_with_builder(&[order("0.5", "1", None)], Some(builder)),
         "builder address",
     );
     let builder = BuilderInput {
@@ -560,7 +597,7 @@ fn every_text_input_is_capped() {
         }],
     };
     too_large(
-        build_order_action(&[order("0.5", "1", None)], Some(builder)),
+        build_order_action_with_builder(&[order("0.5", "1", None)], Some(builder)),
         "sub-builder address",
     );
 }
