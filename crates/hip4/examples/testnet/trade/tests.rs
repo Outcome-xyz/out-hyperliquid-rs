@@ -1,6 +1,6 @@
 use super::*;
 use serde_json::Value;
-#[path = "../../tests/support/http.rs"]
+#[path = "../../../tests/support/http.rs"]
 mod http;
 
 fn orders() -> [Order; 2] {

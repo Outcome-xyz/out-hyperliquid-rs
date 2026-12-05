@@ -1210,6 +1210,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-tungstenite",
+ "zeroize",
 ]
 
 [[package]]
@@ -1227,6 +1228,7 @@ name = "outcome-hip4"
 version = "0.1.0"
 dependencies = [
  "alloy-primitives",
+ "anyhow",
  "bigdecimal",
  "futures-util",
  "getrandom 0.4.3",
@@ -1240,6 +1242,7 @@ dependencies = [
  "time",
  "tokio",
  "tokio-tungstenite",
+ "zeroize",
 ]
 
 [[package]]

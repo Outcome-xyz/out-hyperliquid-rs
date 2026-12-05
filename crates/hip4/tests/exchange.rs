@@ -1364,6 +1364,77 @@ fn mixed_market_and_limit_batch_matches_typescript() {
 }
 
 #[test]
+fn portfolio_cache_reuses_metadata_and_refreshes_for_new_holdings() {
+    use outcome_hip4::read::PositionCache;
+    let fixture: Value = serde_json::from_str(include_str!("parity/portfolio.json")).unwrap();
+    let snapshot = &fixture["snapshot"];
+    let balances = json!({"balances":snapshot["balances"]});
+    let mut expanded = balances.clone();
+    let mut new_balance = snapshot["balances"].as_array().unwrap()[0].clone();
+    new_balance["coin"] = json!("#987650");
+    new_balance["total"] = json!("2");
+    new_balance["entryNtl"] = json!("1");
+    expanded["balances"]
+        .as_array_mut()
+        .unwrap()
+        .push(new_balance);
+    let mids = &snapshot["mids"];
+    let meta = &snapshot["meta"];
+    let templates = &snapshot["templates"];
+    let (url, task) = server(vec![
+        balances.clone(),
+        mids.clone(),
+        meta.clone(),
+        templates.clone(),
+        balances,
+        mids.clone(),
+        expanded.clone(),
+        mids.clone(),
+        meta.clone(),
+        templates.clone(),
+        expanded,
+        mids.clone(),
+        json!({"balances":[]}),
+    ]);
+    let info = InfoClient::new(url).unwrap();
+    let mut cache = PositionCache::default();
+    let mut poll = || {
+        info.positions_with_cache(Address::ZERO, &mut cache)
+            .unwrap()
+    };
+    for _ in 0..2 {
+        assert_eq!(json!(poll()), fixture["positions"]);
+    }
+    for _ in 0..2 {
+        assert!(poll().iter().any(|p| p.outcome == "#987650"));
+    }
+    assert!(poll().is_empty());
+    let requests = task.join().unwrap();
+    let kinds: Vec<_> = requests
+        .iter()
+        .map(|r| r["type"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "spotClearinghouseState",
+            "allMids",
+            "outcomeMeta",
+            "outcomeTemplates",
+            "spotClearinghouseState",
+            "allMids",
+            "spotClearinghouseState",
+            "allMids",
+            "outcomeMeta",
+            "outcomeTemplates",
+            "spotClearinghouseState",
+            "allMids",
+            "spotClearinghouseState"
+        ]
+    );
+}
+
+#[test]
 fn portfolio_snapshots_and_activity_match_typescript() {
     let source = std::env::var_os("HIP4_PORTFOLIO_FIXTURE").map_or_else(
         || include_str!("parity/portfolio.json").to_owned(),

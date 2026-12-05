@@ -10,6 +10,8 @@ cargo run -p outcome-hip3 --example builder_market -- xyz
 
 The [example](examples/builder_market.rs) uses `market_data::instruments` to find live markets. It prints the first instrument’s qualified coin name and asset ID, its midpoint and the available best bid and ask. Pass the qualified coin name to book and trade reads, and the DEX name to `dex_mids`.
 
+For several DEXes, create one `InfoClient`, fetch `market_data::perp_dexs(&info)` once, and pass that snapshot to `market_data::instruments_with_registry(&info, chain, dex, &dexs)` for each DEX. The corresponding async functions have the suffix `_async`. Refresh the registry after a new DEX is listed.
+
 | Task | Feature | Entry point |
 | --- | --- | --- |
 | Discover instruments and read snapshots | `http` (default) | `market_data::instruments`, `info::InfoClient` |

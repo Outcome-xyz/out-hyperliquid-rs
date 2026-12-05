@@ -3,6 +3,7 @@ use super::{
     Address, BigDecimal, Context, Duration, Instant, NonZeroU64, Order, OrderReceipt, Path, Result,
     Run, Side, TimeInForce, ToPrimitive, Write, check_balance, fs, json, thread,
 };
+use anyhow::{Context as _, bail};
 use outcome_hip4::trading::{
     DEFAULT_BUILDER_FEE, OUTCOME_SUB_BUILDER, OUTCOME_SUB_BUILDER_SHARE, TESTNET_OUTCOME_BUILDER,
 };
@@ -41,27 +42,28 @@ pub(super) fn verify(
     quote: &str,
     cap: &BigDecimal,
 ) -> Result<()> {
-    let book = run.info.book(&run.coin)?.ok_or("missing IOC book")?;
-    let ask = book.levels[1].first().ok_or("missing IOC ask")?;
+    let book = run.info.book(&run.coin)?.context("missing IOC book")?;
+    let ask = book.levels[1].first().context("missing IOC ask")?;
     let price: BigDecimal = ask.px.parse()?;
     if price <= 0 || price >= 1 || price.normalized().fractional_digit_count() > 5 {
-        return Err("invalid IOC ask".into());
+        bail!("invalid IOC ask");
     }
     let ticks = (&price * BigDecimal::from(100_000))
         .to_u64()
-        .ok_or("invalid IOC ticks")?;
-    let shares = NonZeroU64::new(100_000u64.div_ceil(ticks)).ok_or("invalid IOC size")?;
+        .context("invalid IOC ticks")?;
+    let shares = NonZeroU64::new(100_000u64.div_ceil(ticks)).context("invalid IOC size")?;
     let cost = &price * BigDecimal::from(shares.get());
     if &cost > cap {
-        return Err(format!("IOC notional {cost} exceeds cap {cap}").into());
+        bail!("IOC notional {cost} exceeds cap {cap}");
     }
     check_balance(&run.info.spot_balances(run.account)?, quote, &cost)?;
     let order = Order::new(outcome, side, &ask.px, shares)?;
     if run.info.order_status(run.account, order.cloid)?.is_some() {
-        return Err("IOC client ID already exists".into());
+        bail!("IOC client ID already exists");
     }
     let path = Path::new(".testnet-runs").join(format!("{:#x}-ioc.json", order.cloid));
-    let mut journal = fs::File::create_new(&path)?;
+    let mut journal = fs::File::create_new(&path)
+        .with_context(|| format!("could not create recovery record {}", path.display()))?;
     let record = json!({"account":format!("{:#x}", run.account),"coin":run.coin,"cloid":format!("{:#x}", order.cloid),
         "price":ask.px,"shares":shares,"subBuilder":format!("{:#x}", OUTCOME_SUB_BUILDER)});
     writeln!(journal, "{record}")?;
@@ -83,9 +85,7 @@ pub(super) fn verify(
     let oid = match receipt {
         OrderReceipt::Filled { oid, .. } | OrderReceipt::PartiallyFilled { oid, .. } => oid,
         OrderReceipt::Resting { oid } => {
-            return Err(
-                format!("unexpected resting IOC {oid}; reconcile {}", path.display()).into(),
-            );
+            bail!("unexpected resting IOC {oid}; reconcile {}", path.display());
         }
     };
     println!("IOC execution acknowledged for order {oid}; checking userFills");
@@ -101,24 +101,24 @@ fn verify_fill(run: &Run, oid: u64, cloid: super::B128) -> Result<()> {
             &json!({"type":"userFills","user":format!("{:#x}", run.account),"aggregateByTime":false}),
             Ok,
         )?;
-        let rows = response.as_array().ok_or("invalid userFills response")?;
+        let rows = response.as_array().context("invalid userFills response")?;
         let mut observed_fill = false;
         for row in rows.iter().filter(|row| {
             row["oid"].as_u64() == Some(oid) && row["coin"] == run.coin && row["side"] == "B"
         }) {
             if row["sz"]
                 .as_str()
-                .ok_or("missing fill size")?
+                .context("missing fill size")?
                 .parse::<BigDecimal>()?
                 <= 0
             {
-                return Err("invalid fill size".into());
+                bail!("invalid fill size");
             }
             observed_fill = true;
             println!("Matched userFills row: {row}");
             let hash = row["hash"]
                 .as_str()
-                .ok_or("matched fill is missing its transaction hash")?;
+                .context("matched fill is missing its transaction hash")?;
             let details = explorer.read(&json!({"type":"txDetails","hash":hash}), Ok)?;
             if tagged_transaction(&details["tx"], hash, run.account, cloid) {
                 println!(
@@ -128,13 +128,12 @@ fn verify_fill(run: &Run, oid: u64, cloid: super::B128) -> Result<()> {
             }
         }
         if observed_fill && Instant::now() >= deadline {
-            return Err(format!(
-                "fill {oid} confirmed; builder configuration unverified on its transaction"
-            )
-            .into());
+            bail!("fill {oid} confirmed; builder configuration unverified on its transaction");
         }
         if Instant::now() >= deadline {
-            return Err(format!("execution acknowledged but fill {oid} not visible in userFills; reconcile before rerunning").into());
+            bail!(
+                "execution acknowledged but fill {oid} not visible in userFills; reconcile before rerunning"
+            );
         }
         thread::sleep(Duration::from_secs(1));
     }

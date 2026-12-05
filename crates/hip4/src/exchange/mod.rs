@@ -1,3 +1,8 @@
+#[cfg(all(feature = "async", feature = "deployer"))]
+mod nonblocking;
+#[cfg(all(feature = "async", feature = "deployer"))]
+pub use nonblocking::AsyncExchangeClient;
+
 use std::{
     sync::Arc,
     time::{Duration, Instant},

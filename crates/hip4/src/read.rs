@@ -4,7 +4,7 @@
 mod market;
 pub use crate::market_data::*;
 mod portfolio;
-pub use portfolio::{Activity, LedgerUpdate, Position};
+pub use portfolio::{Activity, LedgerUpdate, Position, PositionCache};
 mod account;
 #[cfg(feature = "async")]
 mod nonblocking;

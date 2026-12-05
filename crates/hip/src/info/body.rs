@@ -47,10 +47,10 @@ pub fn read_capped(
         match body.read(&mut chunk) {
             Ok(0) => return Ok(bytes),
             Ok(n) => {
-                bytes.extend_from_slice(&chunk[..n]);
-                if bytes.len() as u64 > max {
+                if n as u64 > max.saturating_sub(bytes.len() as u64) {
                     return Err(BodyFailure::TooLarge);
                 }
+                bytes.extend_from_slice(&chunk[..n]);
                 if expected == Some(bytes.len() as u64) {
                     return Ok(bytes);
                 }
@@ -79,10 +79,10 @@ pub async fn read_capped_async(
 ) -> Result<Option<Vec<u8>>, reqwest::Error> {
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await? {
-        bytes.extend_from_slice(&chunk);
-        if bytes.len() as u64 > max {
+        if chunk.len() as u64 > max.saturating_sub(bytes.len() as u64) {
             return Ok(None);
         }
+        bytes.extend_from_slice(&chunk);
     }
     Ok(Some(bytes))
 }

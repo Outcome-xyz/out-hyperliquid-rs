@@ -24,6 +24,19 @@ Enable `async` for typed reads with `read::AsyncInfoClient`, or `async,deployer`
 
 Attach a `read::Observer` with `with_observer` to record HTTP call outcomes and elapsed time. If an async submission future is dropped after transmission, reconcile the action before submitting again.
 
+For several outcome prices, fetch one mids snapshot and reuse it for every ID. Both sides of every quote then come from the same response.
+
+```rust
+use outcome_hip4::read::{InfoClient, MarketPrice};
+
+fn prices(info: &InfoClient, ids: &[u64]) -> Result<Vec<MarketPrice>, outcome_hip4::read::Error> {
+    let mids = info.all_mids()?;
+    Ok(ids.iter().map(|&id| MarketPrice::from_mids(id, &mids)).collect())
+}
+```
+
+For repeated portfolio reads, pass a `PositionCache` to `positions_with_cache`. It refreshes balances and mids each time there are holdings, and reloads market metadata when a newly held outcome is unknown. Use `cache.refresh(&info)` for updated display names or settlement changes. `position_updates` reuses a cache internally.
+
 ## Before you trade
 
 For your first signed testnet order, follow the [testnet account setup guide](../../TESTNET_ACCOUNT.md).
