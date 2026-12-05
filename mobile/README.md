@@ -28,7 +28,7 @@ Pass wire JSON from an action builder, a fresh nonce, the network and an approve
 
 Action builders enforce the same 256 KiB encoded JSON limit as the agent signer. An oversized batch returns an input-size error during construction.
 
-For new orders, call `buildOrderAction(orders: orders, network: .testnet)` in Swift or `buildOrderAction(orders, Network.TESTNET)` in Kotlin and sign for the same network. Like the Rust client, this includes Outcome’s builder and the SDK sub-builder at a 0% builder fee. For a custom builder or to omit attribution, use `buildOrderActionWithBuilder` with a builder or `nil` / `null`. This explicit method replaces the v0.1.0 builder-argument form. See [builder and sub-builder codes](../README.md#builder-and-sub-builder-codes).
+For new orders, call `buildOrderAction(orders: orders, network: .testnet)` in Swift or `buildOrderAction(orders, Network.TESTNET)` in Kotlin and sign for the same network. Like the Rust client, this includes Outcome’s builder and the SDK sub-builder at a 0% builder fee. For a custom builder or to omit attribution, use `buildOrderActionWithBuilder` with a builder or `nil` / `null`. This explicit method replaces the earlier builder-argument form. See [builder and sub-builder codes](../README.md#builder-and-sub-builder-codes).
 
 In Swift, pass a mutable `Data` buffer and clear it after the synchronous call. In Kotlin, pass a **direct** `ByteBuffer`. Its bytes between `position()` and `limit()` must contain exactly the key. A heap buffer raises `IllegalArgumentException`; an invalid scalar raises an SDK invalid-key error. Keep the buffer reachable until the call returns and wipe it even on failure. For example, given an `actionJson`, `nonce` and an exclusively owned `key` buffer positioned for reading:
 
@@ -88,6 +88,6 @@ Both builds remap source paths, reject binaries containing build-machine paths a
 
 ### Releases
 
-Tag `v<version>` or `v<version>-rc.<n>` using the `outcome-hip4-uniffi` package version. The [release workflow](../.github/workflows/release.yml) builds and tests on clean runners and publishes the XCFramework zip, Android zip, AAR, generated binding files, parity vectors and `SHA256SUMS`. Use the checksums in that release. Local Android builds on macOS can differ from release artifacts built on Linux.
+Tag `v<version>` or `v<version>-rc.<n>` using the shared SDK version. It must match all three Rust crates and the `outcome-hip4-uniffi` package. The [release workflow](../.github/workflows/release.yml) builds and tests on clean runners and publishes the XCFramework zip, Android zip, AAR, generated binding files, parity vectors and `SHA256SUMS`. Use the checksums in that release. Local Android builds on macOS can differ from release artifacts built on Linux.
 
 The `ios-ci` pull request label enables the iOS job for the current head and subsequent pushes while the label is present. Pushes to `main` run Rust and Android checks. Release tags also run the iOS build.
