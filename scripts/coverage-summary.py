@@ -22,3 +22,10 @@ for name, (covered, count) in totals.items():
     if not count:
         sys.exit(f"No measured source lines for outcome-{name}")
     print(f"| outcome-{name} | {covered}/{count} | {covered / count:.1%} |")
+
+covered = sum(lines[0] for lines in totals.values())
+count = sum(lines[1] for lines in totals.values())
+percentage = f"{covered / count:.1%}"
+print(f"| **Rust SDK** | **{covered}/{count}** | **{percentage}** |")
+if len(sys.argv) > 1:
+    Path(sys.argv[1]).write_text(percentage + "\n", encoding="ascii")

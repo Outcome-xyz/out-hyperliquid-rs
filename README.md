@@ -6,6 +6,7 @@
 # outcome-hyperliquid-rs
 
 [![CI status on main](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+[![Rust SDK line coverage](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/blob/coverage-badge/coverage.svg?raw=true)](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
 [![Security scans on main](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/security.yml?query=branch%3Amain)
 [![Mobile workflow status on main](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/mobile.yml/badge.svg?branch=main&event=push)](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/actions/workflows/mobile.yml?query=branch%3Amain+event%3Apush)
 [![Minimum Rust version 1.94.1](https://img.shields.io/badge/MSRV-1.94.1-blue)](Cargo.toml)
@@ -14,6 +15,8 @@
 Rust SDK for Hyperliquid, developed by [Outcome Labs](https://outcome.xyz).\
 Discover, trade, deploy and settle [HIP-4 prediction markets](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-4-outcome-markets).\
 Discover [HIP-3 perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals) and read or stream their market data. HIP-3 support is read-only.
+
+Swift and Kotlin apps can use the [HIP-4 mobile bindings](#mobile-bindings) to sign orders on-device.
 
 ## Crates and features
 
@@ -28,6 +31,19 @@ Most apps depend directly on `outcome-hip4` or `outcome-hip3`. Both use `outcome
 In `outcome-hip`, enable both `http` and `verification` to submit signed requests.
 
 In `outcome-hip4`, `http` enables blocking reads and trading, including signer verification and templates. For offline market decoding and order construction, set `default-features = false`. Add `templates` for template and event support, `verification` for signer recovery, or `deployer` for registration and settlement actions.
+
+## Mobile bindings
+
+Swift and Kotlin apps can build and sign HIP-4 orders on-device. Use the bindings to format outcome prices, build single or batch orders, modify or cancel orders, and sign the resulting action with an approved agent key. For agent and builder-fee approvals, the SDK prepares the action and digest for the owner’s wallet to sign.
+
+Your app fetches markets and prices, stores the agent key, supplies a fresh nonce, submits the signed action to Hyperliquid, and tracks fills and balances. New orders include Outcome’s builder and the SDK sub-builder with a **0% builder fee** by default. See [builder and sub-builder codes](#builder-and-sub-builder-codes).
+
+| Platform | What to use from the release |
+| --- | --- |
+| iOS 17+ · Swift | `OutcomeHip4FFI.xcframework.zip` and the matching `OutcomeHip4.swift`. Import `OutcomeHip4`. |
+| Android API 28+ · Kotlin | `outcome-hip4.aar` for `arm64-v8a` and `x86_64`. Add JNA and import `xyz.outcome.hip4`. |
+
+Download the [latest mobile release](https://github.com/Outcome-xyz/outcome-hyperliquid-rs/releases/latest). The [mobile integration guide](mobile/README.md) covers installation, custom or untagged orders, key handling, WalletConnect crypto helpers and building from source.
 
 ## Quick start
 
@@ -146,10 +162,6 @@ The sub-builder receives 0.001% of the builder fee, which amounts to zero at the
 ## Deploy and settle a market
 
 Enable `deployer` to build an action with `outcome_hip4::deployer`. With HTTP enabled, `ExchangeClient::submit` signs through your callback. Use `submit_signed` when you already have the signature. Enable `async,deployer` for `AsyncExchangeClient`. The SDK also provides multisig digests. See the [deployer guide](crates/hip4/DEPLOYER.md) and [testnet deployment example](crates/hip4/examples/deployer.rs).
-
-## Mobile bindings
-
-Swift apps import `OutcomeHip4`. Kotlin apps use `xyz.outcome.hip4`. Both build and sign actions offline. The app manages key storage and submits the signed action. Use `just mobile::ios` to build the Swift package’s XCFramework or `just mobile::android --release-zip` to build the Android AAR. The [mobile guide](mobile/README.md) covers prerequisites, key handling, Android packaging, device tests and release checksums.
 
 ## What the SDK guarantees
 

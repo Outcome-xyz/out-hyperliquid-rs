@@ -16,7 +16,7 @@ From the repository root, use `rustup` for the [pinned toolchain](rust-toolchain
 
 ## Review test coverage
 
-Pull request CI posts a per-crate line coverage table in the workflow run summary. Download the `sdk-line-coverage` artifact and open `index.html` to inspect individual lines. The report measures the three Rust SDK libraries under `crates/*/src` using all features and the unit, integration and example tests. Test helpers outside those directories and mobile bindings are excluded. There is no percentage threshold.
+Pull request CI posts a per-crate line coverage table in the workflow run summary. Download the `sdk-line-coverage` artifact and open `index.html` to inspect individual lines. The report measures the three Rust SDK libraries under `crates/*/src` using all features and the unit, integration and example tests. Test helpers outside those directories and mobile bindings are excluded. The README badge shows the combined percentage from the latest successful CI push to `main`, calculated from total covered and measured lines across those three crates. There is no percentage threshold.
 
 To reproduce it locally, install the LLVM tools for the repository toolchain with `rustup component add llvm-tools-preview` and install the reporter with `cargo install cargo-llvm-cov --version 0.9.3 --locked`. Run `just coverage` with Python 3.9 or later available as `python3`. Open `target/coverage/html/index.html` for the report.
 
