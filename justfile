@@ -35,7 +35,7 @@ coverage:
     cargo llvm-cov --locked -p outcome-hip -p outcome-hip3 -p outcome-hip4 --all-features --lib --tests --examples --no-report
     exclude='/(tests|examples|mobile)/'
     cargo llvm-cov report --html --output-dir "$report" --ignore-filename-regex "$exclude"
-    cargo llvm-cov report --json --summary-only --ignore-filename-regex "$exclude" | python3 scripts/coverage-summary.py > "$report/summary.md"
+    cargo llvm-cov report --json --summary-only --ignore-filename-regex "$exclude" | python3 scripts/coverage-summary.py "$report/percentage.txt" > "$report/summary.md"
     cat "$report/summary.md"
 
 # Check product features independently so workspace feature unification cannot hide leaks.
